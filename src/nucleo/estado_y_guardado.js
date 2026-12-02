@@ -1,0 +1,212 @@
+/* ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia
+   S = { v, org (nombre de la asociación), partidas:[{id,e,n,t}], cats:[{id,p,n,t}] (los conceptos; t se copia de su
+     partida), reglas:[…], movs:[…], lotes:[…], nid, mig:{} }
+   Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
+     obs (observaciones), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
+     div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
+     ext (1 = extraordinario; si no lo es, el campo no existe),
+     cta (nombre de la cuenta; si no existe = «Cuenta principal»),
+     reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
+     lote (id de la importación), sq (orden dentro del día) }
+   Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
+const AP_VER='rev1';const AP_DATE='02-12-2026';
+const AP_LS='ap_d1';
+let S=null,TAB='resumen';
+let SAVED_STR=null,SAVED_TS='';
+
+/* La revisión va en el nombre de la app («Contabilidad APLO · Rev. N»), en el título de la pestaña y en la
+   etiqueta con la fecha; siempre sale de AP_VER / AP_DATE para que no se desfase */
+function apVerChip(){
+  const n=String(AP_VER).replace(/^rev/i,''),tit='Revisión '+n+' de Contabilidad APLO ('+AP_DATE+'). El número sube con cada actualización de la aplicación.';
+  try{document.title='Contabilidad APLO · Rev. '+n;}catch(_){}
+  const v=document.getElementById('ver-name');if(v){v.textContent='· Rev. '+n;v.title=tit;}
+  const e=document.getElementById('ver-chip');if(e){e.textContent='Actualizada el '+AP_DATE;e.title=tit;}
+}
+function apNuevo(){
+  const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p})),cats:AP_CONCEPTOS.map(c=>({...c})),
+    reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
+    movs:[],lotes:[],nid:100,mig:{}};
+  apSyncTipos(o);return o;
+}
+/* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
+   ya no existe pasa a «Otros gastos» (o a la última partida). */
+function apSyncTipos(o){
+  o=o||S;
+  if(!o.partidas.length)o.partidas.push({id:'ogas',e:'📦',n:'Otros gastos',t:'g'});
+  const ps=new Map(o.partidas.map(p=>[p.id,p])),resto=ps.get('ogas')||o.partidas[o.partidas.length-1];
+  o.cats.forEach(c=>{if(!ps.has(c.p))c.p=resto.id;c.t=ps.get(c.p).t;});
+}
+/* Completa y corrige la forma de los datos (sirve también para copias antiguas) */
+function apNorm(d){
+  const b=apNuevo();
+  if(!d||typeof d!=='object')return b;
+  const o={v:1,org:String(d.org||b.org),
+    partidas:Array.isArray(d.partidas)&&d.partidas.length?d.partidas:b.partidas,
+    cats:Array.isArray(d.cats)&&d.cats.length?d.cats:b.cats,
+    reglas:Array.isArray(d.reglas)?d.reglas:b.reglas,
+    movs:Array.isArray(d.movs)?d.movs:[],lotes:Array.isArray(d.lotes)?d.lotes:[],
+    nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
+  o.movs.forEach(m=>{
+    m.imp=r2(m.imp);if(m.sal!=null&&m.sal!=='')m.sal=r2(m.sal);else m.sal=null;
+    m.cat=m.cat||'';m.man=m.man?1:0;m.reg=m.reg||'';
+    ['con','mov','obs','nota','div','fv','src','k','lote'].forEach(x=>{if(m[x]==null)m[x]='';});
+    m.sq=+m.sq||0;
+  });
+  o.reglas.forEach(r=>{r.campo=r.campo||'todo';r.signo=r.signo||'';r.on=r.on!==false;r.imp=(r.imp==null||r.imp==='')?null:+r.imp;});
+  apSyncTipos(o);
+  return o;
+}
+function load(){
+  try{const s=localStorage.getItem(AP_LS);S=s?apNorm(JSON.parse(s)):apNuevo();}
+  catch(e){S=apNuevo();}
+  const antes=apState();
+  if(apMigraciones()){
+    try{
+      localStorage.setItem(AP_LS,apState());
+      /* si no había cambios sin guardar, el punto de restauración incluye ya la actualización (Deshacer no la quita) */
+      if(localStorage.getItem('ap_saved')===antes)localStorage.setItem('ap_saved',apState());
+    }catch(e){}
+  }
+}
+/* Migraciones: cambios en los datos que trae una actualización de la app y se aplican una sola vez
+   (se anotan en S.mig, p. ej. S.mig.rev2=1). Se llaman al cargar, al abrir una copia, al deshacer y al empezar
+   de cero. Devuelven true si han cambiado algo. De momento (rev1) no hay ninguna: este es el sitio para
+   añadirlas cuando cambie la forma de guardar algo o lleguen partidas, conceptos o filtros de serie nuevos. */
+let AP_NOVEDAD='';
+function apMigraciones(){
+  let hubo=false;
+  return hubo;
+}
+function apState(){return JSON.stringify(S);}
+function stor(){
+  try{localStorage.setItem(AP_LS,apState());}catch(e){toast('No se pudo guardar en el navegador (almacenamiento lleno)',false);}
+  try{localStorage.setItem('ap_ts',apAhora());}catch(e){}
+  updTs();updDirty();renderNav();
+}
+function updTs(){const e=document.getElementById('ts');if(!e)return;let t='';try{t=localStorage.getItem('ap_ts')||'';}catch(_){}e.textContent=t?'Último cambio: '+t:'';}
+
+/* ── GUARDAR / DESHACER ──
+   Cada cambio se guarda al momento en el navegador. «Guardar» fija además un punto de restauración
+   y descarga la copia completa (contabilidad_aplo_datos.json); «Deshacer» vuelve a ese punto. */
+function apPersistSaved(){
+  try{localStorage.setItem('ap_saved',SAVED_STR);localStorage.setItem('ap_saved_ts',SAVED_TS);return true;}catch(e){return false;}
+}
+function apInitSaved(){
+  try{
+    const s=localStorage.getItem('ap_saved');
+    if(s){SAVED_STR=s;SAVED_TS=localStorage.getItem('ap_saved_ts')||'';}
+    else{SAVED_STR=apState();SAVED_TS=apAhora();apPersistSaved();}
+  }catch(e){SAVED_STR=apState();SAVED_TS=apAhora();}
+  updDirty();
+}
+function apDirty(){return SAVED_STR!==null&&apState()!==SAVED_STR;}
+let AP_FILE_NAME='contabilidad_aplo_datos.json',AP_FILE_HANDLE=null,AP_FILE_PENDING=false,AP_SAVING=false;
+function updDirty(){
+  const chip=document.getElementById('dirty-chip'),sb=document.getElementById('save-btn'),ub=document.getElementById('undo-btn');
+  if(!chip||!sb||!ub||SAVED_STR===null)return;
+  const d=apDirty(),fp=!d&&AP_FILE_PENDING;
+  chip.textContent=d?'● Sin guardar':fp?'⚠ Copia sin descargar':'✓ Guardado';
+  chip.classList.toggle('dirty',d||fp);
+  chip.title=(d?'Hay cambios desde el último guardado':fp?'Los cambios están en el navegador, pero la copia no se guardó en un archivo: pulsa Guardar':'Todo guardado')+(SAVED_TS?' · último guardado: '+SAVED_TS:'');
+  ub.disabled=!d;sb.classList.toggle('save-on',d||fp);
+}
+function apIdb(){
+  return new Promise((res,rej)=>{
+    try{const q=indexedDB.open('ap_files',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}
+    catch(e){rej(e);}
+  });
+}
+async function apHandleGet(){
+  try{const db=await apIdb();return await new Promise(r=>{const t=db.transaction('h').objectStore('h').get('file');t.onsuccess=()=>r(t.result||null);t.onerror=()=>r(null);});}
+  catch(e){return null;}
+}
+async function apHandlePut(h){
+  try{const db=await apIdb();await new Promise((r,j)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(h,'file');t.oncomplete=r;t.onerror=()=>j(t.error);});}catch(e){}
+}
+function apDownload(json,nombre){
+  const blob=new Blob([json],{type:'application/json;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre||AP_FILE_NAME;
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+/* Guarda la copia: 1) Chrome/Edge: archivo elegido (se recuerda) · 2) visor de artefactos · 3) descarga normal */
+async function apSaveFile(forcePick){
+  const json=JSON.stringify(apBackupPayload(),null,1);
+  if(typeof window.showSaveFilePicker==='function'){
+    let h=forcePick?null:(AP_FILE_HANDLE||await apHandleGet());
+    for(let i=0;i<2;i++){
+      try{
+        if(h){
+          let perm='granted';
+          if(h.queryPermission)perm=await h.queryPermission({mode:'readwrite'});
+          if(perm!=='granted'&&h.requestPermission)perm=await h.requestPermission({mode:'readwrite'});
+          if(perm!=='granted')h=null;
+        }
+        if(!h){h=await window.showSaveFilePicker({suggestedName:AP_FILE_NAME,types:[{description:'Copia de datos (JSON)',accept:{'application/json':['.json']}}]});await apHandlePut(h);}
+        const w=await h.createWritable();await w.write(json);await w.close();
+        AP_FILE_HANDLE=h;return{ok:true,via:'file',name:h.name||AP_FILE_NAME};
+      }catch(e){
+        if(e&&e.name==='AbortError')return{ok:false,cancelled:true};
+        if(h&&i===0&&e&&/NotFound|InvalidState|NotAllowed|NoModificationAllowed/.test(e.name||'')){AP_FILE_HANDLE=null;h=null;continue;}
+        break;
+      }
+    }
+  }
+  if(window.claude&&typeof window.claude.use==='function'){
+    let dl=null;try{dl=await window.claude.use('downloads');}catch(e){}
+    if(dl){
+      try{await dl.save({filename:AP_FILE_NAME,data:json});return{ok:true,via:'viewer',name:AP_FILE_NAME};}
+      catch(e){if(e&&(e.code==='declined'||e.code==='rate_limited'))return{ok:false,cancelled:true};return{ok:false};}
+    }
+  }
+  try{apDownload(json);return{ok:true,via:'download',name:AP_FILE_NAME};}catch(e){return{ok:false};}
+}
+function apSave(ev){
+  if(AP_SAVING)return;
+  let okLocal=true;
+  if(apDirty()){try{localStorage.setItem(AP_LS,apState());}catch(e){}SAVED_STR=apState();SAVED_TS=apAhora();okLocal=apPersistSaved();}
+  updDirty();AP_SAVING=true;
+  return apSaveFile(!!(ev&&ev.shiftKey)).then(r=>r,()=>({ok:false})).then(r=>{
+    AP_SAVING=false;AP_FILE_PENDING=!r.ok;updDirty();
+    let msg;
+    if(!okLocal)msg='No se pudo fijar el punto de restauración (almacenamiento del navegador lleno)';
+    else if(r.ok&&r.via==='file')msg='💾 Guardado · archivo «'+r.name+'» actualizado';
+    else if(r.ok)msg='💾 Guardado · copia descargada ('+r.name+')';
+    else if(r.cancelled)msg='Guardado en el navegador, pero NO se guardó el archivo (cancelado). Pulsa Guardar otra vez';
+    else msg='Guardado en el navegador, pero no se pudo crear el archivo de copia';
+    toast(msg,r.ok&&okLocal);return r;
+  });
+}
+function apUndoAsk(){
+  if(!apDirty())return;
+  let sv=null;try{sv=JSON.parse(SAVED_STR);}catch(e){}
+  const li=[];
+  if(sv){
+    const om=new Map((sv.movs||[]).map(m=>[m.id,JSON.stringify(m)])),cs=new Set(S.movs.map(m=>m.id));
+    let add=0,mod=0,del=0;
+    S.movs.forEach(m=>{if(!om.has(m.id))add++;else if(om.get(m.id)!==JSON.stringify(m))mod++;});
+    (sv.movs||[]).forEach(m=>{if(!cs.has(m.id))del++;});
+    if(add)li.push('<b>'+N(add)+'</b> movimiento(s) añadido(s) se quitarán');
+    if(mod)li.push('<b>'+N(mod)+'</b> movimiento(s) cambiado(s) vuelven a como estaban');
+    if(del)li.push('<b>'+N(del)+'</b> movimiento(s) borrado(s) se recuperan');
+    if(JSON.stringify(sv.reglas)!==JSON.stringify(S.reglas))li.push('Los filtros vuelven a como estaban');
+    if(JSON.stringify(sv.partidas)!==JSON.stringify(S.partidas)||JSON.stringify(sv.cats)!==JSON.stringify(S.cats))li.push('Las partidas y los conceptos vuelven a como estaban');
+    if(sv.org!==S.org)li.push('El nombre de la asociación vuelve a como estaba');
+  }
+  if(!li.length)li.push('Cambios menores en los datos');
+  openModal(`<div class="mtitle">↩️ Deshacer cambios<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext">Vas a volver al último guardado${SAVED_TS?' (<b>'+esc(SAVED_TS)+'</b>)':''}. Se descarta lo siguiente:</p>
+    <ul class="diff-list">${li.map(x=>'<li>'+x+'</li>').join('')}</ul>
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button>
+    <button class="btn bd-btn" id="ap-undo-ok" onclick="apUndoDo()">↩️ Deshacer cambios</button></div>`,'sm');
+}
+function apUndoDo(){
+  try{
+    S=apNorm(JSON.parse(SAVED_STR));
+    if(apMigraciones()){SAVED_STR=apState();apPersistSaved();}
+    localStorage.setItem(AP_LS,apState());
+  }
+  catch(e){closeModal();toast('No se pudo volver al último guardado',false);return;}
+  closeModal();updDirty();goTab(TAB);toast('↩️ Cambios deshechos',true);
+}
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='s'){e.preventDefault();apSave(e);}});

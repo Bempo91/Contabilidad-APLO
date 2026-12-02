@@ -1,0 +1,363 @@
+#!/usr/bin/env node
+/* Comprobaciones automáticas de Contabilidad APLO.
+
+Uso:
+  node pruebas/probar.js                # monta la app, la prueba y la compara con las «fotos» de referencia
+  node pruebas/probar.js --actualizar   # acepta lo que se ve ahora como nueva referencia
+
+Qué hace:
+  1. Monta dist/contabilidad_aplo.html (python3 build.py) y comprueba la sintaxis del JavaScript (node --check).
+  2. Abre la app en Chromium sin pantalla, con la fecha fijada (FECHA_FIJA), sin internet y con copias locales
+     del lector de Excel y del de PDF, y recorre estos escenarios:
+       · «vacio»:   perfil nuevo (pantalla de bienvenida).
+       · «ejemplo»: con los datos de ejemplo.
+       · «prueba»:  importa un extracto INVENTADO con el formato del PDF de Caja Almendralejo (lo genera esta
+                    prueba y lo imprime Chromium) y comprueba cifras concretas: partidas y conceptos, cuadre con
+                    el banco, repetidos, filtros (también por IBAN), apuntes a mano, extraordinarios, copia,
+                    deshacer, cambios de partidas y conceptos en Ajustes y un Excel con columnas parecidas.
+       · «datos»:   si existe pruebas/privado/extracto_aplo.pdf (el extracto real, que NO se sube a GitHub), lo
+                    importa y comprueba que el saldo encaja; si existe pruebas/privado/esperado.json, comprueba
+                    además sus cifras (número de movimientos y saldos inicial y final). Su foto va a
+                    pruebas/privado/referencias/.
+  3. Guarda el texto de cada pestaña y lo compara con la referencia. Cualquier diferencia se muestra.
+  4. Falla si aparece cualquier error de JavaScript o si falla alguna comprobación concreta.
+  OJO: el repositorio es público. Aquí solo van datos inventados; las cifras reales van en pruebas/privado/.
+*/
+const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
+const RAIZ=path.resolve(__dirname,'..'),PR=__dirname,TMP=path.join(PR,'tmp'),PRIV=path.join(PR,'privado');
+const ACTUALIZAR=process.argv.includes('--actualizar');
+const FECHA_FIJA='2026-12-02T12:00:00+01:00';
+const TABS=['resumen','movs','importar','filtros','ajustes'];
+const LIBS=path.join(PR,'librerias'),XLSX_JS=path.join(LIBS,'node_modules/xlsx/dist/xlsx.full.min.js');
+const PDF_JS=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.min.js'),PDF_WK=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.worker.min.js');
+let FALLOS=0;
+const ok=(cond,msg)=>{if(cond)console.log('    ✓ '+msg);else{FALLOS++;console.log('    ✗ '+msg);}};
+
+function preparar(){
+  if(fs.existsSync(XLSX_JS)&&fs.existsSync(PDF_JS))return;
+  console.log('Instalando las copias locales del lector de Excel y del de PDF (solo la primera vez)…');
+  if(!fs.existsSync(path.join(LIBS,'package.json')))fs.writeFileSync(path.join(LIBS,'package.json'),'{"name":"librerias-pruebas","private":true}\n');
+  execFileSync('npm',['install','--silent','xlsx@0.18.5','pdfjs-dist@3.11.174'],{cwd:LIBS,stdio:'inherit'});
+}
+/* ── Extracto INVENTADO con el formato del «Extracto de movimientos» en PDF de Caja Almendralejo ──
+   Todo es de mentira: la cuenta, los IBAN y las cantidades. [fecha, valoración, línea 1, línea 2, importe, concepto esperado] */
+const IBAN_APLO='ES0030010000000000000000',IBAN_KM='ES1111111111111111111111',IBAN_POL='ES2222222222222222222222';
+function movsPrueba(){
+  const out=[],mes=(y,m,d)=>String(d).padStart(2,'0')+'.'+String(m).padStart(2,'0')+'.'+y;
+  for(let y=2025;y<=2026;y++)for(let m=1;m<=12;m++){
+    if(y===2026&&m>11)break;
+    const add=(d,l1,l2,imp,cat,dv)=>out.push([mes(y,m,d),mes(y,m,dv||d),l1,l2,imp,cat]);
+    if(m===1)add(7,'ADEUDO DIRECTO SEPA','Sociedad Estatal de Correos y',y===2025?-85:-88.72,'corr',6);
+    if(m===3)add(8,'ADEUDO DIRECTO SEPA','MACONSA TGN SLU',-36.3,'gest');
+    if(m===3||m===10)add(13,'TARJETA DBTO SERVIRED','0000 COMPRA RTE. HUERTA EXTREM',m===3?-312.4:-288.6,'asam_com',12);
+    if(m%3===2){add(20,'TRANS BANCA VIRTUAL','A '+IBAN_KM,-(150+m*10),'');add(20,'COMISION TRANSFERENCIAS','',-1.5,'com_tr');}
+    if(y===2025&&m===6)add(14,'PAGO BIZUM','A PERSONA PRUEBA',-50,'');
+    if(y===2025&&m===9)add(6,'CUOTA TARJETA','0000 CUOTA TARJ',-25,'cuo_tar',5);
+    if(y===2025&&m===11)add(22,'ABONO TRANSFERENCIAS','FEDERACION ESPANOLA DE ASOCIAC',500,'fed_ing');
+    if(y===2025&&m===12){add(18,'TRANS BANCA VIRTUAL','A '+IBAN_POL,-15000,'');add(18,'COMISION TRANSFERENCIAS','',-30,'com_tr');}
+    if(y===2026&&m===4){add(17,'TARJETA DBTO SERVIRED','0000 COMPRA HOTEL PRUEBA',-140,'aloj',16);add(17,'TARJETA DBTO SERVIRED','0000 COMPRA PARKING CENTRO',-12.3,'park',16);}
+    add(28,'ABONO TRANSFERENCIAS','CENTRALES NUCLEARES ALMARAZ TR',y===2025?1700:1675,'cuo_nom',m===7?27:28);
+  }
+  return out;
+}
+const MOVS_PRUEBA=movsPrueba(),SALDO_INI=20000;
+const c$=x=>Math.round(x*100);
+function conSaldo(lista){let s=SALDO_INI*100;return lista.map(r=>{s+=c$(r[4]);return[...r,s/100];});}
+const nES=x=>x.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:'always'});
+function htmlCaja(lista,desdeFila=0){
+  const filas=conSaldo(lista).slice(desdeFila),ini=filas.length?(c$(filas[0][6])-c$(filas[0][4]))/100:SALDO_INI,fin=filas.length?filas[filas.length-1][6]:SALDO_INI;
+  const ib=IBAN_APLO.replace(/(.{4})/g,'$1 ').trim();
+  return`<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    body{font-family:Arial;font-size:9px;margin:26px 24px}.cab td{padding:1px 10px 1px 0}
+    table.m{width:100%;border-collapse:collapse;margin-top:16px}table.m th{font-weight:normal;padding:3px 2px}
+    table.m td{vertical-align:top;padding:2px 2px 6px}.f{width:70px;text-align:center}.c{text-align:center}.cc{width:250px}
+    .v{width:70px}.n{text-align:right;white-space:nowrap;width:85px}h2{text-align:center;font-size:12px}</style></head><body>
+    <div style="text-align:right">02.12.2026</div><h2>Extracto de movimientos</h2>
+    <table class="cab"><tr><td>Cuenta</td><td>3001.0000.00.0000000000</td><td>ASOCIACION DE PRUEBA</td></tr>
+    <tr><td>IBAN</td><td>${ib}</td><td></td></tr><tr><td>Fechas</td><td>Del ${lista.length?conSaldo(lista)[desdeFila][0]:''} al 30.11.2026</td><td>CALLE INVENTADA 1</td></tr>
+    <tr><td>Moneda</td><td>Euro</td><td>00000 PUEBLO</td></tr></table>
+    <p>Saldo inicio : ${nES(ini)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Saldo fin : ${nES(fin)}</p>
+    <h2>MOVIMIENTOS</h2>
+    <table class="m"><thead><tr><th class="f">Fecha</th><th class="cc c">Concepto</th><th class="v c">Valoración</th><th class="n c">Debe / Haber</th><th class="n c">Saldo</th></tr></thead><tbody>
+    ${filas.map(([f,v,l1,l2,imp,,s])=>`<tr><td class="f">${f}</td><td class="cc">${l1}${l2?'<br>'+l2:''}</td><td class="v">${v}</td><td class="n">${nES(imp)}</td><td class="n">${nES(s)}</td></tr>`).join('')}
+    </tbody></table><p style="margin-top:20px">LOS MOVIMIENTOS MARCADOS CON ASTERISCO (*), ASÍ COMO EL SALDO FIN DEL PERIODO, TIENEN CARACTER PROVISIONAL</p><p>BV 1</p></body></html>`;
+}
+async function escribirPdf(chromium,html,archivo){
+  const nav=await chromium.launch(),pag=await nav.newPage();
+  await pag.setContent(html);await pag.pdf({path:archivo,format:'A4',printBackground:true});await nav.close();
+}
+/* El mismo extracto en Excel, con columnas parecidas a las de otros bancos (Fecha · Concepto · Importe · Saldo) */
+function escribirExcel(lista,archivo){
+  const X=require(path.join(LIBS,'node_modules/xlsx'));
+  const aoa=[['Movimientos de la cuenta'],[],['Fecha','Fecha valor','Concepto','Importe','Saldo'],
+    ...conSaldo(lista).map(([f,v,l1,l2,imp,,s])=>[f.replace(/\./g,'/'),v.replace(/\./g,'/'),l1+(l2?' '+l2:''),imp,s])];
+  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(aoa),'Movimientos');
+  fs.writeFileSync(archivo,X.write(wb,{type:'buffer',bookType:'xlsx'}));
+}
+
+/* ── Navegador ── */
+async function abrir(chromium,archivo='contabilidad_aplo.html'){
+  const nav=await chromium.launch();
+  const ctx=await nav.newContext({viewport:{width:1440,height:1000},locale:'es-ES',timezoneId:'Europe/Madrid',acceptDownloads:true});
+  await ctx.route('**/*',r=>{const u=r.request().url();if(u.startsWith('file:'))return r.continue();
+    if(u.includes('xlsx.full.min.js'))return r.fulfill({path:XLSX_JS,contentType:'application/javascript'});
+    if(u.endsWith('/pdf.min.js'))return r.fulfill({path:PDF_JS,contentType:'application/javascript'});
+    if(u.endsWith('/pdf.worker.min.js'))return r.fulfill({path:PDF_WK,contentType:'application/javascript'});
+    return r.abort();});
+  const pag=await ctx.newPage(),errores=[];
+  pag.on('pageerror',e=>errores.push('pageerror: '+e.message));
+  pag.on('console',m=>{if(m.type()==='error'&&!/ERR_|Failed to load resource/.test(m.text()))errores.push('console: '+m.text());});
+  await pag.addInitScript('window.showSaveFilePicker=undefined;');
+  await pag.clock.setFixedTime(new Date(FECHA_FIJA));
+  await pag.goto('file://'+path.join(RAIZ,'dist',archivo));
+  await pag.waitForFunction('typeof goTab==="function"&&!!document.getElementById("nav").children.length');
+  return{nav,pag,errores};
+}
+const norm=t=>t.split('\n').map(l=>l.replace(/[ \t ]+/g,' ').trim()).filter(Boolean);
+async function fotos(pag){
+  const f={};
+  for(const t of TABS){
+    await pag.evaluate(t=>goTab(t),t);await pag.waitForTimeout(120);
+    const x=await pag.evaluate(()=>({c:document.getElementById('content').innerText,m:document.getElementById('nav').innerText}));
+    f[t]={contenido:norm(x.c),menu:norm(x.m)};
+  }
+  return f;
+}
+function comparar(nombre,f,dir){
+  fs.mkdirSync(dir,{recursive:true});
+  const file=path.join(dir,nombre+'.json');
+  if(ACTUALIZAR||!fs.existsSync(file)){fs.writeFileSync(file,JSON.stringify(f,null,1));console.log(`    [${nombre}] referencia guardada en ${path.relative(RAIZ,file)}`);return;}
+  const ref=JSON.parse(fs.readFileSync(file,'utf8'));let iguales=true;
+  for(const t of Object.keys(f))for(const p of['contenido','menu']){
+    const a=(ref[t]||{})[p]||[],b=f[t][p];
+    if(JSON.stringify(a)===JSON.stringify(b))continue;
+    iguales=false;FALLOS++;
+    console.log(`    ✗ [${nombre}] ${t} · ${p}: hay diferencias`);
+    const sa=new Set(a),sb=new Set(b);
+    a.filter(l=>!sb.has(l)).slice(0,15).forEach(l=>console.log('        - '+l.slice(0,160)));
+    b.filter(l=>!sa.has(l)).slice(0,15).forEach(l=>console.log('        + '+l.slice(0,160)));
+  }
+  if(iguales)console.log(`    ✓ [${nombre}] todas las pestañas coinciden con la referencia (${Object.keys(f).length})`);
+}
+async function importar(pag,archivo){
+  await pag.evaluate(()=>goTab('importar'));
+  await pag.setInputFiles('#imp-banco',archivo);
+  await pag.waitForSelector('#imp-ok',{timeout:30000});
+}
+const suma=(lista,fn)=>lista.filter(fn).reduce((s,r)=>s+c$(r[4]),0);
+async function main(){
+  console.log('1) Montaje');
+  console.log('    '+execFileSync('python3',['build.py'],{cwd:RAIZ,encoding:'utf8'}).trim());
+  const html=fs.readFileSync(path.join(RAIZ,'dist','contabilidad_aplo.html'),'utf8');
+  const js=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0];
+  fs.mkdirSync(TMP,{recursive:true});fs.writeFileSync(path.join(TMP,'app.js'),js);
+  try{execFileSync('node',['--check',path.join(TMP,'app.js')],{stdio:'pipe'});console.log('2) Sintaxis JavaScript: ✓ correcta');}
+  catch(e){console.log('2) Sintaxis JavaScript: ✗ ERROR\n'+e.stderr);process.exit(1);}
+  ok(!/ES\d{2}\s?3001\s?0079/.test(html)&&!/NAVALMORAL/i.test(html),'la app no lleva datos de la cuenta real (IBAN ni dirección): el repositorio es público');
+  preparar();
+  const{chromium}=require('playwright');
+  const errTodos=[];
+
+  console.log('3) Escenario «vacio» (perfil nuevo)');
+  {const{nav,pag,errores}=await abrir(chromium);
+    const v=await pag.evaluate(()=>({tit:document.title,np:S.partidas.length,nc:S.cats.length,huerf:S.cats.filter(c=>!apPar(c.p)).length,tipos:S.cats.every(c=>c.t===apPar(c.p).t),serie:S.reglas.filter(r=>!apCat(r.cat)).length}));
+    ok(v.tit==='Contabilidad APLO · Rev. '+(await pag.evaluate(()=>AP_VER.slice(3))),'la revisión aparece en el título de la pestaña: «'+v.tit+'»');
+    ok(v.np>=10&&v.nc>=25&&!v.huerf&&v.tipos,'partidas y conceptos de serie: '+v.np+' partidas y '+v.nc+' conceptos, cada concepto con su partida y su tipo');
+    ok(v.serie===0,'todos los filtros de serie apuntan a un concepto que existe');
+    comparar('vacio',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
+
+  console.log('4) Escenario «ejemplo» (datos de ejemplo)');
+  {const{nav,pag,errores}=await abrir(chromium);
+    await pag.evaluate(()=>apCargarEjemplo());
+    const r=await pag.evaluate(()=>({n:S.movs.length,sin:S.movs.filter(m=>!m.cat).length,cu:apCuadre({y:'',m:''}),anios:apAnios()}));
+    ok(r.n>30&&r.anios.length===2,'se cargan '+r.n+' movimientos de ejemplo de '+r.anios.join(' y '));
+    ok(r.cu&&r.cu.saltos.length===0,'el saldo de los datos de ejemplo encaja');
+    await pag.evaluate(()=>{RF={y:'2025',m:'',ma:'t',det:true};goTab('resumen');});
+    ok(await pag.evaluate(()=>document.getElementById('estado').innerText.includes('Coincide con el saldo que da el banco')),'el estado de cuentas de 2025 coincide con el saldo del banco');
+    await pag.evaluate(()=>{RF={y:null,m:'',ma:'t',det:true};});
+    comparar('ejemplo',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
+
+  console.log('5) Escenario «prueba» (extracto inventado con el formato del PDF de Caja Almendralejo)');
+  {const fPdf=path.join(TMP,'extracto_prueba.pdf'),fPdf2=path.join(TMP,'extracto_prueba_2.pdf'),fXls=path.join(TMP,'extracto_prueba.xlsx');
+    const desdeOct=MOVS_PRUEBA.findIndex(r=>r[0].endsWith('.10.2026')),yaOct=MOVS_PRUEBA.length-desdeOct;
+    await escribirPdf(chromium,htmlCaja(MOVS_PRUEBA),fPdf);
+    const extra=[['30.11.2026','30.11.2026','TRANS BANCA VIRTUAL','A '+IBAN_KM,-99.9,''],['30.11.2026','30.11.2026','COMISION TRANSFERENCIAS','',-1.5,'com_tr']];
+    await escribirPdf(chromium,htmlCaja([...MOVS_PRUEBA,...extra],desdeOct),fPdf2);
+    escribirExcel(MOVS_PRUEBA,fXls);
+    const{nav,pag,errores}=await abrir(chromium);
+    // Lectura de números y fechas
+    const u=await pag.evaluate(()=>({n:['-1.234,56','1234.56','12,00-','(12,00)','−5 €','1.234','0.125','1,234,567',' 7 '].map(apNumero),
+      f:['03/11/2026','3-1-26','2026-11-03',46330,'31/02/2026','hola','13.01.2022','28.07.2026 *'].map(apFecha)}));
+    ok(JSON.stringify(u.n)===JSON.stringify([-1234.56,1234.56,-12,-12,-5,1234,0.125,1234567,7]),'importes en texto: '+JSON.stringify(u.n));
+    ok(JSON.stringify(u.f)===JSON.stringify(['2026-11-03','2026-01-03','2026-11-03','2026-11-04',null,null,'2022-01-13','2026-07-28']),'fechas (también «13.01.2022» y la provisional con asterisco): '+JSON.stringify(u.f));
+    // Lector de PDF con las posiciones reales del extracto de Caja Almendralejo (datos inventados) y notas puestas a mano
+    const pn=await pag.evaluate(()=>{
+      const it=(s,x,y,w)=>({s,x,y,w,fs:7}),fila=(y,f,l1,l2,imp,sal)=>[it(f,39.5,y,35),it(l1,98,y,90),...(l2?[it(l2,98,y+7,110)]:[]),it(f,341.7,y,35),it(imp,442,y,24),it(sal,521.4,y,31.1)];
+      const items=[it('Fecha',46.9,189,20.2),it('Concepto',191.9,189,32.3),it('Valoración',341.3,189,35.8),it('Debe / Haber',411.8,189,42.8),it('Saldo',503.8,189,19.1),
+        ...fila(200,'13.01.2022','TRANS BANCA VIRTUAL','A ES1111111111111111111111','-100,00','900,00'),...fila(218,'13.01.2022','COMISION TRANSFERENCIAS','','-1,50','898,50'),
+        ...fila(229,'20.01.2022','ABONO TRANSFERENCIAS','CENTRALES NUCLEARES ALMARAZ TR','1.000,00','1.898,50'),...fila(247,'21.01.2022','TARJETA DBTO SERVIRED','0000 COMPRA HOTEL X','-50,00','1.848,50')];
+      const notas=[{s:'Nota A',x:300,w:60,y:205,y0:198,y1:212},{s:'Nota B',x:300,w:60,y:241,y0:214,y1:268}];
+      const r=apPdfTabla([{h:842,items,notas}]);return{cab:r.filas[0],con:r.filas.slice(1).map(f=>f[1]),notas:r.filas.slice(1).map(f=>f[f.length-1])};});
+    ok(pn.con[0]==='TRANS BANCA VIRTUAL A ES1111111111111111111111'&&pn.con[2]==='ABONO TRANSFERENCIAS CENTRALES NUCLEARES ALMARAZ TR','la descripción en dos líneas, aunque empiece antes que el título «Concepto», va a su columna');
+    ok(pn.cab.includes('Notas del PDF')&&JSON.stringify(pn.notas)===JSON.stringify(['Nota A','Nota B','','Nota B']),'notas escritas a mano sobre el PDF: cada una a los pagos que tapa su recuadro, no al ingreso de en medio '+JSON.stringify(pn.notas));
+    // Importación del PDF
+    await importar(pag,fPdf);
+    const pv=await pag.evaluate(()=>({txt:document.getElementById('imp-prev').innerText,n:IMP.movs.length,saltos:IMP.saltos.length,iban:IMP.iban,cta:IMP.cta,cab:IMP.filas[0].join('|'),
+      dos:IMP.movs.find(m=>/MACONSA/.test(m.con)),fv:IMP.movs.find(m=>/HOTEL PRUEBA/.test(m.con))}));
+    ok(pv.n===MOVS_PRUEBA.length&&pv.saltos===0,'PDF: '+pv.n+' movimientos (de '+MOVS_PRUEBA.length+') en varias páginas y el saldo encaja movimiento a movimiento');
+    ok(pv.cab.startsWith('Fecha|Concepto|Valoración|Debe / Haber|Saldo'),'reconoce las columnas: '+pv.cab);
+    ok(pv.dos&&pv.dos.con==='ADEUDO DIRECTO SEPA MACONSA TGN SLU','las dos líneas del concepto van juntas en la descripción (y no se pegan a la fecha): «'+(pv.dos&&pv.dos.con)+'»');
+    ok(pv.fv&&pv.fv.f==='2026-04-17'&&pv.fv.fv==='2026-04-16','fecha del apunte y fecha de valoración, cada una en su sitio');
+    ok(pv.iban===IBAN_APLO&&pv.cta==='Caja Almendralejo ···0000','reconoce la cuenta por el IBAN: «'+pv.cta+'»');
+    ok(pv.txt.includes('El saldo encaja movimiento a movimiento'),'la vista previa dice que el saldo encaja');
+    await pag.click('#imp-ok');
+    const cat=await pag.evaluate(()=>S.movs.map(m=>[m.f,m.con,m.cat]));
+    const malas=MOVS_PRUEBA.map((r,i)=>[r,cat[i]]).filter(([r,c])=>c[2]!==r[5]).map(([r,c])=>r[0]+' '+r[2]+' '+r[3]+' → '+(c[2]||'sin clasificar')+' (esperaba '+(r[5]||'sin clasificar')+')');
+    ok(!malas.length,'conceptos automáticos correctos'+(malas.length?': '+malas.slice(0,6).join('; '):' ('+MOVS_PRUEBA.length+' movimientos)'));
+    const st=await pag.evaluate(()=>{const s=apStats({y:'',m:''}),a=apStats({y:'2025',m:''}),cu=apCuadre({y:'',m:''});
+      return{i:s.i,g:s.g,cuo:s.par.cuotas&&s.par.cuotas.t,viaj:s.par.viaj&&s.par.viaj.t,banco:s.par.banco.t,com_tr:s.cat.com_tr.t,sin:s.par._g.t,
+        i25:a.i,g25:a.g,sin25:a.nSin,ini:cu.ini,fin:cu.fin,saltos:cu.saltos.length};});
+    const iEsp=suma(MOVS_PRUEBA,r=>r[4]>0),gEsp=-suma(MOVS_PRUEBA,r=>r[4]<0);
+    ok(st.i===iEsp&&st.g===gEsp,'ingresos '+st.i/100+' € y gastos '+st.g/100+' € (= suma de abonos y de cargos del extracto)');
+    ok(st.cuo===suma(MOVS_PRUEBA,r=>r[5]==='cuo_nom')&&st.viaj===-suma(MOVS_PRUEBA,r=>r[5]==='aloj'||r[5]==='park'),'partidas: cuotas '+st.cuo/100+' € · viajes '+st.viaj/100+' € (alojamiento + aparcamiento)');
+    ok(st.banco===-suma(MOVS_PRUEBA,r=>r[5]==='com_tr'||r[5]==='cuo_tar')&&st.com_tr===-suma(MOVS_PRUEBA,r=>r[5]==='com_tr'),'gastos bancarios '+st.banco/100+' €, de ellos comisiones por transferencia '+st.com_tr/100+' €');
+    ok(st.sin===-suma(MOVS_PRUEBA,r=>!r[5]&&r[4]<0),'sin clasificar: '+st.sin/100+' € (kilometraje por transferencia, el Bizum y la póliza)');
+    ok(st.i25===suma(MOVS_PRUEBA,r=>r[0].endsWith('2025')&&r[4]>0)&&st.g25===-suma(MOVS_PRUEBA,r=>r[0].endsWith('2025')&&r[4]<0),'2025: ingresos '+st.i25/100+' € y gastos '+st.g25/100+' €');
+    ok(st.ini===SALDO_INI&&st.saltos===0&&c$(st.fin)===c$(SALDO_INI)+iEsp-gEsp,'cuadre con el banco: de '+st.ini+' € a '+st.fin+' € sin saltos');
+    await pag.evaluate(()=>{RF={y:'2025',m:'',ma:'t',det:true};goTab('resumen');});
+    const rs=await pag.evaluate(()=>({est:document.getElementById('estado').innerText,kpi:[...document.querySelectorAll('.kpi')].map(k=>k.innerText.replace(/\s+/g,' ')),
+      filas:[...document.querySelectorAll('.cat-row.par')].length,subs:[...document.querySelectorAll('.cat-row.sub')].length}));
+    ok(rs.est.includes('Coincide con el saldo que da el banco'),'estado de cuentas de 2025: coincide con el saldo del banco');
+    ok(rs.subs>0,'el Resumen desglosa cada partida en sus conceptos ('+rs.subs+' filas de concepto)');
+    await pag.evaluate(()=>{RF.det=false;renderResumen();});
+    ok(await pag.evaluate(()=>document.querySelectorAll('#content table:not(.mx-tbl) .cat-row.sub').length===0),'«Solo partidas» oculta los conceptos');
+    await pag.evaluate(()=>{RF.det=true;});
+    // Movimientos: filtrar por partida completa
+    await pag.evaluate(()=>goMovs({cat:'p:banco'}));
+    ok(await pag.evaluate(n=>apMovsFiltrados().length===n,MOVS_PRUEBA.filter(r=>r[5]==='com_tr'||r[5]==='cuo_tar').length),'en Movimientos se filtra por toda una partida (Gastos bancarios)');
+    // Repetidos: mismo archivo otra vez y archivo solapado
+    await importar(pag,fPdf);
+    const rep=await pag.evaluate(()=>({txt:document.getElementById('imp-prev').innerText,dis:document.getElementById('imp-ok').disabled}));
+    ok(rep.dis&&rep.txt.includes(MOVS_PRUEBA.length+' ya estaban importados'),'reimportar el mismo PDF: 0 nuevos, '+MOVS_PRUEBA.length+' ya estaban');
+    await importar(pag,fPdf2);
+    const sol=await pag.evaluate(()=>document.getElementById('imp-prev').innerText);
+    ok(sol.includes('2 nuevos')&&sol.includes(yaOct+' ya estaban'),'PDF solapado (desde octubre + 2 nuevos): 2 nuevos y '+yaOct+' que ya estaban');
+    await pag.click('#imp-ok');
+    const total=MOVS_PRUEBA.length+2;
+    ok(await pag.evaluate(n=>S.movs.length===n&&apCuadre({y:'',m:''}).saltos.length===0,total),'tras la 2.ª importación: '+total+' movimientos y el saldo sigue encajando');
+    // Filtro desde un movimiento con IBAN: propone el IBAN
+    await pag.evaluate(()=>goMovs({cat:'_'}));
+    const sinAntes=await pag.evaluate(()=>S.movs.filter(m=>!m.cat).length);
+    await pag.evaluate(ib=>apFiltroDesde(S.movs.find(m=>m.con.includes(ib)).id),IBAN_KM);
+    ok(await pag.evaluate(()=>document.getElementById('rg-txt').value)===IBAN_KM,'🪄 en una transferencia propone el IBAN de quien cobra');
+    await pag.selectOption('#rg-cat','km');
+    const nKm=MOVS_PRUEBA.filter(r=>r[3].includes(IBAN_KM)).length+1;
+    ok((await pag.evaluate(()=>document.getElementById('rg-prev').innerText)).includes('Encaja con '+nKm+' movimientos'),'vista previa del filtro: encaja con '+nKm+' movimientos');
+    await pag.click('#rg-ok');
+    const fl=await pag.evaluate(()=>({sin:S.movs.filter(m=>!m.cat).length,km:S.movs.filter(m=>m.cat==='km').length,mias:S.reglas.filter(r=>!r.serie).length}));
+    ok(fl.km===nKm&&fl.sin===sinAntes-nKm&&fl.mias===1,'el filtro por IBAN manda los '+nKm+' reembolsos a «Viajes › Hojas de gastos de viaje»');
+    // Un IBAN escrito con espacios se junta solo
+    await pag.evaluate(()=>apReglaModal(null,null));
+    await pag.fill('#rg-txt',IBAN_POL.replace(/(.{4})/g,'$1 ').trim());await pag.selectOption('#rg-cat','seg_col');await pag.click('#rg-ok');
+    ok(await pag.evaluate(ib=>S.reglas.some(r=>r.txt===ib)&&S.movs.find(m=>m.con.includes(ib)).cat==='seg_col',IBAN_POL),'un IBAN escrito con espacios se junta y clasifica la póliza en «Seguros › Póliza colectiva»');
+    // Cambio a mano: no lo pisa un filtro, y propone crear uno
+    await pag.evaluate(()=>goMovs({}));
+    const idB=await pag.evaluate(()=>S.movs.find(m=>/BIZUM/.test(m.con)).id);
+    await pag.selectOption('#mv-'+idB+' select[aria-label="Concepto"]','flor');
+    ok(await pag.evaluate(()=>document.getElementById('mv-sug').innerText.includes('PRUEBA')),'tras ponerlo a mano propone crear un filtro');
+    await pag.evaluate(()=>{apAplicar();});
+    ok(await pag.evaluate(id=>{const m=apMov(id);return m.cat==='flor'&&m.man===1;},idB),'lo puesto a mano se mantiene al volver a aplicar los filtros');
+    // Pago en efectivo apuntado a mano: cuenta en el resultado, no en el saldo del banco
+    const antesMano=await pag.evaluate(()=>{const s=apStats({y:'2026',m:''});return{g:s.g,cu:apCuadre({y:'',m:''}).fin};});
+    await pag.evaluate(()=>apNuevoMov());
+    await pag.fill('#em-f','2026-11-10');await pag.fill('#em-imp','12,50');await pag.fill('#em-con','Sellos (efectivo)');await pag.selectOption('#em-cat','corr');await pag.click('#em-ok');
+    const mano=await pag.evaluate(()=>{const s=apStats({y:'2026',m:''});return{g:s.g,cu:apCuadre({y:'',m:''}).fin,man:s.man};});
+    ok(mano.g===antesMano.g+1250&&mano.cu===antesMano.cu&&mano.man===-1250,'un pago en efectivo apuntado a mano suma 12,50 € a los gastos y no toca el saldo del banco');
+    await pag.evaluate(()=>{RF={y:'2026',m:'',ma:'t',det:true};goTab('resumen');});
+    const est26=await pag.evaluate(()=>document.getElementById('estado').innerText);
+    ok(est26.includes('Apuntes a mano que no pasan por el banco')&&est26.includes('Coincide con el saldo que da el banco'),'el estado de cuentas descuenta el apunte a mano y sigue coincidiendo con el banco');
+    // Extraordinario
+    await pag.evaluate(()=>goMovs({}));
+    const idH=await pag.evaluate(()=>S.movs.find(m=>/HOTEL PRUEBA/.test(m.con)).id);
+    await pag.click('#ext-'+idH);
+    const ex=await pag.evaluate(()=>{const s=apStats({y:'2026',m:''}),a=apPorAnios();return{ext:apMov(S.movs.find(m=>/HOTEL PRUEBA/.test(m.con)).id).ext,g:s.g,ge:s.ge,med:a['2026'].med,g26:a['2026'].g,n26:a['2026'].nMeses};});
+    ok(ex.ext===1&&ex.g===mano.g&&ex.ge===14000&&Math.abs(ex.med-(ex.g26-14000)/ex.n26)<1e-9,'⚡ el hotel queda como extraordinario: el total no cambia y la media al mes no lo cuenta');
+    await pag.click('#ext-'+idH);
+    // Copia de seguridad (Guardar descarga el JSON) y volver a abrirla
+    const[dl]=await Promise.all([pag.waitForEvent('download'),pag.click('#save-btn')]);
+    const copia=path.join(TMP,'copia.json');await dl.saveAs(copia);
+    const cj=JSON.parse(fs.readFileSync(copia,'utf8'));
+    ok(cj.app==='contabilidad-aplo'&&cj.datos.movs.length===total+1&&dl.suggestedFilename()==='contabilidad_aplo_datos.json','Guardar descarga la copia completa ('+(total+1)+' movimientos) en «contabilidad_aplo_datos.json»');
+    const antes=await pag.evaluate(()=>JSON.stringify(S));
+    await pag.evaluate(()=>{S.movs=[];stor();});
+    await pag.setInputFiles('#imp-file',copia);await pag.waitForTimeout(400);
+    ok(await pag.evaluate(a=>JSON.stringify(S)===a,antes),'abrir la copia deja los datos exactamente igual');
+    // Deshacer
+    await pag.evaluate(()=>{S.movs[0].cat='ogas_o';S.movs[0].man=1;S.partidas[0].n='Cambiada';stor();apUndoAsk();});
+    ok((await pag.evaluate(()=>document.getElementById('modal-body').innerText)).includes('Las partidas y los conceptos vuelven a como estaban'),'Deshacer avisa de que las partidas vuelven a como estaban');
+    await pag.click('#ap-undo-ok');
+    ok(await pag.evaluate(a=>JSON.stringify(S)===a,antes),'Deshacer vuelve al último guardado');
+    // Ajustes: mover un concepto a otra partida, cambiar el tipo de una partida, crear y borrar
+    await pag.evaluate(()=>goTab('ajustes'));
+    const g0=await pag.evaluate(()=>{const s=apStats({y:'',m:''});return{viaj:s.par.viaj.t,prof:s.par.prof.t,gest:s.cat.gest.t};});
+    await pag.selectOption('select[onchange*="apCatSet(\'gest\',\'p\'"]','viaj');
+    const g1=await pag.evaluate(()=>{const s=apStats({y:'',m:''});return{viaj:s.par.viaj.t,prof:s.par.prof?s.par.prof.t:0,p:apCat('gest').p};});
+    ok(g1.p==='viaj'&&g1.viaj===g0.viaj+g0.gest&&g1.prof===g0.prof-g0.gest,'mover «Gestoría» a «Viajes» pasa sus '+g0.gest/100+' € de una partida a otra');
+    await pag.selectOption('select[onchange*="apCatSet(\'gest\',\'p\'"]','prof');
+    await pag.evaluate(()=>apParNueva());
+    const np=await pag.evaluate(()=>{const p=S.partidas[S.partidas.length-1];return{p,c:S.cats.filter(c=>c.p===p.id).length};});
+    ok(np.p.n==='Nueva partida'&&np.c===1,'«➕ Nueva partida» crea la partida con un concepto');
+    await pag.evaluate(id=>{apParSet(id,'t','i');},np.p.id);
+    ok(await pag.evaluate(id=>S.cats.filter(c=>c.p===id).every(c=>c.t==='i'),np.p.id),'al cambiar la partida a «Ingreso», sus conceptos pasan a ser de ingreso');
+    await pag.evaluate(id=>{apParBorrar(id);},np.p.id);await pag.click('#ap-confirm-ok');
+    ok(await pag.evaluate(id=>!apPar(id)&&!S.cats.some(c=>c.p===id),np.p.id),'borrar la partida borra también sus conceptos');
+    await pag.evaluate(()=>{apCatBorrar('com_tr');});await pag.click('#ap-confirm-ok');
+    const bor=await pag.evaluate(()=>({cat:apCat('com_tr'),movs:S.movs.filter(m=>/^COMISION TRANSFERENCIAS/.test(m.con)).map(m=>m.cat)}));
+    ok(!bor.cat&&bor.movs.every(c=>c==='com_otr'),'al borrar «Comisiones por transferencia», sus movimientos los recoge el filtro general de comisiones');
+    await pag.evaluate(()=>{apUndoDo();});
+    ok(await pag.evaluate(a=>JSON.stringify(S)===a,antes),'y Deshacer lo devuelve todo a como estaba');
+    // El mismo extracto en Excel da lo mismo que el PDF
+    {const p2=await abrir(chromium);await importar(p2.pag,fXls);
+      const x=await p2.pag.evaluate(()=>({n:IMP.movs.length,saltos:IMP.saltos.length,con:IMP.movs.map(m=>m.con),imp:IMP.movs.map(m=>m.imp),f:IMP.movs.map(m=>m.f)}));
+      const y=await pag.evaluate(n=>({con:S.movs.filter(m=>m.src==='banco').sort(apCrono).slice(0,n).map(m=>m.con),imp:S.movs.filter(m=>m.src==='banco').sort(apCrono).slice(0,n).map(m=>m.imp),f:S.movs.filter(m=>m.src==='banco').sort(apCrono).slice(0,n).map(m=>m.f)}),MOVS_PRUEBA.length);
+      ok(x.n===MOVS_PRUEBA.length&&x.saltos===0&&JSON.stringify([x.con,x.imp,x.f])===JSON.stringify([y.con,y.imp,y.f]),'el mismo extracto en Excel se lee igual que el PDF');
+      errTodos.push(...p2.errores);await p2.nav.close();}
+    // Ventanas: seleccionar texto y soltar fuera no las cierra
+    await pag.evaluate(()=>apReglaModal({txt:'TEXTO LARGO PARA SELECCIONAR',cat:'mat'},null));
+    const bx=await pag.locator('#rg-txt').boundingBox(),mb=await pag.locator('#modal-body').boundingBox();
+    await pag.mouse.move(bx.x+bx.width-10,bx.y+bx.height/2);await pag.mouse.down();
+    await pag.mouse.move(mb.x-40,bx.y+bx.height/2,{steps:8});await pag.mouse.up();
+    ok(await pag.evaluate(()=>!document.getElementById('overlay').hidden),'seleccionar texto en la ventana y soltar fuera no la cierra');
+    await pag.mouse.click(mb.x-40,mb.y+20);
+    ok(await pag.evaluate(()=>document.getElementById('overlay').hidden),'pulsar en el fondo oscuro sí la cierra');
+    await pag.evaluate(()=>{RF={y:'2026',m:'',ma:'t',det:true};MF={...MF_DEF};});
+    comparar('prueba',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
+
+  const real=path.join(PRIV,'extracto_aplo.pdf');
+  if(fs.existsSync(real)){
+    console.log('6) Escenario «datos» (el extracto real, pruebas/privado/extracto_aplo.pdf)');
+    const{nav,pag,errores}=await abrir(chromium);
+    await importar(pag,real);await pag.click('#imp-ok');
+    const r=await pag.evaluate(()=>{const cu=apCuadre({y:'',m:''});return{n:S.movs.length,sin:S.movs.filter(m=>!m.cat).length,saltos:cu?cu.saltos.length:-1,ini:cu&&cu.ini,fin:cu&&cu.fin};});
+    console.log(`    ${r.n} movimientos · ${r.n-r.sin} clasificados solos (${Math.round((r.n-r.sin)/r.n*100)} %) · saldo ${r.ini} → ${r.fin}`);
+    ok(r.saltos===0,'el saldo del extracto real encaja movimiento a movimiento');
+    const fe=path.join(PRIV,'esperado.json'),e=fs.existsSync(fe)?JSON.parse(fs.readFileSync(fe,'utf8')):null;
+    if(e)ok(r.n===e.n&&r.ini===e.ini&&r.fin===e.fin,'cuadra con el extracto: '+e.n+' movimientos, saldo inicio y saldo fin iguales que en el PDF');
+    /* extractos anuales con notas escritas a mano (pruebas/privado/anuales/movimientos_AAAA.pdf): sus notas se añaden */
+    const anu=fs.existsSync(path.join(PRIV,'anuales'))?fs.readdirSync(path.join(PRIV,'anuales')).filter(f=>/\.pdf$/i.test(f)).sort():[];
+    if(anu.length){
+      for(const f of anu){await importar(pag,path.join(PRIV,'anuales',f));if(await pag.evaluate(()=>!document.getElementById('imp-ok').disabled))await pag.click('#imp-ok');}
+      const q=await pag.evaluate(()=>({n:S.movs.length,obs:S.movs.filter(m=>m.obs).length,sin:S.movs.filter(m=>!m.cat).length,saltos:apCuadre({y:'',m:''}).saltos.length}));
+      console.log(`    + ${anu.length} extractos anuales: ${q.obs} movimientos con nota · quedan ${q.sin} sin clasificar`);
+      ok(q.n===r.n&&q.saltos===0,'los extractos anuales no duplican nada ('+q.n+' movimientos) y el saldo sigue encajando');
+      if(e&&e.notas!=null)ok(q.obs===e.notas,'se añaden las '+e.notas+' notas escritas a mano en los extractos anuales');
+    }
+    await pag.evaluate(()=>{RF={y:'2026',m:'',ma:'t',det:true};});
+    comparar('datos',await fotos(pag),path.join(PRIV,'referencias'));errTodos.push(...errores);await nav.close();
+  }else console.log('6) Escenario «datos»: omitido (no hay pruebas/privado/extracto_aplo.pdf)');
+
+  if(errTodos.length){FALLOS++;console.log('  ✗ errores de JavaScript:\n      '+errTodos.slice(0,10).join('\n      '));}
+  console.log('\nRESULTADO: '+(FALLOS?'✗ HAY DIFERENCIAS O FALLOS ('+FALLOS+') (revisar arriba)':'✓ TODO CORRECTO'));
+  process.exit(FALLOS?1:0);
+}
+main().catch(e=>{console.error(e);process.exit(1);});

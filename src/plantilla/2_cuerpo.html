@@ -1,0 +1,41 @@
+</style>
+</head>
+<body>
+
+<!-- BARRA LATERAL -->
+<aside id="sidebar">
+  <div class="brand">
+    📒 Contabilidad APLO <span class="ver-name" id="ver-name"></span>
+    <small>Tesorería de la asociación</small>
+    <span class="ver-chip" id="ver-chip"></span>
+  </div>
+  <nav id="nav"></nav>
+</aside>
+
+<!-- ZONA PRINCIPAL -->
+<main id="main">
+  <div id="topbar">
+    <h1 id="ptitle">Resumen</h1>
+    <small id="ts"></small>
+    <span id="dirty-chip" class="dirty-chip">✓ Guardado</span>
+    <button class="btn-top" id="save-btn" title="Guardar (Ctrl+S): fija el punto de restauración y guarda la copia completa en tu archivo contabilidad_aplo_datos.json. Mayús+clic: elegir otro archivo." onclick="apSave(event)">💾 <span class="lbl">Guardar</span></button>
+    <button class="btn-top" id="undo-btn" title="Deshacer los cambios hechos desde el último guardado (también si una importación sale mal)" onclick="apUndoAsk()" disabled>↩️ <span class="lbl">Deshacer</span></button>
+    <button class="btn-icon" id="imp-btn" title="Abrir una copia de datos (el archivo .json que descarga Guardar)" onclick="document.getElementById('imp-file').click()">📂</button>
+    <input type="file" id="imp-file" accept=".json,application/json" hidden>
+    <button class="btn-icon" id="theme-btn" title="Cambiar tema claro / oscuro" onclick="toggleTheme()">☀️</button>
+  </div>
+  <div id="content"></div>
+</main>
+
+<!-- VENTANA -->
+<div id="overlay" hidden onclick="if(ovBgClick(event))closeModal()">
+  <div class="modal" id="modal-body"></div>
+</div>
+
+<!-- GLOBO DEL GRÁFICO -->
+<div id="tip" hidden></div>
+
+<!-- AVISO -->
+<div id="toast" hidden></div>
+
+<script>

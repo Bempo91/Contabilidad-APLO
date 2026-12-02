@@ -1,0 +1,2208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Contabilidad APLO</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* ── ESTILOS GENERALES (mismo aspecto que Portfolio Manager) ── */
+[hidden]{display:none!important}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+
+/* ── COLORES Y TIPOGRAFÍA ── */
+:root{
+  --bg:#0b0d12;--srf:#12141c;--srf2:#191c28;--bdr:#222638;
+  --tx:#dde1f4;--tx2:#8a90b0;--tx3:#6a7090;
+  --gold:#e8a82c;--pos:#36d9a0;--neg:#f77070;--info:#5b8ef7;
+  --s1:#3987e5;--s0:#3a4058;
+  --rad:10px;color-scheme:dark;
+  --ff:'Outfit',system-ui,sans-serif;
+  --fmono:'JetBrains Mono',ui-monospace,monospace;
+}
+@media(prefers-color-scheme:light){
+  :root:not([data-theme="dark"]){
+    --bg:#f0f2fa;--srf:#ffffff;--srf2:#e8eaf5;--bdr:#cdd2e8;
+    --tx:#1a1d2e;--tx2:#525875;--tx3:#6b7190;--pos:#0f8a5f;--neg:#c8363a;--gold:#a86f00;
+    --s1:#2a78d6;--s0:#c9cede;color-scheme:light;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#f0f2fa;--srf:#ffffff;--srf2:#e8eaf5;--bdr:#cdd2e8;
+  --tx:#1a1d2e;--tx2:#525875;--tx3:#6b7190;--pos:#0f8a5f;--neg:#c8363a;--gold:#a86f00;
+  --s1:#2a78d6;--s0:#c9cede;color-scheme:light;
+}
+
+body{font-family:var(--ff);background:var(--bg);color:var(--tx);display:flex;font-size:14px;line-height:1.5}
+.mono{font-family:var(--fmono);font-variant-numeric:tabular-nums}
+
+/* ── BARRA LATERAL ── */
+#sidebar{width:230px;min-width:230px;background:var(--srf);border-right:1px solid var(--bdr);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto;z-index:10;flex-shrink:0}
+.brand{padding:20px 16px 14px;font-weight:700;font-size:15px;color:var(--gold);letter-spacing:-.2px;border-bottom:1px solid var(--bdr);flex-shrink:0}
+.brand small{display:block;font-weight:400;font-size:11px;color:var(--tx3);margin-top:2px}
+.ver-name{white-space:nowrap;cursor:help}
+.ver-chip{display:inline-block;margin-top:8px;padding:1px 8px;border:1px solid var(--bdr);border-radius:999px;font-size:10.5px;font-weight:600;letter-spacing:.2px;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:help}
+#nav{flex:1;padding:6px 0;overflow-y:auto}
+.ni{display:flex;align-items:center;gap:10px;padding:9px 16px;cursor:pointer;color:var(--tx2);font-size:13px;border-left:3px solid transparent;transition:background .12s,color .12s;user-select:none}
+.ni:hover{background:var(--srf2);color:var(--tx)}
+.ni.active{background:var(--srf2);color:var(--tx);border-left-color:var(--gold);font-weight:600}
+.ni .ico{width:20px;text-align:center;font-size:15px;flex-shrink:0}
+.ni .chip{margin-left:auto;font-size:10px;font-family:var(--fmono);background:var(--srf2);color:var(--tx3);padding:1px 6px;border-radius:4px;border:1px solid var(--bdr);white-space:nowrap;flex-shrink:0}
+.ni .chip.warn{color:var(--gold);border-color:var(--gold)}
+.ni.active .chip{background:var(--gold);color:#000;border-color:transparent}
+
+/* ── ZONA PRINCIPAL ── */
+#main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:100vh;overflow-y:auto}
+#topbar{position:sticky;top:0;z-index:9;background:var(--bg);border-bottom:1px solid var(--bdr);padding:14px 24px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+#topbar h1{font-size:17px;font-weight:600;flex:1}
+#topbar small{font-size:11px;color:var(--tx3);white-space:nowrap}
+.btn-icon{background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:14px;color:var(--tx2);transition:background .12s;line-height:1;flex-shrink:0}
+.btn-icon:hover{background:var(--bdr);color:var(--tx)}
+#content{padding:24px;flex:1;max-width:1400px;width:100%}
+.dirty-chip{font-size:11px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid var(--bdr);color:var(--tx3);white-space:nowrap;flex-shrink:0;transition:all .15s}
+.dirty-chip.dirty{color:var(--gold);border-color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,transparent)}
+.btn-top{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--bdr);background:var(--srf2);color:var(--tx);font-family:var(--ff);line-height:1.2;flex-shrink:0;transition:background .12s,opacity .12s}
+.btn-top:hover:not(:disabled){background:var(--bdr)}
+.btn-top:disabled{opacity:.4;cursor:default}
+.btn-top.save-on{background:var(--gold);color:#000;border-color:transparent}
+.diff-list{margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--tx2);line-height:1.7}
+
+/* ── TARJETAS DE CIFRAS ── */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;margin-bottom:20px}
+.kpi{background:var(--srf);border:1px solid var(--bdr);border-radius:var(--rad);padding:16px;min-width:0}
+.kpi-label{font-size:12px;color:var(--tx2);margin-bottom:6px}
+.kpi-val{font-size:22px;font-weight:600;line-height:1.2;color:var(--tx);white-space:nowrap}
+.kpi-sub{font-size:12px;color:var(--tx3);margin-top:4px}
+.kpi.clk{cursor:pointer}.kpi.clk:hover{border-color:var(--tx3)}
+.kpi.warn{border-color:color-mix(in srgb,var(--gold) 55%,var(--bdr))}
+
+/* ── TABLAS ── */
+.tbl-wrap{background:var(--srf);border:1px solid var(--bdr);border-radius:var(--rad);overflow-x:auto;margin-bottom:20px}
+.tbl-hd{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--bdr)}
+.tbl-hd h3{font-size:14px;font-weight:600}
+.tbl-hd .sub{font-size:12px;color:var(--tx3);font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{padding:8px 12px;text-align:left;font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--bdr);background:var(--srf2);font-weight:500;white-space:nowrap}
+td{padding:8px 12px;border-bottom:1px solid var(--bdr);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:color-mix(in srgb,var(--srf2) 45%,transparent)}
+tfoot td{font-weight:600;border-top:1px solid var(--tx3);background:var(--srf2)}
+.tn{font-family:var(--fmono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th.tn{font-family:var(--ff)}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.gold{color:var(--gold)}.mut{color:var(--tx3)}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:500;white-space:nowrap}
+.bz{background:var(--srf2);color:var(--tx2)}
+.bw{background:color-mix(in srgb,var(--gold) 16%,transparent);color:var(--gold)}
+.bp{background:color-mix(in srgb,var(--pos) 15%,transparent);color:var(--pos)}
+
+/* ── BOTONES ── */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid var(--bdr);background:var(--srf2);color:var(--tx);transition:background .12s;font-family:var(--ff);line-height:1.4;white-space:nowrap}
+.btn:hover{background:var(--bdr)}
+.btn:disabled{opacity:.45;cursor:default}
+.bp-btn{background:var(--gold);color:#000;border-color:transparent;font-weight:600}
+.bp-btn:hover{background:#d49a1e}
+.bd-btn{background:color-mix(in srgb,var(--neg) 15%,transparent);color:var(--neg);border-color:color-mix(in srgb,var(--neg) 35%,transparent)}
+.bd-btn:hover{background:color-mix(in srgb,var(--neg) 28%,transparent)}
+.btn-sm{padding:4px 10px;font-size:12px}
+.lnk{background:none;border:none;color:var(--info);cursor:pointer;font:inherit;padding:0;text-decoration:underline;text-underline-offset:2px}
+.ico-btn{background:none;border:1px solid transparent;border-radius:6px;cursor:pointer;font-size:14px;padding:3px 5px;line-height:1}
+.ico-btn:hover{background:var(--srf2);border-color:var(--bdr)}
+
+/* ── VENTANA ── */
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--srf);border:1px solid var(--bdr);border-radius:14px;width:100%;max-width:760px;max-height:90vh;overflow-y:auto;padding:24px}
+.modal.sm{max-width:480px}
+.mtitle{font-size:16px;font-weight:600;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mclose{cursor:pointer;color:var(--tx3);font-size:20px;line-height:1;background:none;border:none;font-family:var(--ff);padding:0}
+.mclose:hover{color:var(--tx)}
+.mtext{font-size:13px;color:var(--tx2);line-height:1.6}
+.fr{margin-bottom:14px;min-width:0}
+.fr label{display:block;font-size:12px;color:var(--tx2);margin-bottom:5px;font-weight:500}
+.fr input,.fr select,.fr textarea{width:100%;background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:8px 12px;font-size:14px;color:var(--tx);font-family:var(--ff);outline:none;transition:border-color .15s}
+.fr input:focus,.fr select:focus,.fr textarea:focus{border-color:var(--gold)}
+.fr textarea{resize:vertical;min-height:60px}
+.fr .hint{font-size:11.5px;color:var(--tx3);margin-top:4px;line-height:1.45}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.fgrid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.factions{display:flex;justify-content:flex-end;align-items:center;margin-top:18px;gap:10px;flex-wrap:wrap}
+.factions .izq{margin-right:auto}
+.stitle{font-size:12px;color:var(--tx2);font-weight:600;margin:18px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--bdr)}
+
+/* ── AVISO ── */
+#toast{position:fixed;bottom:24px;right:24px;z-index:200;max-width:min(520px,calc(100vw - 48px));padding:10px 18px;border-radius:8px;font-size:13px;font-weight:500;background:var(--srf);border:1px solid var(--bdr);color:var(--tx);box-shadow:0 4px 24px rgba(0,0,0,.35);pointer-events:none;animation:slin .2s ease}
+#toast.ok{border-color:var(--pos);color:var(--pos)}
+#toast.err{border-color:var(--neg);color:var(--neg)}
+@keyframes slin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#toast{animation:none}}
+
+/* ── MÓVIL ── */
+@media(max-width:720px){
+  body{flex-direction:column}
+  #sidebar{width:100%;min-width:0;height:auto;position:sticky;top:0;border-right:none;border-bottom:1px solid var(--bdr)}
+  .brand{padding:10px 14px}
+  .brand small,.ver-chip{display:none}
+  #nav{display:flex;flex-direction:row;overflow-x:auto;padding:0;scrollbar-width:none}
+  #nav::-webkit-scrollbar{display:none}
+  .ni{flex-direction:column;gap:2px;padding:8px 12px;white-space:nowrap;border-left:none;border-bottom:3px solid transparent;font-size:11px;min-width:fit-content}
+  .ni.active{border-left-color:transparent;border-bottom-color:var(--gold)}
+  .ni .chip{display:none}
+  #content{padding:14px}
+  .kpi-grid{grid-template-columns:1fr 1fr}
+  .kpi-val{font-size:18px}
+  .fgrid,.fgrid.g3{grid-template-columns:1fr}
+  #topbar{padding:10px 12px;gap:6px;flex-wrap:wrap}
+  #topbar h1{font-size:15px;flex:1 1 100%}
+  #topbar small{display:none}
+  .btn-top .lbl{display:none}
+  .btn-top{padding:6px 10px}
+}
+/* ── ESTILOS DE LAS PESTAÑAS ── */
+
+/* Fila de filtros (siempre encima de lo que filtran) */
+.frow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:16px}
+.frow .grow{flex:1 1 220px;min-width:0}
+.fin{padding:7px 10px;background:var(--srf);border:1px solid var(--bdr);border-radius:8px;color:var(--tx);font-family:var(--ff);font-size:14px;max-width:100%}
+.fin:focus{outline:none;border-color:var(--gold)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chp{padding:5px 12px;border-radius:20px;border:1px solid var(--bdr);background:var(--srf);color:var(--tx2);font-size:13px;font-weight:600;cursor:pointer;font-family:var(--ff);line-height:1.2;font-variant-numeric:tabular-nums}
+.chp:hover{border-color:var(--tx3);color:var(--tx)}
+.chp.on{border-color:var(--gold);color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,transparent)}
+
+/* Avisos dentro de la página */
+.note{background:var(--srf);border:1px solid var(--bdr);border-left:3px solid var(--info);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--tx2);line-height:1.55;margin-bottom:16px}
+.note.warn{border-left-color:var(--gold)}
+.note.ok{border-left-color:var(--pos)}
+.note b{color:var(--tx)}
+.note .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+
+/* Bienvenida */
+.hello{background:var(--srf);border:1px solid var(--bdr);border-radius:14px;padding:28px;max-width:820px}
+.hello h2{font-size:24px;font-weight:600;line-height:1.2;margin-bottom:8px}
+.hello p{color:var(--tx2);font-size:15px;line-height:1.6;max-width:65ch}
+.steps{list-style:none;counter-reset:p;margin:18px 0;display:grid;gap:10px}
+.steps li{counter-increment:p;display:grid;grid-template-columns:30px 1fr;gap:10px;font-size:14px;line-height:1.5;color:var(--tx2)}
+.steps li::before{content:counter(p);width:26px;height:26px;border-radius:50%;background:var(--srf2);border:1px solid var(--bdr);color:var(--gold);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
+.steps b{color:var(--tx)}
+
+/* Tarjetas */
+.card{background:var(--srf);border:1px solid var(--bdr);border-radius:var(--rad);margin-bottom:20px}
+.card-bd{padding:14px 16px}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+@media(max-width:1100px){.two{grid-template-columns:1fr}}
+
+/* Barras horizontales (importe de cada partida y concepto) */
+.hb{height:10px;background:transparent;min-width:60px;width:100%}
+.hb i{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0;min-width:2px}
+.hb.unk i{background:var(--s0)}
+.cat-row{cursor:pointer}
+.cat-row.sel td{background:color-mix(in srgb,var(--gold) 8%,transparent)}
+.cat-name{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.cat-name .em{width:20px;text-align:center;flex-shrink:0}
+td.barc{width:28%;min-width:90px}
+.frow .sp{flex:1}
+/* Partidas y, debajo, sus conceptos (sangrados y en gris) */
+.cat-row.par td{font-weight:500}
+.cat-row.sub td{font-size:12.5px;color:var(--tx2);padding-top:5px;padding-bottom:5px}
+.cat-row.sub td:first-child{padding-left:36px}
+.hb.sb i{opacity:.55}
+tr.sec td{background:var(--srf2);font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.5px;font-weight:600;padding-top:6px;padding-bottom:6px}
+tr.tot td{font-weight:600;border-top:1px solid var(--tx3)}
+.mx-tbl td,.mx-tbl th{padding:6px 10px}
+.est-tbl{max-width:640px}
+.est-tbl td:first-child{width:70%}
+.est-tbl tr.tot td{border-top:1px solid var(--bdr)}
+.print-tit{display:none}
+
+/* Gráfico de columnas */
+.fig{position:relative;height:250px;margin:6px 0 2px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig .ax{fill:var(--tx3);font-size:11px;font-family:var(--ff)}
+.fig .vl{fill:var(--tx);font-size:11px;font-weight:600;font-family:var(--ff)}
+.fig .gl{stroke:var(--bdr);stroke-width:1}
+.fig .col{fill:var(--s1)}
+.fig .col.de{fill:var(--s0)}
+.fig .hit{fill:transparent;cursor:pointer}
+.fig .hit:hover+.col,.fig .hit:focus+.col{filter:brightness(1.18)}
+.fig .hit:focus{outline:none}
+#tip{position:fixed;z-index:150;pointer-events:none;background:var(--srf);border:1px solid var(--bdr);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 18px rgba(0,0,0,.3);min-width:140px}
+#tip b{display:block;font-size:14px;color:var(--tx)}
+#tip span{color:var(--tx2)}
+
+/* Movimientos */
+.mv-tbl td{padding:6px 10px}
+.mv-tbl .con{max-width:420px;min-width:200px}
+.mv-tbl .con b{font-weight:500;display:block;overflow-wrap:anywhere}
+.mv-tbl .con small{display:block;color:var(--tx3);font-size:11.5px;overflow-wrap:anywhere}
+.mv-tbl .con .nota{color:var(--info)}
+.mv-tbl .con .ext{color:var(--gold)}
+.ext-btn{opacity:.3;filter:grayscale(1)}
+.ext-btn.on{opacity:1;filter:none;background:color-mix(in srgb,var(--gold) 16%,transparent);border-color:var(--gold)}
+.ext-btn:hover{opacity:.8;filter:none}
+label.chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--tx);cursor:pointer;margin:2px 0 10px;line-height:1.45}
+label.chk input{width:18px;height:18px;margin-top:2px;accent-color:var(--gold);flex-shrink:0}
+label.chk .hint{display:block;font-size:11.5px;color:var(--tx3);margin-top:2px}
+.mv-tbl td.cc small.par{display:block;font-size:11px;color:var(--tx3);margin-bottom:2px;white-space:nowrap}
+.mv-tbl select{background:var(--srf2);border:1px solid var(--bdr);border-radius:6px;color:var(--tx);font-family:var(--ff);font-size:12.5px;padding:4px 6px;max-width:190px}
+.mv-tbl select.vacio{border-color:var(--gold);color:var(--gold)}
+.mv-tbl tr.sel td{background:color-mix(in srgb,var(--gold) 8%,transparent)}
+.mv-tbl input[type=checkbox]{width:16px;height:16px;accent-color:var(--gold);cursor:pointer}
+.acts-c{white-space:nowrap;text-align:right}
+.bulk{position:sticky;top:62px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--srf2);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+.mas{display:flex;justify-content:center;padding:12px}
+.sumline{font-size:13px;color:var(--tx2);margin:-4px 0 12px}
+.sumline b{color:var(--tx);font-weight:600}
+
+/* Importar */
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--bdr);border-radius:14px;padding:34px 20px;text-align:center;background:var(--srf);cursor:pointer;transition:border-color .15s,background .15s;margin-bottom:20px}
+.drop:hover,.drop.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 6%,var(--srf))}
+.drop .big{font-size:34px;line-height:1}
+.drop b{font-size:16px}
+.drop span{font-size:13px;color:var(--tx3)}
+.map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 12px}
+.map-grid .fr{margin-bottom:8px}
+.map-grid select{padding:6px 8px;font-size:13px}
+.okl{color:var(--pos)}.kol{color:var(--gold)}
+ol.how{padding-left:20px;font-size:13.5px;color:var(--tx2);line-height:1.7}
+ol.how b{color:var(--tx)}
+
+/* Filtros */
+.rg-tbl td{padding:7px 10px}
+.rg-txt{font-family:var(--fmono);font-size:12px;overflow-wrap:anywhere;max-width:360px}
+tr.off td{opacity:.5}
+.prev-list{max-height:260px;overflow-y:auto;border:1px solid var(--bdr);border-radius:8px;margin-top:6px}
+.prev-list table td{padding:5px 10px;font-size:12px}
+.sug{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+/* Ajustes */
+.cat-tbl tr.par-aj td{background:var(--srf2)}
+.cat-tbl tr.sub-aj td:nth-child(2){padding-left:30px}
+.cat-tbl select{max-width:240px}
+.cat-tbl input,.cat-tbl select{background:var(--srf2);border:1px solid var(--bdr);border-radius:6px;color:var(--tx);font-family:var(--ff);font-size:13px;padding:5px 8px}
+.cat-tbl input.em{width:52px;text-align:center}
+.cat-tbl input.nm{width:100%;min-width:160px}
+
+@media(max-width:720px){
+  .mv-tbl .con{min-width:160px}
+  .bulk{top:0}
+  .hello{padding:18px}
+  .hello h2{font-size:20px}
+  .fig{height:210px}
+}
+
+/* Imprimir (🖨️ en el Resumen): solo el contenido, en blanco y negro sobre papel */
+@media print{
+  #sidebar,#topbar,.no-print,.frow,#toast,#tip,.note .acts,.lnk{display:none!important}
+  body{display:block;background:#fff;color:#000;font-size:11px}
+  :root{--bg:#fff;--srf:#fff;--srf2:#f1f1f1;--bdr:#ccc;--tx:#000;--tx2:#333;--tx3:#555;--pos:#0a6b45;--neg:#b3261e;--gold:#8a5a00;--s1:#555;--s0:#bbb}
+  #main{display:block;overflow:visible}
+  #content{padding:0;max-width:none}
+  .print-tit{display:block;font-size:16px;font-weight:700;margin-bottom:10px}
+  .tbl-wrap,.card,.kpi{break-inside:avoid;box-shadow:none}
+  .kpi-grid{grid-template-columns:repeat(5,1fr);gap:6px}
+  .kpi{padding:8px}.kpi-val{font-size:15px}
+  .fig{height:200px}
+  details:not([open]){display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- BARRA LATERAL -->
+<aside id="sidebar">
+  <div class="brand">
+    📒 Contabilidad APLO <span class="ver-name" id="ver-name"></span>
+    <small>Tesorería de la asociación</small>
+    <span class="ver-chip" id="ver-chip"></span>
+  </div>
+  <nav id="nav"></nav>
+</aside>
+
+<!-- ZONA PRINCIPAL -->
+<main id="main">
+  <div id="topbar">
+    <h1 id="ptitle">Resumen</h1>
+    <small id="ts"></small>
+    <span id="dirty-chip" class="dirty-chip">✓ Guardado</span>
+    <button class="btn-top" id="save-btn" title="Guardar (Ctrl+S): fija el punto de restauración y guarda la copia completa en tu archivo contabilidad_aplo_datos.json. Mayús+clic: elegir otro archivo." onclick="apSave(event)">💾 <span class="lbl">Guardar</span></button>
+    <button class="btn-top" id="undo-btn" title="Deshacer los cambios hechos desde el último guardado (también si una importación sale mal)" onclick="apUndoAsk()" disabled>↩️ <span class="lbl">Deshacer</span></button>
+    <button class="btn-icon" id="imp-btn" title="Abrir una copia de datos (el archivo .json que descarga Guardar)" onclick="document.getElementById('imp-file').click()">📂</button>
+    <input type="file" id="imp-file" accept=".json,application/json" hidden>
+    <button class="btn-icon" id="theme-btn" title="Cambiar tema claro / oscuro" onclick="toggleTheme()">☀️</button>
+  </div>
+  <div id="content"></div>
+</main>
+
+<!-- VENTANA -->
+<div id="overlay" hidden onclick="if(ovBgClick(event))closeModal()">
+  <div class="modal" id="modal-body"></div>
+</div>
+
+<!-- GLOBO DEL GRÁFICO -->
+<div id="tip" hidden></div>
+
+<!-- AVISO -->
+<div id="toast" hidden></div>
+
+<script>
+/* FORMATO: números y fechas en es-ES («1.234,56 €», dd/mm/aaaa), textos seguros, avisos y ventanas */
+const AP_NF={};
+/* N(x,d): número con como máximo 2 decimales en pantalla (el dato guardado conserva su precisión) */
+function N(x,d=0){
+  d=Math.max(0,Math.min(d,2));const p=Math.pow(10,d);
+  const f=AP_NF[d]||(AP_NF[d]=new Intl.NumberFormat('es-ES',{useGrouping:'always',minimumFractionDigits:d,maximumFractionDigits:d}));
+  const v=Math.round((+x||0)*p)/p;return f.format(v===0?0:v);
+}
+/* E(x): importe «1.234,56 €» · ES(x): con signo «+12,00 €» / «-12,00 €» */
+function E(x,d=2){return N(x,d)+' €';}
+function ES(x,d=2){const v=Math.round((+x||0)*100)/100;return(v>0?'+':'')+E(v,d);}
+/* EK(x): importe redondeado para ejes y globos grandes («1.235 €») */
+function EK(x){return N(x,0)+' €';}
+function P(x){return N(x,Math.abs(x)<10?1:0)+' %';}
+/* Céntimos: las sumas se hacen en céntimos enteros para que cuadren al céntimo */
+function cents(x){return Math.round((+x||0)*100);}
+function r2(x){return Math.round((+x||0)*100)/100;}
+
+/* Fechas: se guardan como «aaaa-mm-dd» y se muestran como «dd/mm/aaaa» */
+const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const MESES_C=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function FD(iso){if(!iso)return'';const[y,m,d]=String(iso).split('-');return d+'/'+m+'/'+y;}
+function mesLbl(ym,corto){const[y,m]=String(ym).split('-');const i=(+m)-1;return(corto?MESES_C[i]:MESES[i])+' '+(corto?String(y).slice(2):y);}
+function isoLocal(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function apHoy(){return isoLocal(new Date());}
+function apAhora(){return new Date().toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Madrid'});}
+
+/* Texto normalizado para comparar: mayúsculas, sin tildes y solo letras, números y espacios */
+function norm(s){
+  return String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase()
+    .replace(/[^A-Z0-9]+/g,' ').trim();
+}
+/* Escapar cualquier texto que venga del banco o del usuario antes de meterlo en el HTML */
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+
+/* Avisos breves (abajo a la derecha) */
+let AP_TT=null;
+function toast(msg,ok=true,ms=3800){
+  const el=document.getElementById('toast');if(!el)return;
+  el.textContent=msg;el.className=ok?'ok':'err';el.hidden=false;
+  clearTimeout(AP_TT);AP_TT=setTimeout(()=>{el.hidden=true;},ms);
+}
+
+/* Ventanas propias (el visor de artefactos no permite alert/confirm/prompt) */
+function openModal(html,cls){
+  const o=document.getElementById('overlay'),b=document.getElementById('modal-body');
+  b.className='modal'+(cls?' '+cls:'');b.innerHTML=html;o.hidden=false;
+  const f=b.querySelector('[autofocus]');if(f)setTimeout(()=>f.focus(),30);
+}
+function closeModal(){document.getElementById('overlay').hidden=true;document.getElementById('modal-body').innerHTML='';AP_CONFIRM=null;}
+let AP_CONFIRM=null;
+/* apConfirm(título, html, textoBotón, alAceptar, peligro) */
+function apConfirm(titulo,html,ok,fn,peligro){
+  AP_CONFIRM=fn;
+  openModal(`<div class="mtitle">${esc(titulo)}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <div class="mtext">${html}</div>
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button>
+    <button class="btn ${peligro?'bd-btn':'bp-btn'}" id="ap-confirm-ok" onclick="const f=AP_CONFIRM;closeModal();if(f)f()">${esc(ok)}</button></div>`,'sm');
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('overlay').hidden)closeModal();});
+/* Pulsar en el fondo oscuro cierra la ventana SOLO si el botón se pulsó y se soltó sobre el fondo.
+   Si seleccionas texto en una casilla y sueltas el ratón fuera de la ventana (o arrastras desde el fondo hacia
+   dentro), el navegador lanza el «clic» sobre el fondo (el elemento común a los dos puntos) y la ventana se
+   cerraba perdiendo lo escrito. Es la misma solución que en Portfolio Manager. */
+let OV_DOWN=null,OV_UP=null;
+['pointerdown','mousedown'].forEach(t=>document.addEventListener(t,e=>{OV_DOWN=e.target;OV_UP=null;},true));
+['pointerup','mouseup'].forEach(t=>document.addEventListener(t,e=>{OV_UP=e.target;},true));
+document.addEventListener('click',()=>{OV_DOWN=null;OV_UP=null;});   // tras el clic (ya atendido por la ventana) se olvida el origen
+function ovBgClick(e){return e.target===e.currentTarget&&(OV_DOWN===null||OV_DOWN===e.target)&&(OV_UP===null||OV_UP===e.target);}
+
+/* Identificadores únicos para movimientos, filtros, partidas, conceptos e importaciones */
+function apId(pref){S.nid=(S.nid||1)+1;return pref+S.nid.toString(36);}
+/* DATOS INICIALES: partidas, conceptos y filtros de serie de APLO
+   Cada movimiento se clasifica en un CONCEPTO, y cada concepto pertenece a una PARTIDA (el capítulo de las
+   cuentas: Cuotas de afiliados, Viajes y representación, Servicios profesionales…). El tipo va en la partida:
+   'i' = ingreso · 'g' = gasto · 'x' = no cuenta (traspasos entre cuentas propias de la asociación).
+   Los ids son fijos (no se renumeran nunca): los usan los filtros de serie y las migraciones.
+   OJO: el repositorio de GitHub es público. Aquí solo van nombres de empresas y comercios, nunca nombres de
+   personas, IBAN ni datos de los afiliados (esos filtros los crea el usuario dentro de la app). */
+const AP_PARTIDAS=[
+  // [id, icono, nombre, tipo]
+  ['cuotas','💶','Cuotas de afiliados','i'],
+  ['subv','🤝','Subvenciones y donativos','i'],
+  ['oing','💰','Otros ingresos','i'],
+  ['seg','🛡️','Seguros','g'],
+  ['asam','🗳️','Asambleas y reuniones','g'],
+  ['viaj','🚗','Viajes y representación','g'],
+  ['fed','🏛️','Federación (FELO)','g'],
+  ['prof','⚖️','Servicios profesionales','g'],
+  ['adm','📮','Administración y oficina','g'],
+  ['aten','💐','Atenciones sociales','g'],
+  ['com','📣','Comunicación','g'],
+  ['banco','🏦','Gastos bancarios','g'],
+  ['impu','🧾','Impuestos y tasas','g'],
+  ['ogas','📦','Otros gastos','g'],
+  ['mint','🔁','Movimientos internos','x'],
+].map(([id,e,n,t])=>({id,e,n,t}));
+const AP_CONCEPTOS=[
+  // [id, partida, nombre]
+  ['cuo_nom','cuotas','Cuotas descontadas en nómina'],
+  ['cuo_dir','cuotas','Cuotas pagadas directamente'],
+  ['cuo_otr','cuotas','Atrasos y otras cuotas'],
+  ['subv_emp','subv','Aportación de la empresa'],
+  ['subv_pub','subv','Subvenciones públicas'],
+  ['don','subv','Donativos'],
+  ['fed_ing','oing','Abonos de la federación'],
+  ['int','oing','Intereses bancarios'],
+  ['dev','oing','Devoluciones y reintegros'],
+  ['oing_o','oing','Otros ingresos'],
+  ['seg_col','seg','Póliza colectiva'],
+  ['seg_otr','seg','Otros seguros'],
+  ['asam_com','asam','Comidas de asamblea'],
+  ['asam_org','asam','Salas, material y organización'],
+  ['km','viaj','Hojas de gastos de viaje (reembolsos)'],
+  ['aloj','viaj','Alojamiento'],
+  ['manu','viaj','Manutención (comidas y dietas)'],
+  ['park','viaj','Aparcamiento, peajes y transporte'],
+  ['fed_cuo','fed','Cuota de la federación'],
+  ['fed_reu','fed','Reuniones y jornadas'],
+  ['abog','prof','Asesoría jurídica y abogados'],
+  ['gest','prof','Gestoría y asesoría fiscal'],
+  ['nota','prof','Notaría y registros'],
+  ['corr','adm','Correos, sellos y apartado postal'],
+  ['mat','adm','Material de oficina y pequeñas compras'],
+  ['web','adm','Web, dominio y programas'],
+  ['navidad','aten','Lotes de Navidad para los afiliados'],
+  ['flor','aten','Coronas y flores'],
+  ['regal','aten','Regalos y homenajes'],
+  ['cal','com','Calendarios y agendas'],
+  ['publ','com','Publicidad y merchandising'],
+  ['com_tr','banco','Comisiones por transferencia'],
+  ['cuo_tar','banco','Cuota de la tarjeta'],
+  ['com_otr','banco','Otras comisiones'],
+  ['imp_t','impu','Impuestos y tasas'],
+  ['ogas_o','ogas','Otros gastos'],
+  ['trasp','mint','Traspasos entre cuentas propias (no cuentan)'],
+].map(([id,p,n])=>({id,p,n}));
+
+/* Filtros de serie: [id, concepto, opciones separadas por comas, solo ingresos 'i' / solo gastos 'g' / '' cualquiera,
+   dónde buscar ('con' = solo la descripción)]. En cada opción el movimiento debe contener todas sus palabras (en
+   cualquier orden; artículos y preposiciones no cuentan). Gana el primero que encaja, así que el orden importa
+   («COMISION TRANSFERENCIAS» va antes que «COMISION»; «HUERTA EXTREM», el restaurante de las asambleas, antes
+   que los restaurantes en general). El id es fijo: uno nuevo lleva el siguiente número libre (el último es s26).
+   Los filtros s22-s26 leen las notas que la tesorería anterior escribió sobre los extractos en PDF de 2022-2024
+   («Jamones 2023», «Calendarios 2024», «Cuotas FELO 2021/2», «Reunión FELO…», «Hojas de gastos…»), que llegan como
+   observaciones. Van detrás de los de comisiones, porque la comisión de una transferencia lleva su misma nota. */
+const AP_REGLAS_SERIE=[
+  ['s1','cuo_nom','CENTRALES NUCLEARES, CNAT','i'],
+  ['s2','fed_ing','FEDERACION ESPANOLA ASOCIAC, FEDERACION ESPANOLA ASOCIACIONES','i'],
+  ['s3','int','INTERESES, LIQUIDACION INTERESES','i'],
+  ['s4','subv_pub','SUBVENCION, SUBVENCIONES','i'],
+  ['s5','don','DONATIVO, DONACION','i'],
+  ['s10','com_tr','COMISION TRANSFERENCIAS, COMISION TRANSFERENCIA','g'],
+  ['s11','cuo_tar','CUOTA TARJETA, CUOTA TARJ','g'],
+  ['s22','navidad','JAMONES, JAMON, LOTES NAVIDAD, LOTE NAVIDAD, CESTAS NAVIDAD','g'],
+  ['s23','cal','CALENDARIOS, CALENDARIO, AGENDAS, AGENDA','g'],
+  ['s24','fed_cuo','CUOTAS FELO, CUOTA FELO','g'],
+  ['s25','fed_reu','REUNION FELO, REPRESENTACION FELO, GASTOS FELO, PAGOS FELO','g'],
+  ['s26','km','HOJA GASTOS, HOJAS GASTOS','g'],
+  ['s6','corr','SOCIEDAD ESTATAL CORREOS, CORREOS, ESTANCO','g'],
+  ['s7','gest','MACONSA, GESTORIA, ASESORIA FISCAL, MOD 347, MODELO 347','g'],
+  ['s8','abog','ABOGADO, ABOGADOS, BUFETE, PROCURADOR, LETRADO','g'],
+  ['s9','nota','NOTARIA, NOTARIO, REGISTRO MERCANTIL, REGISTRO ASOCIACIONES','g'],
+  ['s12','com_otr','COMISION, COMISIONES, MANTENIMIENTO CUENTA, CUOTA MANTENIMIENTO','g'],
+  ['s13','seg_col','WILLIS, SEGURO, SEGUROS, POLIZA, MAPFRE, ALLIANZ, AXA, ZURICH, GENERALI, CASER, REALE','g'],
+  ['s14','asam_com','HUERTA EXTREM, HUERTA EXTREME','g'],
+  ['s15','aloj','HOTEL, HOTELES, HOSTAL, PARADOR, BOOKING, APARTAMENTOS','g'],
+  ['s16','park','PARKING, GARAJE, APARCAMIENTO, TAXI, RENFE, AUTOPISTA, PEAJE, ALSA, EMPARK, TELPARK, SABA, AVANZA, IRYO, OUIGO, CABIFY, UBER','g'],
+  ['s17','manu','RESTAURANTE, RESTAURANT, RTE, MESON, BAR, CAFETERIA, CAFE, TABERNA, ASADOR, GASTRONOMIA, GASTRONOM, CERVECERIA, PIZZERIA, MARISQUERIA','g'],
+  ['s18','flor','FLORISTERIA, FLORES, CORONA, CORONAS','g'],
+  ['s19','mat','PAPELERIA, IMPRENTA, COPISTERIA, FERRETERIA, LIBRERIA, AMAZON, AMZN, LEROY MERLIN','g'],
+  ['s20','web','DOMINIO, HOSTING, IONOS, ARSYS, DINAHOSTING, WIX','g'],
+  ['s21','imp_t','AEAT, AGENCIA TRIBUTARIA, HACIENDA, AYUNTAMIENTO, TASA, TASAS, TRIBUTOS','g'],
+];
+/* ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia
+   S = { v, org (nombre de la asociación), partidas:[{id,e,n,t}], cats:[{id,p,n,t}] (los conceptos; t se copia de su
+     partida), reglas:[…], movs:[…], lotes:[…], nid, mig:{} }
+   Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
+     obs (observaciones), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
+     div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
+     ext (1 = extraordinario; si no lo es, el campo no existe),
+     cta (nombre de la cuenta; si no existe = «Cuenta principal»),
+     reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
+     lote (id de la importación), sq (orden dentro del día) }
+   Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
+const AP_VER='rev1';const AP_DATE='02-12-2026';
+const AP_LS='ap_d1';
+let S=null,TAB='resumen';
+let SAVED_STR=null,SAVED_TS='';
+
+/* La revisión va en el nombre de la app («Contabilidad APLO · Rev. N»), en el título de la pestaña y en la
+   etiqueta con la fecha; siempre sale de AP_VER / AP_DATE para que no se desfase */
+function apVerChip(){
+  const n=String(AP_VER).replace(/^rev/i,''),tit='Revisión '+n+' de Contabilidad APLO ('+AP_DATE+'). El número sube con cada actualización de la aplicación.';
+  try{document.title='Contabilidad APLO · Rev. '+n;}catch(_){}
+  const v=document.getElementById('ver-name');if(v){v.textContent='· Rev. '+n;v.title=tit;}
+  const e=document.getElementById('ver-chip');if(e){e.textContent='Actualizada el '+AP_DATE;e.title=tit;}
+}
+function apNuevo(){
+  const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p})),cats:AP_CONCEPTOS.map(c=>({...c})),
+    reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
+    movs:[],lotes:[],nid:100,mig:{}};
+  apSyncTipos(o);return o;
+}
+/* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
+   ya no existe pasa a «Otros gastos» (o a la última partida). */
+function apSyncTipos(o){
+  o=o||S;
+  if(!o.partidas.length)o.partidas.push({id:'ogas',e:'📦',n:'Otros gastos',t:'g'});
+  const ps=new Map(o.partidas.map(p=>[p.id,p])),resto=ps.get('ogas')||o.partidas[o.partidas.length-1];
+  o.cats.forEach(c=>{if(!ps.has(c.p))c.p=resto.id;c.t=ps.get(c.p).t;});
+}
+/* Completa y corrige la forma de los datos (sirve también para copias antiguas) */
+function apNorm(d){
+  const b=apNuevo();
+  if(!d||typeof d!=='object')return b;
+  const o={v:1,org:String(d.org||b.org),
+    partidas:Array.isArray(d.partidas)&&d.partidas.length?d.partidas:b.partidas,
+    cats:Array.isArray(d.cats)&&d.cats.length?d.cats:b.cats,
+    reglas:Array.isArray(d.reglas)?d.reglas:b.reglas,
+    movs:Array.isArray(d.movs)?d.movs:[],lotes:Array.isArray(d.lotes)?d.lotes:[],
+    nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
+  o.movs.forEach(m=>{
+    m.imp=r2(m.imp);if(m.sal!=null&&m.sal!=='')m.sal=r2(m.sal);else m.sal=null;
+    m.cat=m.cat||'';m.man=m.man?1:0;m.reg=m.reg||'';
+    ['con','mov','obs','nota','div','fv','src','k','lote'].forEach(x=>{if(m[x]==null)m[x]='';});
+    m.sq=+m.sq||0;
+  });
+  o.reglas.forEach(r=>{r.campo=r.campo||'todo';r.signo=r.signo||'';r.on=r.on!==false;r.imp=(r.imp==null||r.imp==='')?null:+r.imp;});
+  apSyncTipos(o);
+  return o;
+}
+function load(){
+  try{const s=localStorage.getItem(AP_LS);S=s?apNorm(JSON.parse(s)):apNuevo();}
+  catch(e){S=apNuevo();}
+  const antes=apState();
+  if(apMigraciones()){
+    try{
+      localStorage.setItem(AP_LS,apState());
+      /* si no había cambios sin guardar, el punto de restauración incluye ya la actualización (Deshacer no la quita) */
+      if(localStorage.getItem('ap_saved')===antes)localStorage.setItem('ap_saved',apState());
+    }catch(e){}
+  }
+}
+/* Migraciones: cambios en los datos que trae una actualización de la app y se aplican una sola vez
+   (se anotan en S.mig, p. ej. S.mig.rev2=1). Se llaman al cargar, al abrir una copia, al deshacer y al empezar
+   de cero. Devuelven true si han cambiado algo. De momento (rev1) no hay ninguna: este es el sitio para
+   añadirlas cuando cambie la forma de guardar algo o lleguen partidas, conceptos o filtros de serie nuevos. */
+let AP_NOVEDAD='';
+function apMigraciones(){
+  let hubo=false;
+  return hubo;
+}
+function apState(){return JSON.stringify(S);}
+function stor(){
+  try{localStorage.setItem(AP_LS,apState());}catch(e){toast('No se pudo guardar en el navegador (almacenamiento lleno)',false);}
+  try{localStorage.setItem('ap_ts',apAhora());}catch(e){}
+  updTs();updDirty();renderNav();
+}
+function updTs(){const e=document.getElementById('ts');if(!e)return;let t='';try{t=localStorage.getItem('ap_ts')||'';}catch(_){}e.textContent=t?'Último cambio: '+t:'';}
+
+/* ── GUARDAR / DESHACER ──
+   Cada cambio se guarda al momento en el navegador. «Guardar» fija además un punto de restauración
+   y descarga la copia completa (contabilidad_aplo_datos.json); «Deshacer» vuelve a ese punto. */
+function apPersistSaved(){
+  try{localStorage.setItem('ap_saved',SAVED_STR);localStorage.setItem('ap_saved_ts',SAVED_TS);return true;}catch(e){return false;}
+}
+function apInitSaved(){
+  try{
+    const s=localStorage.getItem('ap_saved');
+    if(s){SAVED_STR=s;SAVED_TS=localStorage.getItem('ap_saved_ts')||'';}
+    else{SAVED_STR=apState();SAVED_TS=apAhora();apPersistSaved();}
+  }catch(e){SAVED_STR=apState();SAVED_TS=apAhora();}
+  updDirty();
+}
+function apDirty(){return SAVED_STR!==null&&apState()!==SAVED_STR;}
+let AP_FILE_NAME='contabilidad_aplo_datos.json',AP_FILE_HANDLE=null,AP_FILE_PENDING=false,AP_SAVING=false;
+function updDirty(){
+  const chip=document.getElementById('dirty-chip'),sb=document.getElementById('save-btn'),ub=document.getElementById('undo-btn');
+  if(!chip||!sb||!ub||SAVED_STR===null)return;
+  const d=apDirty(),fp=!d&&AP_FILE_PENDING;
+  chip.textContent=d?'● Sin guardar':fp?'⚠ Copia sin descargar':'✓ Guardado';
+  chip.classList.toggle('dirty',d||fp);
+  chip.title=(d?'Hay cambios desde el último guardado':fp?'Los cambios están en el navegador, pero la copia no se guardó en un archivo: pulsa Guardar':'Todo guardado')+(SAVED_TS?' · último guardado: '+SAVED_TS:'');
+  ub.disabled=!d;sb.classList.toggle('save-on',d||fp);
+}
+function apIdb(){
+  return new Promise((res,rej)=>{
+    try{const q=indexedDB.open('ap_files',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}
+    catch(e){rej(e);}
+  });
+}
+async function apHandleGet(){
+  try{const db=await apIdb();return await new Promise(r=>{const t=db.transaction('h').objectStore('h').get('file');t.onsuccess=()=>r(t.result||null);t.onerror=()=>r(null);});}
+  catch(e){return null;}
+}
+async function apHandlePut(h){
+  try{const db=await apIdb();await new Promise((r,j)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(h,'file');t.oncomplete=r;t.onerror=()=>j(t.error);});}catch(e){}
+}
+function apDownload(json,nombre){
+  const blob=new Blob([json],{type:'application/json;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre||AP_FILE_NAME;
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+/* Guarda la copia: 1) Chrome/Edge: archivo elegido (se recuerda) · 2) visor de artefactos · 3) descarga normal */
+async function apSaveFile(forcePick){
+  const json=JSON.stringify(apBackupPayload(),null,1);
+  if(typeof window.showSaveFilePicker==='function'){
+    let h=forcePick?null:(AP_FILE_HANDLE||await apHandleGet());
+    for(let i=0;i<2;i++){
+      try{
+        if(h){
+          let perm='granted';
+          if(h.queryPermission)perm=await h.queryPermission({mode:'readwrite'});
+          if(perm!=='granted'&&h.requestPermission)perm=await h.requestPermission({mode:'readwrite'});
+          if(perm!=='granted')h=null;
+        }
+        if(!h){h=await window.showSaveFilePicker({suggestedName:AP_FILE_NAME,types:[{description:'Copia de datos (JSON)',accept:{'application/json':['.json']}}]});await apHandlePut(h);}
+        const w=await h.createWritable();await w.write(json);await w.close();
+        AP_FILE_HANDLE=h;return{ok:true,via:'file',name:h.name||AP_FILE_NAME};
+      }catch(e){
+        if(e&&e.name==='AbortError')return{ok:false,cancelled:true};
+        if(h&&i===0&&e&&/NotFound|InvalidState|NotAllowed|NoModificationAllowed/.test(e.name||'')){AP_FILE_HANDLE=null;h=null;continue;}
+        break;
+      }
+    }
+  }
+  if(window.claude&&typeof window.claude.use==='function'){
+    let dl=null;try{dl=await window.claude.use('downloads');}catch(e){}
+    if(dl){
+      try{await dl.save({filename:AP_FILE_NAME,data:json});return{ok:true,via:'viewer',name:AP_FILE_NAME};}
+      catch(e){if(e&&(e.code==='declined'||e.code==='rate_limited'))return{ok:false,cancelled:true};return{ok:false};}
+    }
+  }
+  try{apDownload(json);return{ok:true,via:'download',name:AP_FILE_NAME};}catch(e){return{ok:false};}
+}
+function apSave(ev){
+  if(AP_SAVING)return;
+  let okLocal=true;
+  if(apDirty()){try{localStorage.setItem(AP_LS,apState());}catch(e){}SAVED_STR=apState();SAVED_TS=apAhora();okLocal=apPersistSaved();}
+  updDirty();AP_SAVING=true;
+  return apSaveFile(!!(ev&&ev.shiftKey)).then(r=>r,()=>({ok:false})).then(r=>{
+    AP_SAVING=false;AP_FILE_PENDING=!r.ok;updDirty();
+    let msg;
+    if(!okLocal)msg='No se pudo fijar el punto de restauración (almacenamiento del navegador lleno)';
+    else if(r.ok&&r.via==='file')msg='💾 Guardado · archivo «'+r.name+'» actualizado';
+    else if(r.ok)msg='💾 Guardado · copia descargada ('+r.name+')';
+    else if(r.cancelled)msg='Guardado en el navegador, pero NO se guardó el archivo (cancelado). Pulsa Guardar otra vez';
+    else msg='Guardado en el navegador, pero no se pudo crear el archivo de copia';
+    toast(msg,r.ok&&okLocal);return r;
+  });
+}
+function apUndoAsk(){
+  if(!apDirty())return;
+  let sv=null;try{sv=JSON.parse(SAVED_STR);}catch(e){}
+  const li=[];
+  if(sv){
+    const om=new Map((sv.movs||[]).map(m=>[m.id,JSON.stringify(m)])),cs=new Set(S.movs.map(m=>m.id));
+    let add=0,mod=0,del=0;
+    S.movs.forEach(m=>{if(!om.has(m.id))add++;else if(om.get(m.id)!==JSON.stringify(m))mod++;});
+    (sv.movs||[]).forEach(m=>{if(!cs.has(m.id))del++;});
+    if(add)li.push('<b>'+N(add)+'</b> movimiento(s) añadido(s) se quitarán');
+    if(mod)li.push('<b>'+N(mod)+'</b> movimiento(s) cambiado(s) vuelven a como estaban');
+    if(del)li.push('<b>'+N(del)+'</b> movimiento(s) borrado(s) se recuperan');
+    if(JSON.stringify(sv.reglas)!==JSON.stringify(S.reglas))li.push('Los filtros vuelven a como estaban');
+    if(JSON.stringify(sv.partidas)!==JSON.stringify(S.partidas)||JSON.stringify(sv.cats)!==JSON.stringify(S.cats))li.push('Las partidas y los conceptos vuelven a como estaban');
+    if(sv.org!==S.org)li.push('El nombre de la asociación vuelve a como estaba');
+  }
+  if(!li.length)li.push('Cambios menores en los datos');
+  openModal(`<div class="mtitle">↩️ Deshacer cambios<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext">Vas a volver al último guardado${SAVED_TS?' (<b>'+esc(SAVED_TS)+'</b>)':''}. Se descarta lo siguiente:</p>
+    <ul class="diff-list">${li.map(x=>'<li>'+x+'</li>').join('')}</ul>
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button>
+    <button class="btn bd-btn" id="ap-undo-ok" onclick="apUndoDo()">↩️ Deshacer cambios</button></div>`,'sm');
+}
+function apUndoDo(){
+  try{
+    S=apNorm(JSON.parse(SAVED_STR));
+    if(apMigraciones()){SAVED_STR=apState();apPersistSaved();}
+    localStorage.setItem(AP_LS,apState());
+  }
+  catch(e){closeModal();toast('No se pudo volver al último guardado',false);return;}
+  closeModal();updDirty();goTab(TAB);toast('↩️ Cambios deshechos',true);
+}
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='s'){e.preventDefault();apSave(e);}});
+/* COPIA COMPLETA: lo que descarga 💾 Guardar y lo que abre 📂 */
+function apBackupPayload(){return{app:'contabilidad-aplo',ver:AP_VER,fecha:apAhora(),datos:S};}
+function importData(file){
+  if(!file)return;
+  const fr=new FileReader();
+  fr.onload=()=>{
+    let j;try{j=JSON.parse(fr.result);}catch(e){toast('Ese archivo no es una copia válida (no es JSON)',false);return;}
+    const d=j&&j.app==='contabilidad-aplo'?j.datos:(j&&Array.isArray(j.movs)?j:null);
+    if(!d||!Array.isArray(d.movs)){toast('Ese archivo no es una copia de Contabilidad APLO',false);return;}
+    S=apNorm(d);apMigraciones();stor();goTab(TAB);
+    toast('📂 Copia cargada: '+N(S.movs.length)+' movimientos · si no era la buena, pulsa Deshacer',true);
+  };
+  fr.readAsText(file);
+}
+/* MOTOR DE FILTROS: decide el concepto (y con él la partida) de cada movimiento
+   Un filtro tiene una o varias opciones separadas por comas; basta con que se cumpla una.
+   Una opción se cumple si el texto del movimiento contiene TODAS sus palabras, sueltas: en cualquier orden,
+   aunque haya otras en medio, sin distinguir mayúsculas ni tildes y sin contar artículos ni preposiciones
+   («MES ABRIL» encaja con «Mes de abril» y con «Mes abril 2026»). Cada palabra se busca completa («BAR» no
+   encaja con «BARCELONA»), aunque puede ir pegada a números («MERCADONA1234»). Si una palabra se repite
+   («MAS Y MAS»), tiene que aparecer las mismas veces. Además se mira el tipo (gasto / ingreso) y el importe
+   exacto si se han indicado.
+   Prioridad: primero tus filtros (en el orden de la lista), después los de serie. Gana el primero que encaja.
+   Los movimientos puestos «a mano» (man=1) nunca los cambia un filtro. */
+const AP_ARTICULOS=new Set('EL LA LOS LAS LO UN UNA UNOS UNAS DE DEL AL A Y E O U EN CON POR PARA'.split(' '));
+function apReEsc(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+/* «MES DE ABRIL, NOMINA» → [['MES','ABRIL'],['NOMINA']] */
+function apOpciones(txt){
+  return String(txt||'').split(/[,;\n]+/).map(o=>{const ws=norm(o).split(' ').filter(Boolean),sig=ws.filter(w=>!AP_ARTICULOS.has(w));return sig.length?sig:ws;}).filter(ws=>ws.length);
+}
+function apCompila(r){
+  const ops=apOpciones(r.txt);if(!ops.length)return null;
+  const pr=ops.map(ws=>{
+    const c={};ws.forEach(w=>{c[w]=(c[w]||0)+1;});
+    return Object.entries(c).map(([w,n])=>{const s='(?:^| )'+apReEsc(w)+'(?=$| |[0-9])';return{re:new RegExp(s),n,reg:n>1?new RegExp(s,'g'):null};});
+  });
+  return{r,pr};
+}
+function apCumple(pr,hay){
+  for(const p of pr){
+    if(p.n===1){if(!p.re.test(hay))return false;}
+    else{const m=hay.match(p.reg);if(!m||m.length<p.n)return false;}
+  }
+  return true;
+}
+function apTextos(m){
+  const con=norm(m.con),mov=norm(m.mov),obs=norm(m.obs);
+  return{con,mov,obs,todo:[con,mov,obs].filter(Boolean).join(' ')};
+}
+function apEncaja(c,m,tx){
+  const r=c.r;
+  if(r.signo==='g'&&!(m.imp<0))return false;
+  if(r.signo==='i'&&!(m.imp>0))return false;
+  if(r.imp!=null&&Math.abs(Math.abs(m.imp)-Math.abs(r.imp))>0.004)return false;
+  const hay=tx[r.campo]||tx.todo;
+  return c.pr.some(pr=>apCumple(pr,hay));
+}
+/* Filtros activos en orden de prioridad, ya preparados */
+function apReglasActivas(){
+  const ok=new Set(S.cats.map(c=>c.id));
+  return[...S.reglas.filter(r=>!r.serie),...S.reglas.filter(r=>r.serie)]
+    .filter(r=>r.on&&ok.has(r.cat)).map(apCompila).filter(Boolean);
+}
+function apClasifica(m,cs,tx){
+  tx=tx||apTextos(m);
+  for(const c of cs)if(apEncaja(c,m,tx))return c.r;
+  return null;
+}
+/* Aplica los filtros a todos los movimientos que no se pusieron a mano. Devuelve cuántos cambiaron. */
+function apAplicar(lista){
+  const cs=apReglasActivas();let cambios=0;
+  (lista||S.movs).forEach(m=>{
+    if(m.man)return;
+    const r=apClasifica(m,cs),cat=r?r.cat:'',reg=r?r.id:'';
+    if(m.cat!==cat||m.reg!==reg)cambios++;
+    m.cat=cat;m.reg=reg;
+  });
+  return cambios;
+}
+/* Cuántos movimientos encajan con un filtro (sin mirar la prioridad) y cuántos clasifica de verdad */
+function apUsoReglas(){
+  const cs=S.reglas.map(apCompila),u={};
+  S.reglas.forEach(r=>{u[r.id]={enc:0,usa:0};});
+  S.movs.forEach(m=>{
+    if(m.reg&&u[m.reg]&&!m.man)u[m.reg].usa++;
+    const tx=apTextos(m);
+    cs.forEach(c=>{if(c&&apEncaja(c,m,tx))u[c.r.id].enc++;});
+  });
+  return u;
+}
+/* Palabras propuestas para crear un filtro a partir de un movimiento («TARJETA DBTO SERVIRED 8864 COMPRA HOTEL ATOCHA» →
+   «HOTEL ATOCHA»). Si trae un IBAN («TRANS BANCA VIRTUAL A ES12 3456…»), se propone el IBAN: en el extracto de Caja
+   Almendralejo es lo único que dice a quién va cada transferencia. */
+const AP_VACIAS=new Set(('PAGO PAGOS CON TARJETA TARJ TARJETA CREDITO DEBITO COMPRA COMPRAS EN DE DEL LA LAS EL LOS A AL Y E POR '+
+  'RECIBO RECIBOS ADEUDO ADEUDOS CARGO SU ABONO TRASPASO DESDE HACIA CUENTA TRANSFERENCIA TRANSFERENCIAS TRANSF RECIBIDA REALIZADA EMITIDA ORDENANTE BENEFICIARIO '+
+  'BIZUM ENVIADO RECIBIDO OPERACION MOVIL INTERNET WEB ONLINE PAY S L SL SA S A SAU SLU SOCIEDAD LIMITADA ESPANA SPAIN ES '+
+  'DOMICILIADO DOMICILIACION SEPA CUOTA FACTURA REF REFERENCIA N NUM MADRID BARCELONA VALENCIA SEVILLA '+
+  'TRANS BANCA VIRTUAL DBTO SERVIRED DIRECTO').split(' '));
+function apSugerir(m){
+  const iban=apIban([m.con,m.mov,m.obs].join(' '));if(iban)return iban;
+  const toks=norm([m.con,m.mov,m.obs].join(' ')).split(' ').filter(t=>t&&!/[0-9]/.test(t)&&!AP_VACIAS.has(t)&&t.length>1);
+  if(!toks.length)return norm(m.con).split(' ').filter(t=>t&&!/^[0-9]+$/.test(t)).slice(0,2).join(' ');
+  return toks.slice(0,3).join(' ');   // hasta tres palabras: «RTE HUERTA EXTREM», «HOTEL ATOCHA», nombre y apellidos de un Bizum
+}
+/* NAVEGACIÓN: menú lateral, cambio de pestaña y utilidades comunes a las pestañas */
+const AP_TABS=[
+  {id:'resumen',ico:'📊',n:'Resumen',fn:()=>renderResumen()},
+  {id:'movs',ico:'📋',n:'Movimientos',fn:()=>renderMovs()},
+  {id:'importar',ico:'📥',n:'Importar extracto',fn:()=>renderImportar()},
+  {id:'filtros',ico:'🪄',n:'Filtros',fn:()=>renderFiltros()},
+  {id:'ajustes',ico:'⚙️',n:'Ajustes',fn:()=>renderAjustes()},
+];
+function renderNav(){
+  const nav=document.getElementById('nav');if(!nav||!S)return;
+  const sin=S.movs.filter(m=>!m.cat).length,nf=S.reglas.filter(r=>!r.serie).length;
+  const chip={movs:S.movs.length?(sin?'<span class="chip warn" title="Movimientos sin clasificar">'+N(sin)+' ❓</span>':'<span class="chip">'+N(S.movs.length)+'</span>'):'',
+    filtros:'<span class="chip" title="Tus filtros (además de los de serie)">'+N(nf)+'</span>'};
+  nav.innerHTML=AP_TABS.map(t=>`<div class="ni${TAB===t.id?' active':''}" onclick="goTab('${t.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')goTab('${t.id}')"><span class="ico">${t.ico}</span><span>${t.n}</span>${chip[t.id]||''}</div>`).join('');
+}
+function goTab(id){
+  const t=AP_TABS.find(x=>x.id===id)||AP_TABS[0];
+  TAB=t.id;
+  document.getElementById('ptitle').textContent=t.n;
+  renderNav();
+  const c=document.getElementById('content');
+  try{t.fn();}catch(e){console.error(e);c.innerHTML='<div class="note warn">Algo ha fallado al dibujar esta pestaña: '+esc(e.message)+'</div>';}
+  apTipHide();
+}
+/* Partidas y conceptos. «cat» es el id del concepto; «p:ID» en un filtro de la lista es toda una partida. */
+function apCat(id){return S.cats.find(c=>c.id===id)||null;}
+function apPar(id){return S.partidas.find(p=>p.id===id)||null;}
+function apParDe(id){const c=apCat(id);return c?apPar(c.p):null;}
+/* «💶 Cuotas descontadas en nómina» (corto) · «💶 Cuotas de afiliados › Cuotas descontadas en nómina» (largo) */
+function apCatLbl(id,largo){const c=apCat(id),p=c&&apPar(c.p);if(!c)return'❓ Sin clasificar';return(p?p.e+' ':'')+(largo&&p?p.n+' › ':'')+c.n;}
+function apParLbl(id){const p=apPar(id);return p?p.e+' '+p.n:'❓ Sin clasificar';}
+const AP_TIPOS={i:'Ingreso',g:'Gasto',x:'No cuenta'};
+const AP_TIPOS_PL={i:'Ingresos',g:'Gastos',x:'No cuentan'};
+/* <option> de conceptos agrupados por partida (primero las de ingresos, luego gastos y las que no cuentan);
+   sel = id seleccionado. conPartidas: añade al principio de cada grupo la opción «toda la partida» (valor «p:ID»). */
+function apCatOpts(sel,conVacia=true,vacia='❓ Sin clasificar',conPartidas=false){
+  const grupos=['i','g','x'].flatMap(t=>S.partidas.filter(p=>p.t===t).map(p=>{
+    const cs=S.cats.filter(c=>c.p===p.id);if(!cs.length&&!conPartidas)return'';
+    const lbl=p.e+' '+p.n+' · '+AP_TIPOS[p.t].toLowerCase();
+    return`<optgroup label="${esc(lbl)}">${conPartidas?`<option value="p:${esc(p.id)}"${sel==='p:'+p.id?' selected':''}>${esc(p.e+' '+p.n)} (toda la partida)</option>`:''}${cs.map(c=>`<option value="${esc(c.id)}"${c.id===sel?' selected':''}>${esc(c.n)}</option>`).join('')}</optgroup>`;
+  })).join('');
+  return(conVacia?`<option value=""${!sel?' selected':''}>${vacia}</option>`:'')+grupos;
+}
+/* ¿El movimiento m entra en el filtro de concepto/partida v? ('' todo · '_' sin clasificar · 'p:ID' partida · id concepto) */
+function apEnCat(m,v){
+  if(!v)return true;
+  if(v==='_')return!m.cat;
+  if(v.startsWith('p:')){const c=apCat(m.cat);return!!c&&c.p===v.slice(2);}
+  return m.cat===v;
+}
+/* Años con movimientos (del más reciente al más antiguo) */
+function apAnios(){return[...new Set(S.movs.map(m=>m.f.slice(0,4)))].sort().reverse();}
+/* Orden cronológico estable: fecha y, dentro del día, el orden del extracto */
+function apCrono(a,b){return a.f<b.f?-1:a.f>b.f?1:(a.sq||0)-(b.sq||0);}
+/* Texto secundario de un movimiento: tipo y observaciones, sin números de tarjeta ni repetir el concepto */
+function apDetalle(m){
+  const obs=String(m.obs||'').replace(/\b\d{12,19}\b/g,'').replace(/\s+/g,' ').trim();
+  const nc=norm(m.con),no=norm(obs);
+  const partes=[m.mov];
+  if(no&&no!==nc&&no!==norm(m.mov)&&!(nc&&no.startsWith(nc)&&no.length-nc.length<4))partes.push(obs);
+  return partes.filter(Boolean).join(' · ');
+}
+/* GRÁFICO DE COLUMNAS: SVG dibujado a tamaño real (se redibuja al cambiar el ancho), con globo al pasar
+   el ratón o al llegar con el tabulador. Un solo color; si hay un mes elegido, ese se resalta y el resto en gris.
+   data: [{k, lbl (texto del eje), tit (título del globo), v (importe), sel (resaltado)}] */
+const AP_FIGS=new Map();
+function apNice(x){if(!(x>0))return 1;const p=Math.pow(10,Math.floor(Math.log10(x))),f=x/p;return(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p;}
+function apColumnas(id,data,opts={}){
+  const el=document.getElementById(id);if(!el)return;
+  const prev=AP_FIGS.get(id);if(prev)prev.ro.disconnect();
+  const draw=()=>apColumnasDibuja(el,data,opts);
+  const ro=new ResizeObserver(draw);ro.observe(el);AP_FIGS.set(id,{ro});
+  draw();
+}
+function apColumnasDibuja(el,data,opts){
+  const W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;
+  const n=data.length,estrecho=W<520;
+  const L=estrecho?40:56,R=6,T=20,B=24,pw=W-L-R,ph=H-T-B;
+  const vals=data.map(d=>Math.max(0,d.v||0)),max=Math.max(0,...vals);
+  if(!n||max<=0){el.innerHTML='<svg role="img" aria-label="Sin gastos en este periodo"><text class="ax" x="'+(W/2)+'" y="'+(H/2)+'" text-anchor="middle">Sin gastos en este periodo</text></svg>';return;}
+  const step=apNice(max/(estrecho?2:4)),top=Math.ceil(max/step)*step,y=v=>T+ph-(v/top)*ph;
+  const band=pw/n,bw=Math.max(3,Math.min(24,band*0.62)),hayS=data.some(d=>d.sel);
+  let s='';
+  for(let t=0;t<=top+1e-9;t+=step){const yy=Math.round(y(t))+0.5;s+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}"/><text class="ax" x="${L-6}" y="${yy+4}" text-anchor="end">${esc(estrecho?N(t/1000,t%1000?1:0)+'k':EK(t))}</text>`;}
+  const cada=Math.max(1,Math.ceil(30/band));
+  const iMax=vals.indexOf(max),iSel=data.findIndex(d=>d.sel),lbl=new Set([iMax,iSel>=0?iSel:n-1]);
+  data.forEach((d,i)=>{
+    const x0=L+band*i,cx=x0+band/2,v=vals[i],yt=y(v),h=T+ph-yt,x=cx-bw/2,r=Math.min(4,h,bw/2);
+    const path=h>0?`M${x},${T+ph}V${yt+r}Q${x},${yt} ${x+r},${yt}H${x+bw-r}Q${x+bw},${yt} ${x+bw},${yt+r}V${T+ph}Z`:'';
+    s+=`<rect class="hit" x="${x0}" y="${T}" width="${band}" height="${ph}" tabindex="0" data-i="${i}" aria-label="${esc(d.tit+': '+E(d.v))}"/>`;
+    s+=`<path class="col${hayS&&!d.sel?' de':''}" d="${path}"/>`;
+    if(i%cada===0||d.sel)s+=`<text class="ax" x="${cx}" y="${H-6}" text-anchor="middle">${esc(d.lbl)}</text>`;
+  });
+  [...lbl].filter(i=>i>=0&&vals[i]>0).forEach(i=>{const cx=L+band*i+band/2;s+=`<text class="vl" x="${cx}" y="${y(vals[i])-6}" text-anchor="middle">${esc(EK(data[i].v))}</text>`;});
+  el.innerHTML=`<svg role="img" aria-label="${esc(opts.titulo||'Gráfico')}">${s}</svg>`;
+  el.querySelectorAll('.hit').forEach(h=>{
+    const d=data[+h.dataset.i];
+    const show=ev=>apTipShow(ev,E(d.v),d.tit,opts.sub?opts.sub(d):'');
+    h.addEventListener('pointermove',show);h.addEventListener('focus',show);
+    h.addEventListener('pointerleave',apTipHide);h.addEventListener('blur',apTipHide);
+    if(opts.onClick){h.addEventListener('click',()=>opts.onClick(d));h.addEventListener('keydown',e=>{if(e.key==='Enter')opts.onClick(d);});}
+  });
+}
+function apTipShow(ev,valor,titulo,sub){
+  const t=document.getElementById('tip');if(!t)return;
+  t.innerHTML='';
+  const b=document.createElement('b');b.textContent=valor;t.appendChild(b);
+  const s=document.createElement('span');s.textContent=titulo;t.appendChild(s);
+  if(sub){const s2=document.createElement('div');s2.className='mut';s2.style.fontSize='11px';s2.textContent=sub;t.appendChild(s2);}
+  t.hidden=false;
+  let x,y;
+  if(ev&&ev.clientX!=null&&ev.type!=='focus'){x=ev.clientX;y=ev.clientY;}
+  else{const r=ev.target.getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2;}
+  const tw=t.offsetWidth,th=t.offsetHeight;
+  t.style.left=Math.max(8,Math.min(window.innerWidth-tw-8,x+14))+'px';
+  t.style.top=Math.max(8,Math.min(window.innerHeight-th-8,y-th-12))+'px';
+}
+function apTipHide(){const t=document.getElementById('tip');if(t)t.hidden=true;}
+/* RESUMEN: las cuentas de la asociación por partida y concepto (ingresos, gastos y resultado), el estado de
+   cuentas (saldo inicial → saldo final, que debe cuadrar con el banco), mes a mes y año a año.
+   Reglas de cálculo (en céntimos, para que cuadre al céntimo):
+   · Concepto de gasto: suma −importe (una devolución en positivo resta gasto de ese concepto).
+   · Concepto de ingreso: suma +importe (un cargo en negativo resta ingreso).  · «No cuenta»: ni gasto ni ingreso.
+   · Sin clasificar: los cargos cuentan como gasto «❓ Sin clasificar» y los abonos como ingreso, para que
+     ingresos − gastos + «no cuenta» = lo que se ha movido la cuenta.
+   · Extraordinarios (m.ext): suman en todos los totales, pero NO en las medias al mes, en el gráfico mes a mes
+     ni en la comparación entre años. */
+let RF={y:null,m:'',ma:'t',det:true};   // año, mes, «año a año» ('t' total · 'm' media al mes), ver conceptos
+function apEnPer(m,f){return(!f.y||m.f.slice(0,4)===f.y)&&(!f.m||m.f.slice(5,7)===f.m);}
+/* Tipo con el que cuenta un movimiento: el de su concepto o, sin clasificar, según el signo */
+function apTipoMov(m){const c=apCat(m.cat);return c?c.t:(m.imp<0?'g':'i');}
+/* Clave de concepto y de partida de un movimiento (sin clasificar: «_g» / «_i») */
+function apClaves(m){const c=apCat(m.cat);if(c)return[c.id,c.p];const k=m.imp<0?'_g':'_i';return[k,k];}
+function apStats(f){
+  const st={g:0,ge:0,nE:0,i:0,x:0,n:0,nSin:0,man:0,cat:{},par:{},desde:'',hasta:''};
+  const acc=(o,id,v,ext)=>{const x=o[id]||(o[id]={t:0,e:0,n:0});x.t+=v;x.n++;if(ext)x.e+=v;};
+  S.movs.forEach(m=>{
+    if(!apEnPer(m,f))return;
+    st.n++;const v=cents(m.imp),t=apTipoMov(m),[ci,pi]=apClaves(m);
+    if(!st.desde||m.f<st.desde)st.desde=m.f;if(!st.hasta||m.f>st.hasta)st.hasta=m.f;
+    if(!m.cat)st.nSin++;
+    if(m.src==='mano')st.man+=v;
+    const s=t==='g'?-v:v,ext=t==='g'&&m.ext;
+    acc(st.cat,ci,s,ext);acc(st.par,pi,s,ext);
+    if(t==='g'){st.g+=s;if(ext){st.ge+=s;st.nE++;}}else if(t==='i')st.i+=s;else st.x+=v;
+  });
+  st.nMeses=st.desde?apMesesEntre(st.desde.slice(0,7),st.hasta.slice(0,7)).length:0;
+  return st;
+}
+function apMesesEntre(a,b){
+  const out=[];let[y,m]=a.split('-').map(Number);const[yb,mb]=b.split('-').map(Number);
+  while(y<yb||(y===yb&&m<=mb)){out.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++;}if(out.length>600)break;}
+  return out;
+}
+/* Cuadre con el banco: cada saldo debe ser el anterior + el importe. Devuelve saltos y saldos inicial y final.
+   Se hace por cuenta (cta; si no se indica, la primera): cada cuenta tiene su propio saldo. */
+function apCuadre(f,cta){
+  if(cta==null)cta=apCuentas()[0]||'';
+  const ms=S.movs.filter(m=>m.src!=='mano'&&m.sal!=null&&(m.cta||'')===cta&&apEnPer(m,f)).sort(apCrono);
+  if(!ms.length)return null;
+  const saltos=[];
+  for(let i=1;i<ms.length;i++){const d=cents(ms[i].sal)-cents(ms[i-1].sal)-cents(ms[i].imp);if(d!==0)saltos.push({a:ms[i-1],b:ms[i],d:d/100});}
+  return{ini:r2(ms[0].sal-ms[0].imp),fin:ms[ms.length-1].sal,fi:ms[0].f,ff:ms[ms.length-1].f,suma:ms.reduce((s,m)=>s+cents(m.imp),0)/100,saltos,n:ms.length};
+}
+function apResumenFiltros(){
+  const an=apAnios();
+  if(RF.y===null)RF.y=an[0]||'';
+  if(RF.y&&!an.includes(RF.y))RF.y=an[0]||'';
+  const ms=RF.y?[...new Set(S.movs.filter(m=>m.f.startsWith(RF.y)).map(m=>m.f.slice(5,7)))].sort():[];
+  if(RF.m&&!ms.includes(RF.m))RF.m='';
+  return`<div class="frow"><div class="chips" role="group" aria-label="Año">
+    ${an.map(y=>`<button class="chp${RF.y===y?' on':''}" onclick="RF.y='${y}';RF.m='';renderResumen()">${y}</button>`).join('')}
+    <button class="chp${!RF.y?' on':''}" onclick="RF.y='';RF.m='';renderResumen()">Todo</button></div>
+    ${RF.y?`<select class="fin" aria-label="Mes" onchange="RF.m=this.value;renderResumen()"><option value="">Todo el año</option>${ms.map(m=>`<option value="${m}"${RF.m===m?' selected':''}>${MESES[+m-1]}</option>`).join('')}</select>`:''}
+    <span class="sp"></span>
+    <div class="chips no-print" role="group" aria-label="Detalle"><button class="chp${RF.det?' on':''}" onclick="RF.det=true;renderResumen()">Partidas y conceptos</button><button class="chp${RF.det?'':' on'}" onclick="RF.det=false;renderResumen()">Solo partidas</button></div>
+    <button class="btn btn-sm no-print" onclick="window.print()" title="Imprimir el resumen o guardarlo en PDF (por ejemplo, para la asamblea)">🖨️ Imprimir</button>
+  </div>`;
+}
+function apPeriodoTxt(){return RF.m?MESES[+RF.m-1]+' de '+RF.y:RF.y?'el año '+RF.y:'todo el historial';}
+function apBannerEjemplo(){
+  return S.movs.some(m=>m.src==='ejemplo')?`<div class="note warn">👀 Estás viendo <b>datos de ejemplo</b> inventados para que pruebes la app. Se quitan solos al importar tu primer extracto. <button class="lnk" onclick="apQuitarEjemplo()">Quitar el ejemplo ahora</button></div>`:'';
+}
+function renderResumen(){
+  const c=document.getElementById('content');
+  if(!S.movs.length){c.innerHTML=apBienvenida();return;}
+  const filtros=apResumenFiltros(),f={y:RF.y,m:RF.m};
+  const st=apStats(f),eur=x=>E(x/100),res=st.i-st.g,sal=apSaldos(f),sinG=st.cat._g?st.cat._g.t:0,sinI=st.cat._i?st.cat._i.t:0;
+  const kpis=`<div class="kpi-grid">
+    <div class="kpi"><div class="kpi-label">Ingresos</div><div class="kpi-val pos">${eur(st.i)}</div><div class="kpi-sub">${esc(apPeriodoTxt())}</div></div>
+    <div class="kpi"><div class="kpi-label">Gastos</div><div class="kpi-val">${eur(st.g)}</div><div class="kpi-sub">${st.ge?'⚡ '+eur(st.ge)+' extraordinarios':st.nMeses>1?'media '+eur(st.g/st.nMeses)+' al mes':'&nbsp;'}</div></div>
+    <div class="kpi"><div class="kpi-label">Resultado</div><div class="kpi-val ${res<0?'neg':'pos'}">${ES(res/100)}</div><div class="kpi-sub">${res<0?'déficit':'superávit'} · ingresos − gastos</div></div>
+    <div class="kpi"><div class="kpi-label">Saldo en el banco</div><div class="kpi-val">${sal?E(sal.fin):'—'}</div><div class="kpi-sub">${sal?'el '+FD(sal.ff)+(sal.n>1?' · '+N(sal.n)+' cuentas':''):'sin saldos del banco'}</div></div>
+    <div class="kpi clk${st.nSin?' warn':''}" onclick="goMovs({cat:'_',y:RF.y,m:RF.m})" title="Ver los movimientos sin clasificar"><div class="kpi-label">Sin clasificar</div><div class="kpi-val${st.nSin?' gold':''}">${N(st.nSin)}</div><div class="kpi-sub">${st.nSin?[sinG?eur(sinG)+' de gasto':'',sinI?eur(sinI)+' de ingreso':''].filter(Boolean).join(' · ')+' por clasificar':'todo clasificado ✓'}</div></div>
+  </div>`;
+  const notaExt=st.ge?`<div class="note warn">⚡ En ${esc(apPeriodoTxt())} hay <b>${eur(st.ge)}</b> de gastos <b>extraordinarios</b> (${N(st.nE)} movimiento${st.nE===1?'':'s'}). Suman en los totales y en el resultado, pero no en las medias al mes, el gráfico mes a mes ni la comparación entre años. <button class="lnk" onclick="goMovs({t:'e',y:RF.y,m:RF.m})">Verlos</button></div>`:'';
+  c.innerHTML=apBannerEjemplo()+filtros+`<div class="print-tit">${esc(S.org||'')} · Cuentas de ${esc(apPeriodoTxt())}</div>`+kpis+apCuadresHTML(f)+notaExt+
+    `<div class="tbl-wrap"><div class="tbl-hd"><h3>Ingresos por partida <span class="sub">· ${esc(apPeriodoTxt())}</span></h3><span class="sub no-print">Pulsa una fila para ver sus movimientos</span></div>${apTablaCuentas(st,'i')}</div>
+    <div class="tbl-wrap"><div class="tbl-hd"><h3>Gastos por partida <span class="sub">· ${esc(apPeriodoTxt())}</span></h3><span class="sub no-print">Pulsa una fila para ver sus movimientos</span></div>${apTablaCuentas(st,'g')}</div>
+    ${apEstadoHTML(st,sal)}
+    <div class="card"><div class="tbl-hd"><h3>Gastos mes a mes${apHayExt(f.y)?' <span class="sub">· sin extraordinarios</span>':''}</h3><span class="sub no-print">${RF.y?'Pulsa un mes para verlo solo':'Pulsa un mes para elegirlo'}</span></div><div class="card-bd"><div class="fig" id="fig-meses"></div></div></div>
+    ${apAniosHTML()}
+    ${apMatriz(f)}`;
+  apGraficoMeses(f);
+}
+/* Saldos del banco del periodo, sumando todas las cuentas: {ini, fin, fi, ff, n (cuentas), saltos} o null */
+function apSaldos(f){
+  const rs=apCuentas().map(c=>apCuadre(f,c)).filter(Boolean);
+  if(!rs.length)return null;
+  return{ini:r2(rs.reduce((s,r)=>s+cents(r.ini),0)/100),fin:r2(rs.reduce((s,r)=>s+cents(r.fin),0)/100),
+    fi:rs.map(r=>r.fi).sort()[0],ff:rs.map(r=>r.ff).sort().pop(),n:rs.length,saltos:rs.reduce((s,r)=>s+r.saltos.length,0)};
+}
+/* Avisos del cuadre: solo si algo no encaja (si todo cuadra, lo dice el «Estado de cuentas») */
+function apCuadresHTML(f){
+  const cs=apCuentas(),rs=cs.map(c=>({c,cu:apCuadre(f,c)})).filter(x=>x.cu&&x.cu.saltos.length);
+  if(!rs.length)return'';
+  const una=cs.length===1;
+  return`<div class="note warn">⚠ <b>El saldo del banco no cuadra${una?'':' en alguna cuenta'}</b>: puede faltar algún movimiento. Importa ese periodo otra vez para completarlo (los repetidos no se duplican).
+    <ul style="margin:6px 0 0 18px">${rs.map(({c,cu})=>{const s=cu.saltos[0];return`<li>${una?'':'🏦 <b>'+esc(apCtaLbl(c))+'</b>: '}no cuadra en ${cu.saltos.length===1?'un punto':N(cu.saltos.length)+' puntos'}; el primero entre el ${FD(s.a.f)} y el ${FD(s.b.f)} («${esc(s.b.con)}»): faltan ${ES(s.d)} para que encaje.</li>`;}).join('')}</ul></div>`;
+}
+/* ESTADO DE CUENTAS del periodo: saldo inicial + ingresos − gastos (± lo que no cuenta, − lo apuntado a mano que no
+   pasa por el banco) = saldo final, comparado con el saldo que da el banco */
+function apEstadoHTML(st,sal){
+  const eur=x=>E(x/100),res=st.i-st.g;
+  const fila=(lbl,v,cls,sub)=>`<tr${cls?' class="'+cls+'"':''}><td>${lbl}${sub?'<div class="mut" style="font-size:11.5px">'+sub+'</div>':''}</td><td class="tn">${v}</td></tr>`;
+  let h=fila('Ingresos','+'+eur(st.i),'')+fila('Gastos','−'+eur(st.g),'')+fila('<b>Resultado</b> ('+(res<0?'déficit':'superávit')+')','<b class="'+(res<0?'neg':'pos')+'">'+ES(res/100)+'</b>','tot');
+  const cab=`<div class="tbl-hd"><h3>Estado de cuentas <span class="sub">· ${esc(apPeriodoTxt())}</span></h3><span class="sub">${sal&&sal.n>1?N(sal.n)+' cuentas sumadas':''}</span></div>`;
+  if(!sal)return`<div class="tbl-wrap">${cab}<table class="est-tbl"><tbody>${h}</tbody></table><div class="card-bd mut" style="font-size:12px">Para ver el saldo inicial y el final hace falta un extracto con la columna de saldo.</div></div>`;
+  const banco=Math.round(sal.ini*100)+(st.i-st.g)+st.x-st.man,dif=cents(sal.fin)-banco;
+  h=fila('Saldo en el banco al empezar','<b>'+E(sal.ini)+'</b>','tot','antes del primer movimiento, del '+FD(sal.fi))+h;
+  if(st.x)h+=fila('Movimientos internos (no cuentan)',ES(st.x/100),'','traspasos entre cuentas propias');
+  if(st.man)h+=fila('Apuntes a mano que no pasan por el banco',ES(-st.man/100),'','p. ej. pagos en efectivo: cuentan en el resultado, pero no en el saldo');
+  h+=fila('<b>Saldo en el banco al terminar</b>','<b>'+eur(banco)+'</b>','tot','calculado, el '+FD(sal.ff));
+  const ok=dif===0&&!sal.saltos;
+  return`<div class="tbl-wrap" id="estado">${cab}<table class="est-tbl"><tbody>${h}</tbody></table>
+    <div class="card-bd"><span class="${ok?'okl':'kol'}">${ok?'✓ Coincide con el saldo que da el banco ('+E(sal.fin)+'): no falta ningún movimiento.':'⚠ El banco da '+E(sal.fin)+' ('+ES(dif/100)+' de diferencia): puede faltar algún movimiento.'}</span></div></div>`;
+}
+/* Tabla de ingresos o de gastos: una fila por partida y, debajo, sus conceptos (si RF.det) */
+function apTablaCuentas(st,tipo){
+  const tot=tipo==='g'?st.g:st.i,med=st.nMeses>1,eur=x=>E(x/100);
+  const pars=S.partidas.filter(p=>p.t===tipo&&st.par[p.id]).map(p=>p.id);
+  if(st.par['_'+tipo])pars.push('_'+tipo);
+  if(!pars.length)return'<div class="card-bd mut">No hay '+(tipo==='g'?'gastos':'ingresos')+' en '+esc(apPeriodoTxt())+'.</div>';
+  const mx=Math.max(1,...pars.map(id=>st.par[id].t));
+  const per=`y:RF.y,m:RF.m,t:'${tipo}'`;
+  const fila=(cls,nom,o,click,unk)=>`<tr class="cat-row ${cls}" onclick="${click}">
+      <td><span class="cat-name">${nom}</span></td>
+      <td class="barc"><div class="hb${unk?' unk':''}${cls==='sub'?' sb':''}"><i style="width:${Math.max(0,o.t)/mx*100}%"></i></div></td>
+      <td class="tn">${cls==='par'?'<b>'+eur(o.t)+'</b>':eur(o.t)}</td><td class="tn mut">${tot>0?P(o.t/tot*100):''}</td>
+      ${med?`<td class="tn mut">${eur((o.t-o.e)/st.nMeses)}${o.e?' ⚡':''}</td>`:''}<td class="tn mut">${N(o.n)}</td></tr>`;
+  const rows=pars.map(pid=>{
+    if(pid[0]==='_')return fila('par','❓ Sin clasificar',st.par[pid],`goMovs({cat:'_',${per}})`,true);
+    const p=apPar(pid);
+    let h=fila('par',esc(p.e+' '+p.n),st.par[pid],`goMovs({cat:'p:${esc(pid)}',${per}})`);
+    if(RF.det)S.cats.filter(c=>c.p===pid&&st.cat[c.id]).forEach(c=>{h+=fila('sub',esc(c.n),st.cat[c.id],`goMovs({cat:'${esc(c.id)}',${per}})`);});
+    return h;
+  }).join('');
+  const nMov=pars.reduce((s,id)=>s+st.par[id].n,0),te=tipo==='g'?st.ge:0;
+  return`<table><thead><tr><th>Partida${RF.det?' y concepto':''}</th><th></th><th class="tn">Total</th><th class="tn">%</th>${med?'<th class="tn">Media/mes</th>':''}<th class="tn">Movs.</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td>Total ${tipo==='g'?'gastos':'ingresos'}</td><td></td><td class="tn">${eur(tot)}</td><td class="tn">100 %</td>${med?`<td class="tn">${eur((tot-te)/st.nMeses)}</td>`:''}<td class="tn">${N(nMov)}</td></tr></tfoot></table>${med&&te?'<div class="card-bd mut" style="font-size:12px">⚡ La media al mes no cuenta los gastos extraordinarios.</div>':''}`;
+}
+function apGraficoMeses(f){
+  const an=f.y;let meses;
+  if(an){const ms=S.movs.filter(m=>m.f.startsWith(an)).map(m=>m.f.slice(0,7)).sort();meses=apMesesEntre(ms[0],ms[ms.length-1]);}
+  else{const ms=S.movs.map(m=>m.f.slice(0,7)).sort();meses=apMesesEntre(ms[0],ms[ms.length-1]).slice(-36);}
+  const g={},ge={};
+  S.movs.forEach(m=>{if(apTipoMov(m)!=='g')return;const ym=m.f.slice(0,7),o=m.ext?ge:g;o[ym]=(o[ym]||0)-cents(m.imp);});
+  const data=meses.map(ym=>({k:ym,lbl:an?MESES_C[+ym.slice(5)-1]:mesLbl(ym,true),tit:mesLbl(ym),v:(g[ym]||0)/100,ve:(ge[ym]||0)/100,sel:!!(f.m&&ym===an+'-'+f.m)}));
+  apColumnas('fig-meses',data,{titulo:'Gastos de cada mes (sin extraordinarios)',sub:d=>d.ve?'Además, ⚡ '+E(d.ve)+' extraordinario (no incluido)':'',onClick:d=>{const[y,m]=d.k.split('-');if(RF.y===y&&RF.m===m)RF.m='';else{RF.y=y;RF.m=m;}renderResumen();}});
+}
+/* Filas de una tabla con varias columnas (meses o años): secciones de ingresos y de gastos, una fila por partida y,
+   si RF.det, sus conceptos, y el resultado. col(movimiento) → columna o null; cel(céntimos, columna) → texto;
+   totCel(céntimos) → texto de la columna de total. Devuelve el <tbody> y el <tfoot>. */
+function apFilasMatriz(cols,col,cel,totCel){
+  const t={g:{},i:{}};   // t[tipo]['p|partida' o 'c|concepto'][columna] = céntimos
+  const add=(o,k,c,v)=>{const x=o[k]||(o[k]={});x[c]=(x[c]||0)+v;};
+  S.movs.forEach(m=>{
+    const c=col(m);if(c==null)return;
+    const tp=apTipoMov(m);if(tp==='x')return;
+    const v=tp==='g'?-cents(m.imp):cents(m.imp),[ci,pi]=apClaves(m);
+    add(t[tp],'p|'+pi,c,v);if(m.cat)add(t[tp],'c|'+ci,c,v);
+  });
+  const suma=o=>cols.reduce((s,c)=>s+(o[c]||0),0);
+  const fila=(cls,nom,o,click)=>`<tr class="cat-row ${cls}"${click?` onclick="${click}"`:''}><td style="white-space:nowrap">${nom}</td>${cols.map(c=>`<td class="tn">${cel(o[c]||0,c)}</td>`).join('')}<td class="tn">${cls==='par'?'<b>'+totCel(suma(o))+'</b>':totCel(suma(o))}</td></tr>`;
+  const sec=tp=>{
+    const pars=S.partidas.filter(p=>p.t===tp&&t[tp]['p|'+p.id]).map(p=>p.id);
+    if(t[tp]['p|_'+tp])pars.push('_'+tp);
+    const body=pars.map(pid=>{
+      if(pid[0]==='_')return fila('par','❓ Sin clasificar',t[tp]['p|'+pid],`goMovs({cat:'_',t:'${tp}'})`);
+      const p=apPar(pid);let h=fila('par',esc(p.e+' '+p.n),t[tp]['p|'+pid],`goMovs({cat:'p:${esc(pid)}',t:'${tp}'})`);
+      if(RF.det)S.cats.filter(c=>c.p===pid&&t[tp]['c|'+c.id]).forEach(c=>{h+=fila('sub',esc(c.n),t[tp]['c|'+c.id],`goMovs({cat:'${esc(c.id)}',t:'${tp}'})`);});
+      return h;
+    }).join('');
+    const tot={};pars.forEach(pid=>cols.forEach(c=>{tot[c]=(tot[c]||0)+((t[tp]['p|'+pid]||{})[c]||0);}));
+    return{body,tot,hay:pars.length>0};
+  };
+  const I=sec('i'),G=sec('g');
+  const cab=txt=>`<tr class="sec"><td colspan="${cols.length+2}">${txt}</td></tr>`;
+  const totFila=(lbl,o)=>`<tr class="tot"><td>${lbl}</td>${cols.map(c=>`<td class="tn">${cel(o[c]||0,c)}</td>`).join('')}<td class="tn">${totCel(suma(o))}</td></tr>`;
+  const res={};cols.forEach(c=>{res[c]=(I.tot[c]||0)-(G.tot[c]||0);});
+  return`<tbody>${I.hay?cab('Ingresos')+I.body+totFila('Total ingresos',I.tot):''}${G.hay?cab('Gastos')+G.body+totFila('Total gastos',G.tot):''}</tbody>
+    <tfoot>${totFila('Resultado (ingresos − gastos)',res)}</tfoot>`;
+}
+/* Detalle mes a mes por partida del año elegido (en euros redondeados) */
+function apMatriz(f){
+  if(!f.y||f.m)return'';
+  const ms=S.movs.filter(m=>m.f.startsWith(f.y)).map(m=>m.f.slice(0,7)).sort();
+  const meses=apMesesEntre(ms[0],ms[ms.length-1]);if(meses.length<2)return'';
+  const cel=v=>v?N(v/100,0):'<span class="mut">·</span>';
+  const t=apFilasMatriz(meses,m=>m.f.startsWith(f.y)?m.f.slice(0,7):null,cel,v=>N(v/100,0));
+  return`<details class="tbl-wrap"><summary class="tbl-hd" style="cursor:pointer"><h3>Detalle mes a mes por partida <span class="sub">· ${esc(f.y)} · en euros, redondeado</span></h3></summary>
+    <div style="overflow-x:auto"><table class="mx-tbl"><thead><tr><th>Partida${RF.det?' y concepto':''}</th>${meses.map(ym=>`<th class="tn">${MESES_C[+ym.slice(5)-1]}</th>`).join('')}<th class="tn">Total</th></tr></thead>${t}</table></div></details>`;
+}
+function apBienvenida(){
+  return`<div class="hello"><h2>La contabilidad de ${esc(S.org||'la asociación')}, ordenada por partidas</h2>
+    <p>Importa los movimientos de la cuenta del banco y la app los clasifica sola en <b>partidas</b> (cuotas, viajes, asambleas, servicios profesionales…) y, dentro de cada una, en <b>conceptos</b>. Los que no sepa clasificar los pones tú a mano o creas un filtro para que la próxima vez se hagan solos.</p>
+    <ol class="steps">
+      <li><span>Descarga el extracto de movimientos de la cuenta (el PDF de Caja Almendralejo, o un Excel o CSV de cualquier banco) e <b>impórtalo</b> en 📥 Importar extracto.</span></li>
+      <li><span>Revisa los que queden <b>sin clasificar</b> en 📋 Movimientos: elige el concepto o pulsa 🪄 para crear un filtro.</span></li>
+      <li><span>Mira el <b>Resumen</b>: ingresos y gastos por partida y concepto, el resultado del año y el saldo, que debe cuadrar con el banco. Puedes imprimirlo para la asamblea.</span></li>
+      <li><span>Pulsa <b>💾 Guardar</b> de vez en cuando: descarga una copia de seguridad de los datos.</span></li>
+    </ol>
+    <div class="factions" style="justify-content:flex-start"><button class="btn bp-btn" onclick="goTab('importar')">📥 Importar el extracto del banco</button><button class="btn" onclick="apCargarEjemplo()">👀 Probar con datos de ejemplo</button></div>
+    <p class="mut" style="font-size:12.5px;margin-top:14px">Los datos se quedan solo en este navegador, en tu ordenador: no se envían a ningún sitio.</p></div>`;
+}
+/* AÑO A AÑO: ingresos, gastos, resultado y saldo de cada año, y cada partida por año (todo el historial, no
+   depende del año elegido arriba). Los años incompletos se comparan mejor con la media al mes. */
+function apPorAnios(){
+  const a={};
+  S.movs.forEach(m=>{
+    const y=m.f.slice(0,4),v=cents(m.imp),t=apTipoMov(m);
+    const o=a[y]||(a[y]={g:0,ge:0,i:0,desde:m.f,hasta:m.f});
+    if(m.f<o.desde)o.desde=m.f;if(m.f>o.hasta)o.hasta=m.f;
+    if(t==='g'){o.g-=v;if(m.ext)o.ge-=v;}else if(t==='i')o.i+=v;
+  });
+  /* la media al mes (y la comparación entre años) no cuenta los extraordinarios */
+  Object.entries(a).forEach(([y,o])=>{o.nMeses=apMesesEntre(o.desde.slice(0,7),o.hasta.slice(0,7)).length;o.med=o.nMeses?(o.g-o.ge)/o.nMeses:0;const s=apSaldos({y,m:''});o.sal=s?s.fin:null;});
+  return a;
+}
+function apHayExt(y){return S.movs.some(m=>m.ext&&(!y||m.f.startsWith(y)));}
+function apAniosHTML(){
+  const a=apPorAnios(),ys=Object.keys(a).sort();
+  if(!ys.length)return'';
+  const eur=x=>E(x/100),med=RF.ma==='m';
+  const tot={g:0,ge:0,i:0,n:0};ys.forEach(y=>{tot.g+=a[y].g;tot.ge+=a[y].ge;tot.i+=a[y].i;tot.n+=a[y].nMeses;});
+  const hayE=tot.ge!==0;
+  const filas=ys.map((y,k)=>{
+    const o=a[y],ant=k?a[ys[k-1]]:null,res=o.i-o.g;
+    const vr=ant&&ant.med>0?(o.med/ant.med-1)*100:null;
+    const per=FD(o.desde).slice(0,5)+' – '+FD(o.hasta).slice(0,5);
+    return`<tr class="cat-row${RF.y===y?' sel':''}" onclick="RF.y='${y}';RF.m='';renderResumen();window.scrollTo({top:0,behavior:'smooth'})" title="Ver ${y}">
+      <td><b>${y}</b></td><td class="mut" style="white-space:nowrap">${per} · ${o.nMeses===1?'1 mes':N(o.nMeses)+' meses'}${o.nMeses<12?' <span class="badge bz">incompleto</span>':''}</td>
+      <td class="tn">${eur(o.i)}</td><td class="tn"><b>${eur(o.g)}</b></td>${hayE?`<td class="tn">${o.ge?'⚡ '+eur(o.ge):'<span class="mut">—</span>'}</td>`:''}
+      <td class="tn ${res<0?'neg':'pos'}">${ES(res/100)}</td><td class="tn">${eur(o.med)}</td>
+      <td class="tn${vr==null?' mut':''}">${vr==null?'—':(vr>0?'▲ +':'▼ ')+N(vr,1)+' %'}</td>
+      <td class="tn">${o.sal!=null?E(o.sal):'<span class="mut">—</span>'}</td></tr>`;
+  }).join('');
+  /* partida × año */
+  const val=(v,y)=>med?(a[y].nMeses?v/a[y].nMeses:0):v;
+  const cel=(v,y)=>v?eur(val(v,y)):'<span class="mut">—</span>';
+  const totCel=v=>v?eur(med?(tot.n?v/tot.n:0):v):'<span class="mut">—</span>';
+  const matriz=`<table class="mx-tbl"><thead><tr><th>Partida${RF.det?' y concepto':''}</th>${ys.map(y=>`<th class="tn">${y}${a[y].nMeses<12?' *':''}</th>`).join('')}<th class="tn">${med?'Media de todo':'Total'}</th></tr></thead>
+    ${apFilasMatriz(ys,m=>med&&m.ext&&apTipoMov(m)==='g'?null:m.f.slice(0,4),cel,totCel)}</table>`;
+  return`<div class="tbl-wrap" id="anios"><div class="tbl-hd"><h3>Año a año <span class="sub">· todo el historial · pulsa un año para verlo</span></h3></div>
+    <table><thead><tr><th>Año</th><th>Periodo</th><th class="tn">Ingresos</th><th class="tn">Gastos</th>${hayE?'<th class="tn" title="Incluidos en «Gastos», pero no en la media ni en la comparación">⚡ Extraordinarios</th>':''}<th class="tn">Resultado</th><th class="tn"${hayE?' title="Sin contar los gastos extraordinarios"':''}>Gasto medio al mes${hayE?' *':''}</th><th class="tn" title="Gasto medio al mes comparado con el año anterior">Vs. año anterior</th><th class="tn" title="Saldo del banco tras el último movimiento del año">Saldo a fin de año</th></tr></thead>
+    <tbody>${filas}</tbody>${ys.length>1?`<tfoot><tr><td>Total</td><td class="mut">${N(tot.n)} meses</td><td class="tn">${eur(tot.i)}</td><td class="tn">${eur(tot.g)}</td>${hayE?`<td class="tn">${tot.ge?'⚡ '+eur(tot.ge):'—'}</td>`:''}<td class="tn ${tot.i-tot.g<0?'neg':'pos'}">${ES((tot.i-tot.g)/100)}</td><td class="tn">${eur(tot.n?(tot.g-tot.ge)/tot.n:0)}</td><td></td><td></td></tr></tfoot>`:''}</table>
+    <div class="tbl-hd" style="border-top:1px solid var(--bdr)"><h3>Cada partida por año</h3>
+      <div class="chips no-print" role="group" aria-label="Cómo ver los importes"><button class="chp${med?'':' on'}" onclick="RF.ma='t';apAniosRedibuja()">Total del año</button><button class="chp${med?' on':''}" onclick="RF.ma='m';apAniosRedibuja()">Media al mes</button></div></div>
+    <div style="overflow-x:auto">${matriz}</div>
+    <div class="card-bd mut" style="font-size:12px">${hayE?'* El gasto medio al mes (y la «Media al mes» de cada partida) no cuenta los ⚡ extraordinarios; sí suman en «Gastos», en el resultado y en «Total del año». ':''}«Vs. año anterior» compara el gasto medio al mes${ys.some(y=>a[y].nMeses<12)?'; en los años incompletos (marcados con *) mira la «Media al mes»':''}.</div></div>`;
+}
+function apAniosRedibuja(){const el=document.getElementById('anios');if(el)el.outerHTML=apAniosHTML();}
+/* MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a
+   partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar */
+const MF_DEF={q:'',y:'',m:'',cat:'',t:'',cta:'*',pag:100};   // cat: '' todo · '_' sin clasificar · 'p:ID' partida · id concepto; cta '*' = todas
+let MF={...MF_DEF},MSEL=new Set(),MV_SUG=null,MV_QT=null,AP_VARIAS_CTAS=false;
+function goMovs(f){MF={...MF_DEF,...f};MSEL.clear();MV_SUG=null;goTab('movs');}
+function apMovsFiltrados(){
+  const q=norm(MF.q),qn=String(MF.q).replace(',','.').trim();
+  return S.movs.filter(m=>{
+    if(MF.y&&m.f.slice(0,4)!==MF.y)return false;
+    if(MF.m&&m.f.slice(5,7)!==MF.m)return false;
+    if(!apEnCat(m,MF.cat))return false;
+    if(MF.t==='g'&&!(m.imp<0))return false;
+    if(MF.t==='i'&&!(m.imp>0))return false;
+    if(MF.t==='e'&&!m.ext)return false;
+    if(MF.cta!=='*'&&MF.cta!=null&&(m.cta||'')!==MF.cta)return false;
+    if(q&&!(norm(m.con+' '+m.mov+' '+m.obs+' '+m.nota).includes(q)||(qn&&/^[0-9.]+$/.test(qn)&&String(Math.abs(m.imp)).startsWith(qn))))return false;
+    return true;
+  }).sort((a,b)=>-apCrono(a,b));
+}
+function renderMovs(){
+  const c=document.getElementById('content');
+  if(!S.movs.length){c.innerHTML=`<div class="note">Todavía no hay movimientos. <button class="lnk" onclick="goTab('importar')">Importa el extracto del banco</button> o <button class="lnk" onclick="apNuevoMov()">añade uno a mano</button>.</div>`;return;}
+  const an=apAnios(),ms=MF.y?[...new Set(S.movs.filter(m=>m.f.startsWith(MF.y)).map(m=>m.f.slice(5,7)))].sort():[];
+  const nSin=S.movs.filter(m=>!m.cat).length;
+  c.innerHTML=apBannerEjemplo()+`<div class="frow">
+    <input class="fin grow" id="mv-q" type="search" placeholder="🔎 Buscar descripción, IBAN, comercio o importe…" value="${esc(MF.q)}" oninput="MF.q=this.value;MF.pag=100;clearTimeout(MV_QT);MV_QT=setTimeout(apMovsLista,180)" aria-label="Buscar">
+    <select class="fin" id="mv-y" aria-label="Año" onchange="MF.y=this.value;MF.m='';MF.pag=100;renderMovs()"><option value="">Todos los años</option>${an.map(y=>`<option${MF.y===y?' selected':''}>${y}</option>`).join('')}</select>
+    ${MF.y?`<select class="fin" id="mv-m" aria-label="Mes" onchange="MF.m=this.value;MF.pag=100;apMovsLista()"><option value="">Todo el año</option>${ms.map(m=>`<option value="${m}"${MF.m===m?' selected':''}>${MESES[+m-1]}</option>`).join('')}</select>`:''}
+    <select class="fin" id="mv-cat" aria-label="Partida o concepto" onchange="MF.cat=this.value;MF.pag=100;apMovsLista()"><option value="">Todas las partidas</option><option value="_"${MF.cat==='_'?' selected':''}>❓ Sin clasificar (${N(nSin)})</option>${apCatOpts(MF.cat==='_'?'':MF.cat,false,'',true)}</select>
+    <select class="fin" id="mv-t" aria-label="Tipo" onchange="MF.t=this.value;MF.pag=100;apMovsLista()"><option value="">Cargos y abonos</option><option value="g"${MF.t==='g'?' selected':''}>Solo cargos (sale dinero)</option><option value="i"${MF.t==='i'?' selected':''}>Solo abonos (entra dinero)</option><option value="e"${MF.t==='e'?' selected':''}>⚡ Solo extraordinarios</option></select>
+    ${apCuentas().length>1?`<select class="fin" id="mv-cta" aria-label="Cuenta" onchange="MF.cta=this.value;MF.pag=100;apMovsLista()"><option value="*">Todas las cuentas</option>${apCuentas().map(c=>`<option value="${esc(c)}"${MF.cta===c?' selected':''}>🏦 ${esc(apCtaLbl(c))}</option>`).join('')}</select>`:''}
+    <button class="btn" onclick="apNuevoMov()">➕ Añadir a mano</button>
+  </div><div id="mv-sug"></div><div id="mv-list"></div>`;
+  apMovsLista();
+}
+function apMovsLista(){
+  const el=document.getElementById('mv-list');if(!el)return;
+  const ls=apMovsFiltrados(),vis=ls.slice(0,MF.pag);
+  let g=0,i=0,ne=0,ve=0;ls.forEach(m=>{const v=cents(m.imp);if(v<0)g-=v;else i+=v;if(m.ext){ne++;ve+=v;}});
+  for(const id of [...MSEL])if(!S.movs.some(m=>m.id===id))MSEL.delete(id);
+  const todos=ls.length>0&&ls.every(m=>MSEL.has(m.id));
+  AP_VARIAS_CTAS=apCuentas().length>1;
+  el.innerHTML=`<div class="sumline"><b>${N(ls.length)}</b> movimiento${ls.length===1?'':'s'} · cargos <b>${E(-g/100)}</b> · abonos <b>${ES(i/100)}</b>${ne?` · ⚡ <b>${N(ne)}</b> extraordinario${ne===1?'':'s'} (${ES(ve/100)})`:''}${MF.cat==='_'&&ls.length?' · elige el concepto de cada uno o pulsa 🪄 para crear un filtro':''}</div>
+    ${MSEL.size?apBulkBar():''}
+    ${ls.length?`<div class="tbl-wrap"><table class="mv-tbl"><thead><tr>
+      <th><input type="checkbox" title="Seleccionar los ${N(ls.length)} movimientos de la lista" aria-label="Seleccionar todos" ${todos?'checked':''} onchange="apSelTodos(this.checked)"></th>
+      <th>Fecha</th><th>Descripción del banco</th><th class="tn">Importe</th><th>Partida › concepto</th><th>Cómo</th><th></th></tr></thead>
+      <tbody>${vis.map(apFilaMov).join('')}</tbody></table>
+      ${ls.length>vis.length?`<div class="mas"><button class="btn" onclick="MF.pag+=200;apMovsLista()">Mostrar más (${N(ls.length-vis.length)} restantes)</button></div>`:''}</div>`
+    :`<div class="note">${MF.cat==='_'?'✓ No queda ningún movimiento sin clasificar con estos filtros.':'No hay movimientos con estos filtros.'}</div>`}`;
+  apSugHTML();
+}
+function apFiltroDe(id){return S.reglas.find(r=>r.id===id)||null;}
+function apFilaMov(m){
+  const r=m.reg?apFiltroDe(m.reg):null,p=apParDe(m.cat);
+  const how=m.man?`<span class="badge bw" title="Puesto a mano: los filtros no lo cambian">✋ a mano</span> <button class="ico-btn" title="Volver a clasificarlo con los filtros" onclick="apAuto('${m.id}')">↺</button>`
+    :r?`<span class="badge bz" title="${esc((r.serie?'Filtro de serie':'Tu filtro')+': '+r.txt)}">🪄 ${r.serie?'de serie':'tu filtro'}</span>`:'<span class="mut">—</span>';
+  const det=[apDetalle(m),AP_VARIAS_CTAS?'🏦 '+apCtaLbl(m.cta):''].filter(Boolean).join(' · ');
+  return`<tr id="mv-${m.id}"${MSEL.has(m.id)?' class="sel"':''}>
+    <td><input type="checkbox" aria-label="Seleccionar" ${MSEL.has(m.id)?'checked':''} onchange="apSel('${m.id}',this.checked)"></td>
+    <td style="white-space:nowrap">${FD(m.f)}</td>
+    <td class="con"><b>${esc(m.con||'(sin descripción)')}</b>${det?`<small>${esc(det)}</small>`:''}${m.nota?`<small class="nota">📝 ${esc(m.nota)}</small>`:''}${m.src==='mano'?'<small>✍️ añadido a mano</small>':''}${m.ext?'<small class="ext">⚡ Extraordinario: no cuenta en las medias ni en la comparación entre años</small>':''}</td>
+    <td class="tn${m.imp>0?' pos':''}">${ES(m.imp)}</td>
+    <td class="cc">${p?`<small class="par">${esc(p.e+' '+p.n)}</small>`:''}<select class="${m.cat?'':'vacio'}" aria-label="Concepto" onchange="apSetCat('${m.id}',this.value)">${apCatOpts(m.cat)}</select></td>
+    <td style="white-space:nowrap">${how}</td>
+    <td class="acts-c"><button class="ico-btn" title="Crear un filtro a partir de este movimiento" onclick="apFiltroDesde('${m.id}')">🪄</button><button class="ico-btn ext-btn${m.ext?' on':''}" id="ext-${m.id}" aria-pressed="${m.ext?'true':'false'}" title="${m.ext?'Es extraordinario: pulsa para quitarlo':'Marcar como extraordinario (cuenta en los totales, pero no en las medias ni en la comparación entre años)'}" onclick="apSetExt('${m.id}')">⚡</button><button class="ico-btn" title="Ver / editar" onclick="apEditMov('${m.id}')">✏️</button></td></tr>`;
+}
+function apMov(id){return S.movs.find(m=>m.id===id);}
+function apSetCat(id,cat){
+  const m=apMov(id);if(!m)return;
+  m.cat=cat;m.man=1;m.reg='';stor();
+  if(cat){
+    const w=apSugerir(m),c=w?apCompila({txt:w,campo:'todo',signo:''}):null;
+    const n=c?S.movs.filter(x=>x.id!==m.id&&!x.man&&x.cat!==cat&&apEncaja(c,x,apTextos(x))).length:0;
+    MV_SUG=w?{w,cat,n,id}:null;
+  }
+  apMovsLista();
+}
+/* Extraordinario: suma en los totales, pero no en las medias, el gráfico mes a mes ni la comparación entre años */
+function apSetExt(id,on){
+  const m=apMov(id);if(!m)return;
+  const v=on==null?!m.ext:!!on;
+  if(v)m.ext=1;else delete m.ext;
+  stor();apMovsLista();
+  toast(v?'⚡ Marcado como extraordinario: suma en los totales, pero no en las medias ni en la comparación entre años':'Ya no es extraordinario');
+}
+function apAuto(id){const m=apMov(id);if(!m)return;m.man=0;apAplicar([m]);stor();apMovsLista();toast(m.cat?'Clasificado con los filtros: '+apCatLbl(m.cat,true):'Ningún filtro encaja con este movimiento: queda sin clasificar',!!m.cat);}
+/* Tras poner un concepto a mano, propone crear el filtro para que la próxima vez se haga solo */
+function apSugHTML(){
+  const el=document.getElementById('mv-sug');if(!el)return;
+  if(!MV_SUG){el.innerHTML='';return;}
+  const s=MV_SUG;
+  el.innerHTML=`<div class="note"><div class="sug">🪄 ¿Quieres que los movimientos con «<b>${esc(s.w)}</b>» vayan siempre a <b>${esc(apCatLbl(s.cat,true))}</b>?${s.n?' Hay <b>'+N(s.n)+'</b> más que cambiarían ahora.':''}
+    <button class="btn btn-sm bp-btn" onclick="apFiltroDesde('${s.id}',true)">Crear filtro</button><button class="btn btn-sm" onclick="MV_SUG=null;apSugHTML()">No, gracias</button></div></div>`;
+}
+function apFiltroDesde(id,deSug){
+  const m=apMov(id);if(!m)return;
+  const s=deSug&&MV_SUG?MV_SUG:null;
+  MV_SUG=null;apSugHTML();
+  apReglaModal({txt:s?s.w:apSugerir(m),campo:'todo',signo:'',imp:null,cat:s?s.cat:(m.cat||''),on:true},null);
+}
+/* Selección múltiple */
+function apSel(id,on){if(on)MSEL.add(id);else MSEL.delete(id);apMovsLista();}
+function apSelTodos(on){apMovsFiltrados().forEach(m=>on?MSEL.add(m.id):MSEL.delete(m.id));apMovsLista();}
+function apBulkBar(){
+  return`<div class="bulk"><b>${N(MSEL.size)} seleccionado${MSEL.size===1?'':'s'}</b>
+    <select class="fin" id="bk-cat" aria-label="Concepto para los seleccionados"><option value="-" selected>Concepto…</option>${apCatOpts('-',true,'❓ Quitar la clasificación')}</select>
+    <select class="fin" id="bk-ext" aria-label="Extraordinario"><option value="-">Extraordinario…</option><option value="1">⚡ Marcar extraordinarios</option><option value="0">Quitar extraordinario</option></select>
+    <button class="btn btn-sm bp-btn" onclick="apBulkAplicar()">Aplicar</button>
+    <button class="btn btn-sm" onclick="MSEL.clear();apMovsLista()">Quitar selección</button>
+    <button class="btn btn-sm bd-btn" onclick="apBulkBorrar()">🗑 Borrar</button></div>`;
+}
+function apBulkAplicar(){
+  const c=document.getElementById('bk-cat').value,x=document.getElementById('bk-ext').value;
+  if(c==='-'&&x==='-'){toast('Elige un concepto o si son extraordinarios',false);return;}
+  let n=0;S.movs.forEach(m=>{if(!MSEL.has(m.id))return;
+    if(c!=='-'){m.cat=c;m.man=1;m.reg='';}
+    if(x==='1')m.ext=1;else if(x==='0')delete m.ext;n++;});
+  MSEL.clear();stor();apMovsLista();
+  toast('✓ '+N(n)+' movimientos cambiados'+(c!=='-'?' (quedan marcados «a mano»)':'')+(x==='1'?' · ⚡ ahora son extraordinarios':x==='0'?' · ya no son extraordinarios':''));
+}
+function apBulkBorrar(){
+  const n=MSEL.size;
+  apConfirm('🗑 Borrar movimientos','¿Borrar <b>'+N(n)+'</b> movimiento(s)? Si eran del banco, volverán a entrar si importas otra vez ese periodo. Puedes recuperarlos con ↩️ Deshacer.','Borrar',()=>{
+    S.movs=S.movs.filter(m=>!MSEL.has(m.id));MSEL.clear();stor();renderMovs();toast('🗑 '+N(n)+' movimientos borrados');},true);
+}
+/* Ver / editar un movimiento */
+function apEditMov(id){
+  const m=apMov(id);if(!m)return;
+  const banco=m.src!=='mano',lote=S.lotes.find(l=>l.id===m.lote);
+  const dato=(l,v)=>v?`<tr><td class="mut" style="width:34%">${l}</td><td>${v}</td></tr>`:'';
+  openModal(`<div class="mtitle">✏️ Movimiento<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    ${banco?`<div class="tbl-wrap"><table>${dato('Fecha',FD(m.f))}${dato('Fecha valor',m.fv&&m.fv!==m.f?FD(m.fv):'')}${dato('Descripción',esc(m.con))}${dato('Movimiento',esc(m.mov))}${dato('Observaciones',esc(m.obs))}
+      ${dato('Importe','<b>'+ES(m.imp)+'</b>'+(m.div&&m.div!=='EUR'?' '+esc(m.div):''))}${dato('Saldo después',m.sal!=null?E(m.sal):'')}${dato('Origen',m.src==='ejemplo'?'Datos de ejemplo':lote?'Importado el '+esc(lote.ts)+' de «'+esc(lote.arch)+'»':'Importado')}</table></div>`
+    :`<div class="fgrid"><div class="fr"><label for="em-f">Fecha</label><input id="em-f" type="date" value="${m.f}"></div>
+      <div class="fr"><label for="em-imp">Importe (€)</label><input id="em-imp" inputmode="decimal" value="${N(Math.abs(m.imp),2)}"></div></div>
+      <div class="fgrid"><div class="fr"><label for="em-con">Descripción</label><input id="em-con" value="${esc(m.con)}"></div>
+      <div class="fr"><label for="em-t">Tipo</label><select id="em-t"><option value="g"${m.imp<=0?' selected':''}>Sale dinero (gasto)</option><option value="i"${m.imp>0?' selected':''}>Entra dinero (ingreso)</option></select></div></div>`}
+    <div class="fr"><label for="em-cat">Partida › concepto</label><select id="em-cat">${apCatOpts(m.cat)}</select></div>
+    <div class="fr"><label for="em-nota">Nota</label><input id="em-nota" value="${esc(m.nota)}" placeholder="Opcional: para qué fue, quién lo cobró, nº de justificante…"></div>
+    ${apExtCampo(m.ext)}
+    <div class="factions"><button class="btn bd-btn izq" onclick="apBorrarMov('${m.id}')">🗑 Borrar</button><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="em-ok" onclick="apGuardarMov('${m.id}')">Guardar</button></div>`);
+}
+function apGuardarMov(id){
+  const m=id?apMov(id):null,g=x=>document.getElementById(x);
+  const cat=g('em-cat').value,nota=g('em-nota').value.trim(),ext=g('em-ext').checked;
+  if(!m||m.src==='mano'){
+    const f=g('em-f').value,imp=apNumero(g('em-imp').value),con=g('em-con').value.trim();
+    if(!f){toast('Pon la fecha',false);return;}
+    if(imp==null||!(Math.abs(imp)>0)){toast('Pon un importe mayor que cero',false);return;}
+    if(!con){toast('Pon una descripción',false);return;}
+    const v=r2(Math.abs(imp))*(g('em-t').value==='i'?1:-1);
+    const o=m||{id:apId('m'),fv:'',mov:'Añadido a mano',obs:'',sal:null,div:'EUR',src:'mano',k:'',lote:'',sq:0,reg:''};
+    Object.assign(o,{f,con,imp:v});
+    if(!m)S.movs.push(o);
+    Object.assign(o,{cat,nota,man:1,reg:''});
+    if(ext)o.ext=1;else delete o.ext;
+  }else{
+    if(m.cat!==cat){m.man=1;m.reg='';}
+    m.cat=cat;m.nota=nota;
+    if(ext)m.ext=1;else delete m.ext;
+  }
+  closeModal();stor();if(TAB==='movs')apMovsLista();else goTab(TAB);toast('✓ Movimiento guardado');
+}
+function apBorrarMov(id){
+  const m=apMov(id);if(!m)return;
+  apConfirm('🗑 Borrar movimiento','¿Borrar «<b>'+esc(m.con)+'</b>» ('+ES(m.imp)+' del '+FD(m.f)+')?'+(m.src==='banco'?' Volverá a entrar si importas otra vez ese periodo.':''),'Borrar',()=>{
+    S.movs=S.movs.filter(x=>x.id!==id);MSEL.delete(id);stor();goTab(TAB);toast('🗑 Movimiento borrado');},true);
+}
+function apNuevoMov(){
+  openModal(`<div class="mtitle">➕ Añadir un movimiento a mano<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext" style="margin-bottom:14px">Para lo que no pasa por la cuenta del banco, como un pago o un cobro en efectivo. Cuenta en el resultado, pero no en el saldo del banco.</p>
+    <div class="fgrid"><div class="fr"><label for="em-f">Fecha</label><input id="em-f" type="date" value="${apHoy()}"></div>
+    <div class="fr"><label for="em-imp">Importe (€)</label><input id="em-imp" inputmode="decimal" placeholder="0,00" autofocus></div></div>
+    <div class="fgrid"><div class="fr"><label for="em-con">Descripción</label><input id="em-con" placeholder="p. ej. Sellos para la convocatoria"></div>
+    <div class="fr"><label for="em-t">Tipo</label><select id="em-t"><option value="g">Sale dinero (gasto)</option><option value="i">Entra dinero (ingreso)</option></select></div></div>
+    <div class="fr"><label for="em-cat">Partida › concepto</label><select id="em-cat">${apCatOpts('')}</select></div>
+    <div class="fr"><label for="em-nota">Nota</label><input id="em-nota" placeholder="Opcional: quién lo pagó, nº de justificante…"></div>
+    ${apExtCampo(false)}
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="em-ok" onclick="apGuardarMov(null)">Añadir</button></div>`);
+}
+function apExtCampo(on){
+  return`<label class="chk"><input type="checkbox" id="em-ext"${on?' checked':''}> <span><b>⚡ Gasto extraordinario</b><span class="hint">Algo puntual que no se repite (p. ej. un pleito o una compra grande). Suma en los totales y en el resultado, pero no cuenta en las medias al mes, en el gráfico mes a mes ni en la comparación entre años.</span></span></label>`;
+}
+/* IMPORTAR · LEER EL ARCHIVO: Excel (.xlsx / .xls, con SheetJS), PDF (con pdf.js), CSV o tabla HTML → filas de celdas
+   El lector de Excel (SheetJS 0.18.5, el mismo que usa Portfolio Manager) se descarga solo cuando hace falta. */
+const AP_XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+let AP_XLSX_P=null;
+function apCargarXlsx(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(AP_XLSX_P)return AP_XLSX_P;
+  AP_XLSX_P=new Promise((res,rej)=>{
+    const s=document.createElement('script');s.src=AP_XLSX_URL;
+    s.onload=()=>window.XLSX?res(window.XLSX):rej(new Error('sin lector'));
+    s.onerror=()=>{AP_XLSX_P=null;rej(new Error('sin conexión'));};
+    document.head.appendChild(s);
+  });
+  return AP_XLSX_P;
+}
+async function apLeerArchivo(file){
+  const buf=await file.arrayBuffer(),b=new Uint8Array(buf.slice(0,4));
+  const zip=b[0]===0x50&&b[1]===0x4B,ole=b[0]===0xD0&&b[1]===0xCF;
+  if(zip||ole){
+    let X;
+    try{X=await apCargarXlsx();}
+    catch(e){throw new Error('Para leer archivos de Excel la app necesita conexión a internet (descarga el lector de Excel). Conéctate y vuelve a intentarlo, o descarga los movimientos en CSV.');}
+    const wb=X.read(buf,{type:'array'});
+    let best=null;
+    wb.SheetNames.forEach(n=>{
+      const filas=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:'',blankrows:true});
+      const sc=(apCabecera(filas)?1e6:0)+filas.length;
+      if(!best||sc>best.sc)best={n,filas,sc};
+    });
+    if(!best)throw new Error('El archivo no tiene ninguna hoja');
+    return{filas:best.filas,hoja:best.n,tipo:zip?'Excel (.xlsx)':'Excel (.xls)',iban:apIban(best.filas.slice(0,15).map(r=>(r||[]).join(' ')).join(' '))};
+  }
+  const pdf=b[0]===0x25&&b[1]===0x50&&b[2]===0x44&&b[3]===0x46;   // «%PDF»
+  if(pdf){
+    const r=apPdfTabla(await apPdfPaginas(buf));
+    if(!r.filas.length)throw new Error('No he encontrado una tabla de movimientos en el PDF (con columnas de fecha e importe). Si el banco permite descargarlos en Excel o CSV, prueba con ese archivo.');
+    return{filas:r.filas,hoja:'',tipo:'PDF',iban:r.iban,titular:r.titular};
+  }
+  const txt=apTexto(buf);
+  if(/^\s*</.test(txt))return{filas:apFilasHTML(txt),hoja:'',tipo:'Tabla HTML'};
+  return{filas:apCSV(txt),hoja:'',tipo:'Texto (CSV)'};
+}
+function apTexto(buf){
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf).replace(/^﻿/,'');}
+  catch(e){return new TextDecoder('windows-1252').decode(buf);}
+}
+function apFilasHTML(txt){
+  const d=new DOMParser().parseFromString(txt,'text/html');
+  return[...d.querySelectorAll('tr')].map(tr=>[...tr.children].map(td=>td.textContent.replace(/\s+/g,' ').trim()));
+}
+/* CSV con separador ; , o tabulador (se elige el que más aparece) y comillas */
+function apCSV(txt){
+  const muestra=txt.split(/\r?\n/).slice(0,30).join('\n');
+  const cnt=ch=>muestra.split(ch).length-1;
+  const sep=[';','\t',','].sort((a,b)=>cnt(b)-cnt(a))[0];
+  const out=[];let row=[],cur='',q=false;
+  for(let i=0;i<txt.length;i++){
+    const ch=txt[i];
+    if(q){if(ch==='"'){if(txt[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=ch;}
+    else if(ch==='"')q=true;
+    else if(ch===sep){row.push(cur);cur='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&txt[i+1]==='\n')i++;row.push(cur);out.push(row);row=[];cur='';}
+    else cur+=ch;
+  }
+  if(cur||row.length){row.push(cur);out.push(row);}
+  return out.map(r=>r.map(c=>c.trim()));
+}
+/* IMPORTAR · ENTENDER EL EXTRACTO (Caja Almendralejo, BBVA, Santander y cualquiera con columnas parecidas)
+   La cabecera se busca por nombre, así que vale para muchos bancos. El «Extracto de movimientos» en PDF de Caja
+   Almendralejo trae: Fecha · Concepto · Valoración · Debe / Haber · Saldo (el concepto en una o dos líneas: la
+   segunda dice a quién va o de quién viene el dinero, a menudo con su IBAN). Llega aquí ya convertido en filas
+   por pdf.js (ver pdf.js de esta carpeta). «Fecha» es la del apunte en la cuenta (la que sigue el saldo) y es la
+   que cuenta para los meses; «Valoración» (fecha valor) suele ser el día de la compra con tarjeta.
+   El Excel del BBVA (F.Valor · Fecha · Concepto · Movimiento · Importe · Divisa · Disponible · Observaciones) y los
+   PDF del Santander y de Trade Republic también se entienden. */
+const AP_CAMPOS=[
+  {k:'f',n:'Fecha',req:1,nom:['FECHA','FECHA OPERACION','F OPERACION','FECHA DE OPERACION','FECHA CONTABLE','F CONTABLE']},
+  {k:'fv',n:'Fecha valor',nom:['F VALOR','FECHA VALOR','FECHA DE VALOR','F DE VALOR','VALORACION','F VALORACION','FECHA VALORACION']},
+  {k:'con',n:'Descripción (concepto del banco)',nom:['CONCEPTO','DESCRIPCION','CONCEPTO DESCRIPCION','DETALLE DEL MOVIMIENTO','OPERACION','CONCEPTO OPERACION']},
+  {k:'mov',n:'Movimiento',nom:['MOVIMIENTO','TIPO DE MOVIMIENTO','TIPO MOVIMIENTO','TIPO']},
+  {k:'imp',n:'Importe',req:1,nom:['IMPORTE','IMPORTE EUR','IMPORTE EUROS','IMPORTE EN EUROS','CANTIDAD','DEBE HABER','CARGO ABONO']},
+  {k:'cre',n:'Entrada / abono',nom:['ENTRADA DE DINERO','ENTRADA','ENTRADAS','INGRESO','INGRESOS','ABONO','ABONOS','HABER','CREDITO']},
+  {k:'deb',n:'Salida / cargo',nom:['SALIDA DE DINERO','SALIDA','SALIDAS','PAGO','PAGOS','CARGO','CARGOS','DEBE','DEBITO']},
+  {k:'div',n:'Divisa',nom:['DIVISA','MONEDA']},
+  {k:'sal',n:'Saldo (Disponible)',nom:['DISPONIBLE','SALDO','SALDO DISPONIBLE','SALDO CONTABLE','SALDO EUR','BALANCE']},
+  {k:'obs',n:'Observaciones',nom:['OBSERVACIONES','MAS DATOS','INFORMACION ADICIONAL','DETALLE','REFERENCIA','NOTAS DEL PDF','NOTAS']},
+];
+function apCelTxt(c){return String(c==null?'':c).replace(/\s+/g,' ').trim();}
+/* Busca la fila de cabecera (en las 50 primeras) y a qué columna corresponde cada dato */
+function apCabecera(filas){
+  let best=null;
+  for(let i=0;i<Math.min(filas.length,50);i++){
+    const r=filas[i]||[],h=r.map(norm),map={};let sc=0;
+    AP_CAMPOS.forEach(c=>{const j=h.findIndex((x,jj)=>x&&c.nom.includes(x)&&!Object.values(map).includes(jj));if(j>=0){map[c.k]=j;sc++;}});
+    if(map.f==null&&map.fv!=null){map.f=map.fv;delete map.fv;}
+    if(map.f!=null&&apHayImporte(map)&&(!best||sc>best.sc))best={fila:i,map,sc};
+  }
+  return best;
+}
+/* Importe: acepta números y textos «-1.234,56», «1234.56», «12,00-», «(12,00)», «−5 €» */
+function apNumero(v){
+  if(typeof v==='number')return Number.isFinite(v)?v:null;
+  let s=String(v==null?'':v).trim().replace(/[\s €]|EUR/gi,'').replace(/[−–]/g,'-');
+  if(!s)return null;
+  let neg=false;
+  if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1);}
+  if(/^[^-].*-$/.test(s)){neg=!neg;s=s.slice(0,-1);}
+  const c=s.lastIndexOf(','),p=s.lastIndexOf('.');
+  if(c>=0&&p>=0){if(c>p)s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');}
+  else if(c>=0){s=(s.split(',').length>2)?s.replace(/,/g,''):s.replace(',','.');}
+  else if(p>=0&&s.split('.').length===2&&s.length-p-1===3&&!/^[-+]?0\./.test(s))s=s.replace('.','');
+  else if(p>=0&&s.split('.').length>2)s=s.replace(/\./g,'');
+  if(!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s))return null;
+  const n=parseFloat(s);return neg?-n:n;
+}
+/* ¿Hay columna de importe? Una sola con signo, o dos separadas (entrada / salida) */
+function apHayImporte(map){return map.imp!=null||map.cre!=null||map.deb!=null;}
+/* Meses en texto (español e inglés): «27 nov 2026», «01 ene 2025», «30 sept 2026», «3 de marzo de 2026» */
+const AP_MESES_TXT={ENE:1,ENERO:1,JAN:1,JANUARY:1,FEB:2,FEBRERO:2,FEBRUARY:2,MAR:3,MARZO:3,MARCH:3,ABR:4,ABRIL:4,APR:4,APRIL:4,
+  MAY:5,MAYO:5,JUN:6,JUNIO:6,JUNE:6,JUL:7,JULIO:7,JULY:7,AGO:8,AGOSTO:8,AUG:8,AUGUST:8,SEP:9,SEPT:9,SET:9,SEPTIEMBRE:9,SETIEMBRE:9,SEPTEMBER:9,
+  OCT:10,OCTUBRE:10,OCTOBER:10,NOV:11,NOVIEMBRE:11,NOVEMBER:11,DIC:12,DICIEMBRE:12,DEC:12,DECEMBER:12};
+/* Fecha: «dd/mm/aaaa», «dd-mm-aa», «aaaa-mm-dd», «27 nov 2026» o número de serie de Excel → «aaaa-mm-dd» */
+function apFecha(v){
+  const ok=(y,m,d)=>{if(m<1||m>12||d<1)return null;const dm=new Date(Date.UTC(y,m,0)).getUTCDate();return d>dm?null:y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');};
+  if(v instanceof Date&&!isNaN(v))return isoLocal(v);
+  if(typeof v==='number'){if(v>20000&&v<80000)return new Date(Math.round((v-25569)*86400000)).toISOString().slice(0,10);return null;}
+  const s=String(v==null?'':v).trim();
+  let m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:\D|$)/);
+  if(m){let y=+m[3];if(y<100)y+=2000;return ok(y,+m[2],+m[1]);}
+  m=s.match(/^(\d{4})[\-\/](\d{1,2})[\-\/](\d{1,2})(?:\D|$)/);
+  if(m)return ok(+m[1],+m[2],+m[3]);
+  m=norm(s).match(/^(\d{1,2}) (?:DE )?([A-Z]{3,10}) (?:DE )?(\d{2}|\d{4})(?: |$)/);
+  if(m&&AP_MESES_TXT[m[2]]){let y=+m[3];if(y<100)y+=2000;return ok(y,AP_MESES_TXT[m[2]],+m[1]);}
+  return null;
+}
+function apParsear(filas,cab){
+  const M=cab.map,cel=(r,k)=>M[k]==null?'':r[M[k]],out=[];let omit=0;
+  for(let i=cab.fila+1;i<filas.length;i++){
+    const r=filas[i]||[];
+    if(!r.some(c=>apCelTxt(c)))continue;
+    const f=apFecha(cel(r,'f'));
+    let imp=M.imp!=null?apNumero(cel(r,'imp')):null;
+    if(M.imp==null){   // dos columnas: entrada (+) y salida (−)
+      const c=M.cre!=null?apNumero(cel(r,'cre')):null,d=M.deb!=null?apNumero(cel(r,'deb')):null;
+      if(c!=null||d!=null)imp=Math.abs(c||0)-Math.abs(d||0);
+    }
+    if(!f||imp==null){omit++;continue;}
+    const sal=M.sal!=null?apNumero(cel(r,'sal')):null;
+    out.push({f,fv:M.fv!=null?(apFecha(cel(r,'fv'))||''):'',con:apCelTxt(cel(r,'con')),mov:apCelTxt(cel(r,'mov')),obs:apCelTxt(cel(r,'obs')),
+      imp:r2(imp),sal:sal==null?null:r2(sal),div:apCelTxt(cel(r,'div'))||'EUR',fila:i+1});
+  }
+  return{movs:out,omit};
+}
+/* Pone los movimientos en orden cronológico. El sentido del archivo se deduce del saldo
+   (cada saldo = el anterior + el importe) y, si no hay saldo, de las fechas. */
+function apCronologico(ms){
+  if(ms.length<2)return ms.map((m,i)=>(m.sq=i,m));
+  const sig=(a,b)=>a.sal!=null&&b.sal!=null&&cents(b.sal)===cents(a.sal)+cents(b.imp);
+  let fw=0,bw=0;
+  for(let i=1;i<ms.length;i++){if(sig(ms[i-1],ms[i]))fw++;if(sig(ms[i],ms[i-1]))bw++;}
+  const asc=(fw||bw)?fw>=bw:ms[0].f<=ms[ms.length-1].f;
+  const r=asc?ms.slice():ms.slice().reverse();
+  r.forEach((m,i)=>{m.sq=i;});
+  r.sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:a.sq-b.sq);
+  r.forEach((m,i)=>{m.sq=i;});
+  return r;
+}
+/* Saltos de saldo dentro del archivo (señal de que falta algún movimiento o de un dato raro) */
+function apSaltos(ms){
+  const s=[];
+  for(let i=1;i<ms.length;i++){const a=ms[i-1],b=ms[i];if(a.sal==null||b.sal==null)continue;const d=cents(b.sal)-cents(a.sal)-cents(b.imp);if(d)s.push({a,b,d:d/100});}
+  return s;
+}
+/* Clave antirepetidos: fecha + importe + saldo + concepto, y el número de vez que se repite en el archivo
+   (dos cafés iguales el mismo día son dos movimientos distintos) */
+function apClaveBase(m){return m.f+'|'+cents(m.imp)+'|'+(m.sal==null?'':cents(m.sal))+'|'+norm(m.con).slice(0,40);}
+function apMarcarRepetidos(ms){
+  const occ={},ya=new Set(S.movs.filter(m=>m.k).map(m=>m.k));
+  ms.forEach(m=>{const b=apClaveBase(m);occ[b]=(occ[b]||0)+1;m.k=b+'#'+occ[b];m.dup=ya.has(m.k);});
+}
+/* IBAN y nombre de la cuenta: el primer IBAN español que aparece en las primeras líneas del extracto */
+const AP_BANCOS={'3001':'Caja Almendralejo','0049':'Santander','0182':'BBVA','2100':'CaixaBank','0081':'Sabadell','0128':'Bankinter','1465':'ING',
+  '0073':'Openbank','2085':'Ibercaja','0239':'EVO','1586':'Trade Republic','3058':'Cajamar','2080':'Abanca','2095':'Kutxabank',
+  '0061':'Banca March','0216':'Targobank','1491':'Triodos','0186':'Mediolanum','3035':'Laboral Kutxa','0019':'Deutsche Bank',
+  '2103':'Unicaja','0237':'Cajasur'};
+function apIban(txt){
+  const m=String(txt||'').toUpperCase().match(/\bES\s?\d{2}(?:\s?\d){20}\b/);
+  return m?m[0].replace(/\s+/g,''):'';
+}
+function apNombreCuenta(iban){return iban?(AP_BANCOS[iban.slice(4,8)]||'Cuenta')+' ···'+iban.slice(-4):'';}
+/* IMPORTAR · LEER UN PDF DE MOVIMIENTOS
+   pdf.js (3.11.174, el mismo que Portfolio Manager) da cada trozo de texto con su posición en la página. Con eso
+   se rehace la tabla:
+   1. Se pegan los trozos que se tocan («operaci» + «ó» + «n», «8.203,57» + «€») y se parten los que traen
+      varios importes juntos («10.001,41 € 39.434,18 €»).
+   2. Cabecera: la línea con nombres de columna conocidos (fecha + importe o entrada/salida). Si un nombre ocupa
+      dos líneas («ENTRADA DE» / «DINERO») se juntan. Se busca en cada página; si una no la tiene, vale la anterior.
+   3. Filas: cada fecha de la columna de fechas («27 nov 2026», «01 ene» + «2025», «01» + «may» + «2025», «03/11/2026») abre una fila.
+      Cada trozo de texto va a la fila cuyo centro (el medio de su celda de fecha) tiene más cerca, siempre que no
+      esté más lejos de ~0,6 filas (así el pie de página no se cuela). Sirve tanto si las celdas van alineadas arriba
+      (Santander) como centradas en vertical (Trade Republic, con descripciones de varias líneas).
+   4. Columnas: los importes van a la columna de números con la que más se solapan (sirve tanto si están alineados
+      a la izquierda como a la derecha); el texto que cae encima del título de una sola columna, a esa columna; el
+      resto, a la columna que empieza a su izquierda. Si el título de
+      una columna va centrado y su texto empieza antes (Caja Almendralejo: «Concepto» está centrado y la descripción
+      empieza justo detrás de la fecha), lo que queda a la derecha de las fechas pasa a la columna siguiente.
+   5. Fecha valor: «F. valor: …» debajo de la fecha (Santander) pasa a su propia columna.
+   6. Notas añadidas a mano sobre el PDF (anotaciones de texto, como las que puso la tesorería anterior en los
+      extractos de 2022-2024: «Corona…», «Reunión FELO…», «Mod. 347»): no son texto del banco, así que pdf.js las
+      da aparte. Cada nota se copia en todas las filas que tapa su recuadro (una nota alta como «Reuniones Madrid:
+      hoja de gastos…» suele abarcar varios pagos) o, si no tapa ninguna, en la más cercana. Sale en la columna
+      «Notas del PDF» (→ observaciones). Como se colocaron a ojo, conviene repasarlas.
+   El resultado son filas de celdas, como las de un Excel, y sigue el mismo camino (apCabecera, apParsear…). */
+const AP_PDFJS='3.11.174',AP_PDFJS_URL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/'+AP_PDFJS+'/pdf.min.js',
+  AP_PDFJS_WK='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/'+AP_PDFJS+'/pdf.worker.min.js';
+let AP_PDF_P=null;
+function apCargarPdf(){
+  if(typeof pdfjsLib!=='undefined'){try{pdfjsLib.GlobalWorkerOptions.workerSrc=pdfjsLib.GlobalWorkerOptions.workerSrc||AP_PDFJS_WK;}catch(_){}return Promise.resolve(pdfjsLib);}
+  if(AP_PDF_P)return AP_PDF_P;
+  AP_PDF_P=new Promise((ok,ko)=>{
+    const s=document.createElement('script');s.src=AP_PDFJS_URL;
+    s.onload=()=>{if(typeof pdfjsLib!=='undefined'){try{pdfjsLib.GlobalWorkerOptions.workerSrc=AP_PDFJS_WK;}catch(_){}ok(pdfjsLib);}else{AP_PDF_P=null;ko(new Error('sin lector'));}};
+    s.onerror=()=>{AP_PDF_P=null;ko(new Error('sin conexión'));};
+    document.head.appendChild(s);
+  });
+  return AP_PDF_P;
+}
+/* Páginas → [{h, items:[{s,x,y,w,fs}], notas:[{s,x,w,y (centro),y0 (arriba),y1 (abajo)}]}] con y medida desde arriba */
+async function apPdfPaginas(buf){
+  let lib;
+  try{lib=await apCargarPdf();}
+  catch(e){throw new Error('Para leer PDF la app necesita conexión a internet (descarga el lector de PDF). Conéctate y vuelve a intentarlo.');}
+  const doc=await lib.getDocument({data:new Uint8Array(buf)}).promise,pags=[];
+  for(let i=1;i<=doc.numPages;i++){
+    const pg=await doc.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
+    let an=[];try{an=await pg.getAnnotations();}catch(_){}
+    const notas=an.filter(a=>/^(FreeText|Text)$/.test(a.subtype||'')).map(a=>{
+      const s=String((a.contentsObj&&a.contentsObj.str)||a.contents||'').replace(/\s+/g,' ').trim(),[x0,y0,x1,y1]=a.rect||[0,0,0,0];
+      return{s,x:Math.min(x0,x1),w:Math.abs(x1-x0),y:vp.height-(y0+y1)/2,y0:vp.height-Math.max(y0,y1),y1:vp.height-Math.min(y0,y1)};}).filter(n=>n.s);
+    pags.push({h:vp.height,notas,items:tc.items.filter(t=>t.str&&t.str.trim()).map(t=>({s:t.str,x:t.transform[4],y:vp.height-t.transform[5],w:t.width||0,fs:Math.abs(t.transform[3])||Math.abs(t.transform[0])||8}))});
+  }
+  return pags;
+}
+const AP_PDF_PIE=/^(documento a fecha|p[aá]gina \d+ de \d+|para b[uú]squedas|creado en \d|trade republic bank gmbh|www\.traderepublic)/i;
+const AP_PDF_NUM=/IMPORTE|SALDO|BALANCE|ENTRADA|SALIDA|DISPONIBLE|CARGO|ABONO|DEBE|HABER|CANTIDAD|INGRESO|PAGO/;
+/* Junta los trozos de una misma línea que se tocan */
+function apPdfPegar(items){
+  const xs=items.slice().sort((a,b)=>a.y-b.y||a.x-b.x),out=[];
+  xs.forEach(it=>{
+    const p=out.length?out[out.length-1]:null;
+    if(p&&Math.abs(p.y-it.y)<=1&&it.x-(p.x+p.w)<0.6&&it.x>=p.x){p.s+=it.s;p.w=it.x+it.w-p.x;p.fs=Math.max(p.fs,it.fs);}
+    else out.push({...it});
+  });
+  return out.map(it=>({...it,s:it.s.replace(/\s+/g,' ').trim()})).filter(it=>it.s).flatMap(apPdfPartir);
+}
+/* Un trozo con varios importes seguidos («10.001,41 € 39.434,18 €») se parte en uno por importe, repartiendo
+   el ancho según las letras, para que cada uno caiga en su columna */
+function apPdfPartir(it){
+  const ms=[...it.s.matchAll(/[-+−]?\d[\d.]*,\d{1,2}\s?€/g)];
+  if(ms.length<2||it.s.replace(/[-+−]?\d[\d.]*,\d{1,2}\s?€/g,'').trim())return[it];
+  const k=it.w/Math.max(1,it.s.length);
+  return ms.map(m=>({...it,s:m[0],x:it.x+m.index*k,w:m[0].length*k}));
+}
+function apPdfCampo(nombre){
+  const n=norm(nombre);
+  const c=AP_CAMPOS.find(c=>c.nom.includes(n));
+  return c?c.k:null;
+}
+/* Busca la cabecera de la tabla en una página: devuelve {cols:[{nom,x0,x1,num,k}], y1 (borde inferior)} o null */
+function apPdfCabecera(items){
+  const cand=items.filter(it=>apPdfCampo(it.s)==='f'||/^FECHA\b/.test(norm(it.s)));
+  for(const f of cand){
+    /* nombres en dos líneas: pueden subir (alineados abajo) o repartirse arriba y abajo (centrados) */
+    const fila=items.filter(it=>it.y>=f.y-Math.max(4,f.fs*1.7)&&it.y<=f.y+Math.max(3,f.fs*0.9)).sort((a,b)=>a.x-b.x);
+    const cols=[];
+    fila.forEach(it=>{
+      const c=cols.find(c=>Math.abs(c.x0-it.x)<2||(it.x<c.x1&&it.x+it.w>c.x0));
+      if(c){c.partes.push(it);c.x0=Math.min(c.x0,it.x);c.x1=Math.max(c.x1,it.x+it.w);}
+      else cols.push({partes:[it],x0:it.x,x1:it.x+it.w});
+    });
+    cols.forEach(c=>{c.nom=c.partes.sort((a,b)=>a.y-b.y).map(p=>p.s).join(' ');c.k=apPdfCampo(c.nom);c.num=AP_PDF_NUM.test(norm(c.nom));c.y1=Math.max(...c.partes.map(p=>p.y));delete c.partes;});
+    const ks=cols.map(c=>c.k).filter(Boolean);
+    if(cols.length>=3&&ks.includes('f')&&(ks.includes('imp')||ks.includes('cre')||ks.includes('deb')))
+      return{cols:cols.sort((a,b)=>a.x0-b.x0),y1:Math.max(...cols.map(c=>c.y1))};
+  }
+  return null;
+}
+/* ¿Empieza aquí una fecha? «27 nov 2026», «01 ene», «03/11/2026», «3-11-26» */
+function apPdfEsFecha(s){
+  const n=norm(s);
+  if(/^\d{1,2} \d{1,2}( \d{2,4})?$/.test(n)&&/^\d{1,2}[\/.-]\d{1,2}/.test(s.trim()))return true;
+  const m=n.match(/^(\d{1,2}) (?:DE )?([A-Z]{3,10})(?: (?:DE )?\d{2,4})?$/);
+  return!!(m&&AP_MESES_TXT[m[2]]&&+m[1]>=1&&+m[1]<=31);
+}
+function apPdfEsImporte(s){return/^[-+−]?\(?\s*\d{1,3}(?:[.\s]\d{3})*(?:,\d{1,2})?\s*\)?\s*(?:€|EUR)?\s*-?$|^[-+−]?\d+(?:[.,]\d{1,2})?\s*(?:€|EUR)?$/i.test(s.trim());}
+/* Columna de texto de un trozo: la que empieza a su izquierda. Si el trozo se mete en la columna de texto
+   siguiente («Transferencia Incoming transfer from…», tipo y descripción en un solo trozo), se parte por el
+   espacio más cercano al comienzo de esa columna. Devuelve [[columna, trozo], …] */
+function apPdfPartirCols(it,cols){
+  const txt=cols.map((c,q)=>({c,q})).filter(x=>!x.c.num);
+  let j=-1;txt.forEach(x=>{if(x.c.x0<=it.x+2)j=x.q;});
+  if(j<0)j=txt.length?txt[0].q:0;
+  const sig=txt.find(x=>x.q>j);
+  if(!sig||it.x+it.w<=sig.c.x0+4||it.s.length<2)return[[j,it]];
+  const k=it.w/it.s.length,ideal=(sig.c.x0-it.x)/k;
+  let corte=-1;for(let i=0;i<it.s.length;i++)if(it.s[i]===' '&&(corte<0||Math.abs(i-ideal)<Math.abs(corte-ideal)))corte=i;
+  if(corte<=0||Math.abs(corte-ideal)>4)return[[j,it]];
+  const a={...it,s:it.s.slice(0,corte).trim(),w:corte*k},b={...it,s:it.s.slice(corte+1).trim(),x:it.x+(corte+1)*k,w:it.w-(corte+1)*k};
+  return[[j,a],...apPdfPartirCols(b,cols)];
+}
+/* Texto de una celda: trozos en orden de lectura (por líneas) */
+function apPdfTexto(its){
+  const xs=its.slice().sort((a,b)=>a.y-b.y||a.x-b.x),lineas=[];
+  xs.forEach(it=>{const l=lineas.find(l=>Math.abs(l.y-it.y)<=1.5);if(l)l.its.push(it);else lineas.push({y:it.y,its:[it]});});
+  return lineas.sort((a,b)=>a.y-b.y).map(l=>l.its.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' '));
+}
+/* Todas las páginas → {filas, iban, titular} */
+function apPdfTabla(pags){
+  let cab=null,iban='',paso=0,titular='';
+  const filas=[];let hayFv=false,hayNotas=false;
+  pags.forEach((pg,ip)=>{
+    const items=apPdfPegar(pg.items);
+    if(!iban&&ip<2)iban=apIban(items.filter(it=>it.y<pg.h*0.45).map(it=>it.s).join(' '));
+    if(!titular&&ip===0){   // «Titular: Nombre Apellidos» en la cabecera (Santander y otros)
+      const ti=items.find(it=>/^TITULAR(ES)?\b/.test(norm(it.s))&&it.y<pg.h*0.3);
+      if(ti){titular=(ti.s.replace(/^titular(es)?\s*:?\s*/i,'')+' '+items.filter(it=>it!==ti&&Math.abs(it.y-ti.y)<=1.5&&it.x>ti.x).sort((a,b)=>a.x-b.x).map(it=>it.s).join(' ')).trim();}
+    }
+    const c=apPdfCabecera(items);
+    if(c)cab=c;
+    if(!cab)return;
+    const desde=c?c.y1+1:0,cols=cab.cols,ic=cols.findIndex(k=>k.k==='f'),cf=cols[ic],cs=cols[ic+1];
+    const cuerpo=items.filter(it=>it.y>desde&&!AP_PDF_PIE.test(it.s));
+    /* anclas: fechas de la columna de fechas; si el día va solo en una línea y el mes debajo
+       («01» / «may» / «2025», como hace Trade Republic con los meses cortos) también vale */
+    const colF=cuerpo.filter(it=>{const cx=it.x+Math.min(it.w,20)/2;return cx>=cf.x0-4&&(!cs||cx<cs.x0-1);}).sort((a,b)=>a.y-b.y);
+    const anclas=colF.filter((it,i)=>{
+      if(apPdfEsFecha(it.s))return true;
+      const sig=colF[i+1];
+      return/^\d{1,2}$/.test(it.s)&&sig&&sig.y-it.y<=it.fs*1.6&&apPdfEsFecha(it.s+' '+sig.s);
+    });
+    if(!anclas.length)return;
+    /* centro de cada fila: el medio de su celda de fecha (las demás celdas van centradas o alineadas arriba) */
+    const centros=anclas.map((a,k)=>{
+      const sig=k+1<anclas.length?anclas[k+1].y:Infinity;let fin=a.y;
+      colF.forEach(it=>{if(it.y>=a.y&&it.y<sig&&it.y-fin<=a.fs*1.8)fin=it.y;});
+      return(a.y+fin)/2;
+    });
+    const pasos=centros.slice(1).map((c,k)=>c-centros[k]).sort((x,y)=>x-y);
+    if(pasos.length)paso=pasos[Math.floor(pasos.length/2)];
+    const radio=Math.max(anclas[0].fs*1.2,(paso||anclas[0].fs*3.5)*0.62);
+    /* cada trozo va a la fila cuyo centro tiene más cerca (si no está demasiado lejos: pie de página, notas…) */
+    const porFila=anclas.map(()=>[]),filasPag=[];
+    cuerpo.forEach(it=>{
+      let k=0,d=Infinity;centros.forEach((c,q)=>{const dd=Math.abs(it.y-c);if(dd<d){d=dd;k=q;}});
+      if(d<=radio)porFila[k].push(it);
+    });
+    /* borde derecho de las fechas: el texto que empieza más a la derecha no es de la fecha, sino de la columna siguiente */
+    const fechaDer=Math.max(...anclas.map(a=>a.x+a.w)),sigTxt=cols.findIndex((c,q)=>q>ic&&!c.num);
+    const txtCols=cols.map((c,q)=>({c,q})).filter(x=>!x.c.num);
+    anclas.forEach((a,k)=>{
+      const its=porFila[k];
+      const celdas=cols.map(()=>[]);
+      its.forEach(it=>{
+        let j=-1;
+        if(apPdfEsImporte(it.s)){
+          let mejor=0;
+          cols.forEach((c,q)=>{if(!c.num)return;const ov=Math.min(it.x+it.w,c.x1+6)-Math.max(it.x,c.x0-6);if(ov>mejor){mejor=ov;j=q;}});
+        }
+        if(j>=0){celdas[j].push(it);return;}
+        /* texto que cae encima del título de una sola columna de texto: va a esa columna (sirve cuando los títulos
+           van centrados y el texto empieza antes que su título, como la «Valoración» de algunos extractos) */
+        const sobre=txtCols.filter(x=>Math.min(it.x+it.w,x.c.x1)-Math.max(it.x,x.c.x0)>Math.min(it.w,x.c.x1-x.c.x0)*0.3);
+        if(sobre.length===1){celdas[sobre[0].q].push(it);return;}
+        apPdfPartirCols(it,cols).forEach(([q,pz])=>{if(q===ic&&sigTxt>=0&&pz.x>fechaDer+3)q=sigTxt;celdas[q].push(pz);});
+      });
+      const fila=cols.map((c,q)=>{
+        const ls=apPdfTexto(celdas[q]);
+        if(q!==ic)return ls.join(' ').replace(/(\S)null\b/g,'$1');   // Trade Republic pega «null» a algunos comercios
+        return ls.filter(l=>!/^F\.?\s*valor/i.test(l)).join(' ');
+      });
+      const fv=apPdfTexto(celdas[ic]).filter(l=>/^F\.?\s*valor/i.test(l)).map(l=>l.replace(/^F\.?\s*valor\s*:?\s*/i,'')).join(' ');
+      if(fv)hayFv=true;
+      fila.push(fv,'');
+      filasPag.push(fila);
+    });
+    /* notas puestas a mano: a todas las filas que tapa su recuadro o, si no tapa ninguna, a la más cercana. Si tapa
+       pagos e ingresos a la vez, solo a los pagos (estas notas explican en qué se gastó el dinero). */
+    const qi=cols.findIndex(c=>c.k==='imp'),qd=cols.findIndex(c=>c.k==='deb');
+    const esPago=f=>qi>=0?(apNumero(f[qi])||0)<0:qd>=0&&!!String(f[qd]).trim();
+    const notasFila=anclas.map(()=>[]);
+    (pg.notas||[]).forEach(n=>{
+      if(n.y<=desde-2)return;
+      let tapa=centros.map((c,q)=>q).filter(q=>centros[q]>=n.y0-3&&centros[q]<=n.y1+3);
+      if(tapa.length>1&&tapa.some(q=>esPago(filasPag[q])))tapa=tapa.filter(q=>esPago(filasPag[q]));
+      if(!tapa.length){let k=0,d=Infinity;centros.forEach((c,q)=>{const dd=Math.abs(n.y-c);if(dd<d){d=dd;k=q;}});if(d<=radio*2.5)tapa=[k];}
+      tapa.forEach(q=>notasFila[q].push(n.s));if(tapa.length)hayNotas=true;
+    });
+    filasPag.forEach((f,k)=>{f[f.length-1]=notasFila[k].join(' · ');filas.push(f);});
+  });
+  if(!cab)return{filas:[],iban,titular};
+  const nombres=cab.cols.map(c=>c.nom);
+  const tieneFv=cab.cols.some(c=>c.k==='fv');
+  return{filas:[[...nombres,hayFv&&!tieneFv?'F. valor':'',hayNotas?'Notas del PDF':''],...filas],iban,titular};
+}
+/* IMPORTAR · PESTAÑA: elegir el archivo, revisar la vista previa (columnas, repetidos, saldos, cuántos se
+   clasifican solos) y confirmar. También el historial de importaciones, que se pueden deshacer una a una. */
+let IMP=null,IMP_RES=null;
+function renderImportar(){
+  const c=document.getElementById('content');
+  c.innerHTML=apBannerEjemplo()+`
+    <label class="drop" id="imp-drop" for="imp-banco" tabindex="0" onkeydown="if(event.key==='Enter')document.getElementById('imp-banco').click()">
+      <span class="big">📥</span><b>Elige o arrastra aquí el extracto de movimientos de tu banco</b>
+      <span>PDF de Caja Almendralejo, o Excel (.xlsx, .xls), PDF o CSV de otros bancos · puedes importar el mismo periodo las veces que quieras: los repetidos no se duplican</span></label>
+    <input type="file" id="imp-banco" accept=".xlsx,.xls,.csv,.txt,.htm,.html,.pdf" hidden onchange="apImpArchivo(this.files[0]);this.value=''">
+    <div id="imp-prev"></div>
+    <details class="card"${S.lotes.length?'':' open'}><summary class="tbl-hd" style="cursor:pointer"><h3>Qué archivo descargar del banco</h3></summary><div class="card-bd"><ol class="how">
+      <li>Entra en la banca online de <b>Caja Almendralejo</b> y abre la cuenta de la asociación.</li>
+      <li>Busca los movimientos entre las fechas que quieras (por ejemplo, desde el 1 de enero; la primera vez, todo el historial que te deje).</li>
+      <li>Descarga el <b>«Extracto de movimientos»</b> en PDF (el que tiene las columnas Fecha · Concepto · Valoración · Debe / Haber · Saldo).</li>
+      <li>Arrástralo al recuadro de arriba. La próxima vez basta con descargar desde la última importación: lo repetido no se duplica.</li></ol>
+      <p class="mut" style="font-size:12.5px;margin-top:8px"><b>Otros bancos:</b> vale el listado de movimientos en Excel, CSV o PDF si trae columnas de fecha e importe (y mejor si trae el saldo, para comprobar que no falta nada). Si la asociación tiene varias cuentas, impórtalas todas: el saldo se comprueba en cada una por separado.</p></div></details>
+    ${apLotesHTML()}`;
+  const d=document.getElementById('imp-drop');
+  ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('on');}));
+  ['dragleave','drop'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove('on');}));
+  d.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)apImpArchivo(f);});
+  apImpPrev();
+}
+async function apImpArchivo(file){
+  if(!file)return;
+  IMP_RES=null;IMP={nombre:file.name,leyendo:true};apImpPrev();
+  try{
+    const r=await apLeerArchivo(file);
+    IMP={nombre:file.name,tipo:r.tipo,hoja:r.hoja,filas:r.filas,cab:apCabecera(r.filas),iban:r.iban||'',titular:r.titular||'',cta:apCuentaPara(r.iban||'')};
+    if(!IMP.cab)IMP.cab={fila:0,map:{},sc:0,manual:true};
+    apImpProcesar();
+  }catch(e){IMP={nombre:file.name,error:e.message||String(e)};}
+  apImpPrev();
+}
+function apImpProcesar(){
+  const Q=IMP;Q.movs=[];Q.omit=0;Q.saltos=[];
+  if(Q.cab.map.f==null||!apHayImporte(Q.cab.map))return;
+  const r=apParsear(Q.filas,Q.cab);
+  Q.movs=apCronologico(r.movs);Q.omit=r.omit;
+  apMarcarRepetidos(Q.movs);Q.saltos=apSaltos(Q.movs);
+  /* repetidos que traen una nota (observaciones) que el movimiento que ya estaba no tiene: se le añadirá */
+  const porK=new Map(S.movs.filter(m=>m.k).map(m=>[m.k,m]));
+  Q.notas=Q.movs.filter(m=>m.dup&&m.obs&&porK.has(m.k)&&!porK.get(m.k).obs).length;
+  Q.conNota=Q.movs.filter(m=>!m.dup&&m.obs).length;
+  const cs=apReglasActivas();
+  Q.movs.forEach(m=>{const rg=apClasifica(m,cs);m.pcat=rg?rg.cat:'';m.preg=rg?rg.id:'';});
+}
+function apImpMapa(k,v){
+  if(v==='')delete IMP.cab.map[k];else IMP.cab.map[k]=+v;
+  apImpProcesar();apImpPrev();
+}
+function apImpFilaCab(v){IMP.cab.fila=Math.max(0,(+v||1)-1);apImpProcesar();apImpPrev();}
+function apImpPrev(){
+  const el=document.getElementById('imp-prev');if(!el)return;
+  if(IMP_RES){el.innerHTML=IMP_RES;return;}
+  const Q=IMP;if(!Q){el.innerHTML='';return;}
+  if(Q.leyendo){el.innerHTML=`<div class="note">⏳ Leyendo «${esc(Q.nombre)}»…</div>`;return;}
+  if(Q.error){el.innerHTML=`<div class="note warn">⚠ No he podido leer «${esc(Q.nombre)}»: ${esc(Q.error)}</div>`;return;}
+  const ms=Q.movs,nuevos=ms.filter(m=>!m.dup),dup=ms.length-nuevos.length,auto=nuevos.filter(m=>m.pcat).length;
+  let g=0,i=0;nuevos.forEach(m=>{const v=cents(m.imp);if(v<0)g-=v;else i+=v;});
+  const otras=[...new Set(ms.map(m=>m.div).filter(d=>d&&d!=='EUR'))];
+  const cab=Q.filas[Q.cab.fila]||[],ncol=Math.max(0,...Q.filas.slice(0,60).map(r=>(r||[]).length));
+  const colOpts=k=>`<option value="">— no hay —</option>`+Array.from({length:ncol},(_,j)=>`<option value="${j}"${Q.cab.map[k]===j?' selected':''}>${esc((j+1)+'. '+(apCelTxt(cab[j])||'(sin título)'))}</option>`).join('');
+  const falta=Q.cab.map.f==null||!apHayImporte(Q.cab.map);
+  const lin=[];
+  if(falta)lin.push(`<li class="kol">⚠ No he reconocido las columnas de <b>fecha</b> e <b>importe</b>. Indica abajo en qué fila está la cabecera y qué columna es cada dato.</li>`);
+  else{
+    lin.push(`<li class="okl">✓ <b>${N(ms.length)}</b> movimientos del <b>${FD(ms[0]&&ms[0].f)}</b> al <b>${FD(ms.length&&ms[ms.length-1].f)}</b>${Q.omit?` · ${N(Q.omit)} fila(s) sin fecha o importe se ignoran`:''}</li>`);
+    lin.push(`<li class="${nuevos.length?'okl':'kol'}">${nuevos.length?'✓':'ℹ️'} <b>${N(nuevos.length)}</b> nuevos${dup?` · <b>${N(dup)}</b> ya estaban importados y no se repetirán`:''}</li>`);
+    if(Q.cab.map.sal!=null)lin.push(Q.saltos.length?`<li class="kol">⚠ El saldo no encaja en ${N(Q.saltos.length)} punto(s) del archivo (el primero entre el ${FD(Q.saltos[0].a.f)} y el ${FD(Q.saltos[0].b.f)}, diferencia ${ES(Q.saltos[0].d)}). Puede que el archivo no esté completo: revisa el extracto.</li>`
+      :`<li class="okl">✓ El saldo encaja movimiento a movimiento: no falta ninguno en el archivo</li>`);
+    if(Q.conNota&&Q.cab.map.obs!=null&&/NOTAS/.test(norm(cab[Q.cab.map.obs]||'')))lin.push(`<li class="okl">📝 <b>${N(Q.conNota)}</b> de los nuevos traen una nota escrita a mano sobre el PDF: se guarda en sus observaciones</li>`);
+    if(Q.notas)lin.push(`<li class="okl">📝 <b>${N(Q.notas)}</b> nota${Q.notas===1?'':'s'} del PDF se añadirá${Q.notas===1?'':'n'} a movimientos que ya estaban importados</li>`);
+    if(nuevos.length)lin.push(`<li class="okl">🪄 Los filtros clasifican solos <b>${N(auto)}</b> de los ${N(nuevos.length)} nuevos (${P(auto/nuevos.length*100)}). El resto queda «sin clasificar» para que lo revises.</li>`);
+    if(nuevos.length)lin.push(`<li>Cargos <b>${E(-g/100)}</b> · abonos <b>${ES(i/100)}</b></li>`);
+    if(otras.length)lin.push(`<li class="kol">⚠ Hay movimientos en otra divisa (${esc(otras.join(', '))}): se suman tal cual, como si fueran euros.</li>`);
+    if(S.movs.some(m=>m.src==='ejemplo'))lin.push(`<li class="kol">ℹ️ Al importar se quitan los datos de ejemplo.</li>`);
+  }
+  const vista=nuevos.slice().reverse().slice(0,8),ctas=apCuentas().filter(Boolean);
+  el.innerHTML=`<div class="card"><div class="tbl-hd"><h3>📄 ${esc(Q.nombre)}</h3><span class="sub">${esc(Q.tipo||'')}${Q.hoja?' · hoja «'+esc(Q.hoja)+'»':''}${Q.tipo==='PDF'?'':' · cabecera en la fila '+(Q.cab.fila+1)}</span></div>
+    <div class="card-bd"><div class="fr" style="max-width:420px"><label for="imp-cta">🏦 Cuenta</label>
+      <input id="imp-cta" list="imp-ctas" value="${esc(Q.cta)}" placeholder="Cuenta principal" onchange="IMP.cta=apCtaNorm(this.value)">
+      <datalist id="imp-ctas">${ctas.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+      <div class="hint">${Q.iban?'IBAN del extracto: '+esc(Q.iban.replace(/(.{4})/g,'$1 ').trim())+'. ':''}Ponle el nombre que quieras. Si importas varias cuentas, el saldo se comprueba en cada una por separado.</div></div>
+    <ul style="list-style:none;display:grid;gap:4px;font-size:13.5px">${lin.join('')}</ul>
+    <details style="margin-top:12px"${falta?' open':''}><summary class="mut" style="cursor:pointer;font-size:13px">Columnas reconocidas (cámbialas si alguna no es correcta)</summary>
+      <div class="fr" style="max-width:220px;margin-top:10px"><label for="imp-fila">Fila de la cabecera</label><input id="imp-fila" type="number" min="1" value="${Q.cab.fila+1}" onchange="apImpFilaCab(this.value)"></div>
+      <div class="map-grid">${AP_CAMPOS.map(c=>`<div class="fr"><label for="imp-c-${c.k}">${esc(c.n)}${c.req?' *':''}</label><select id="imp-c-${c.k}" onchange="apImpMapa('${c.k}',this.value)">${colOpts(c.k)}</select></div>`).join('')}</div>
+    </details></div>
+    ${vista.length?`<div style="overflow-x:auto;border-top:1px solid var(--bdr)"><table><thead><tr><th>Fecha</th><th>Descripción</th><th class="tn">Importe</th><th class="tn">Saldo</th><th>Partida y concepto que tendrá</th></tr></thead><tbody>
+      ${vista.map(m=>`<tr><td style="white-space:nowrap">${FD(m.f)}</td><td>${esc(m.con)}<div class="mut" style="font-size:11.5px">${esc(apDetalle(m))}</div></td><td class="tn${m.imp>0?' pos':''}">${ES(m.imp)}</td><td class="tn mut">${m.sal!=null?E(m.sal):''}</td><td>${m.pcat?esc(apCatLbl(m.pcat,true)):'<span class="gold">❓ Sin clasificar</span>'}</td></tr>`).join('')}
+      </tbody></table><div class="card-bd mut" style="font-size:12px">Los ${N(Math.min(8,nuevos.length))} más recientes de ${N(nuevos.length)} nuevos.</div></div>`:''}
+    <div class="card-bd" style="border-top:1px solid var(--bdr)"><div class="factions" style="margin-top:0">
+      <button class="btn" onclick="IMP=null;apImpPrev()">Cancelar</button>
+      <button class="btn bp-btn" id="imp-ok" ${nuevos.length||Q.notas?'':'disabled'} onclick="apImportar()">✅ ${nuevos.length||!Q.notas?'Importar '+N(nuevos.length)+' movimiento'+(nuevos.length===1?'':'s')+(Q.notas?' y '+N(Q.notas)+' nota'+(Q.notas===1?'':'s'):''):'Añadir '+N(Q.notas)+' nota'+(Q.notas===1?'':'s')}</button></div></div></div>`;
+}
+function apImportar(){
+  const Q=IMP;if(!Q||!Q.movs)return;
+  const nuevos=Q.movs.filter(m=>!m.dup);if(!nuevos.length&&!Q.notas)return;
+  /* notas del PDF para movimientos que ya estaban (y que no tenían ninguna): se añaden y se vuelven a pasar los filtros */
+  const porK=new Map(S.movs.filter(m=>m.k).map(m=>[m.k,m])),conNotaNueva=[];
+  Q.movs.forEach(m=>{if(!m.dup||!m.obs)return;const e=porK.get(m.k);if(e&&!e.obs){e.obs=m.obs;conNotaNueva.push(e);}});
+  if(!nuevos.length){
+    apAplicar(conNotaNueva);IMP=null;stor();
+    IMP_RES=`<div class="note ok">📝 <b>Añadidas ${N(conNotaNueva.length)} notas</b> de «${esc(Q.nombre)}» a movimientos que ya estaban importados (no había movimientos nuevos). Las verás en 📋 Movimientos, debajo de la descripción.
+      <div class="acts"><button class="btn btn-sm" onclick="IMP_RES=null;goMovs({})">Ver los movimientos</button></div></div>`;
+    renderImportar();toast('📝 '+N(conNotaNueva.length)+' notas añadidas · recuerda pulsar 💾 Guardar');return;
+  }
+  const quitoEj=S.movs.some(m=>m.src==='ejemplo');
+  if(quitoEj)S.movs=S.movs.filter(m=>m.src!=='ejemplo');
+  const cta=apCtaNorm(Q.cta);
+  const lote={id:apId('i'),ts:apAhora(),arch:Q.nombre,n:nuevos.length,dup:Q.movs.length-nuevos.length,desde:nuevos[0].f,hasta:nuevos[nuevos.length-1].f};
+  if(cta)lote.cta=cta;if(Q.iban)lote.iban=Q.iban;
+  const ms=nuevos.map(m=>{const o={id:apId('m'),f:m.f,fv:m.fv,con:m.con,mov:m.mov,obs:m.obs,imp:m.imp,sal:m.sal,div:m.div,cat:'',man:0,reg:'',nota:'',src:'banco',k:m.k,lote:lote.id,sq:m.sq};if(cta)o.cta=cta;return o;});
+  S.movs.push(...ms);S.lotes.push(lote);
+  const nuevosF=apFiltrosCuentasPropias();
+  if(nuevosF.length)apAplicar();else apAplicar([...ms,...conNotaNueva]);
+  const sin=ms.filter(m=>!m.cat).length,tit=Q.titular&&norm(Q.titular).split(' ').length>=2&&!S.reglas.some(r=>norm(r.txt)===norm(Q.titular))?Q.titular:'';
+  IMP=null;stor();
+  const a=apAnios();RF.y=a[0]||'';RF.m='';
+  IMP_RES=`<div class="note ok">✓ <b>Importados ${N(ms.length)} movimientos</b> de «${esc(lote.arch)}» (${FD(lote.desde)} – ${FD(lote.hasta)})${lote.dup?' · '+N(lote.dup)+' repetidos no se han vuelto a meter':''}${conNotaNueva.length?' · 📝 '+N(conNotaNueva.length)+' notas añadidas a movimientos que ya estaban':''}.
+    ${N(ms.length-sin)} se han clasificado solos${sin?' y <b>'+N(sin)+'</b> quedan sin clasificar':''}.${quitoEj?' Se han quitado los datos de ejemplo.':''}
+    ${nuevosF.length?'<br>🔁 Como ya tienes otra cuenta importada, he creado '+(nuevosF.length===1?'el filtro':'los filtros')+' '+nuevosF.map(f=>'«'+esc(f)+'»').join(' y ')+' → Traspasos entre cuentas propias: así el dinero que pasa de una cuenta de la asociación a otra no cuenta como gasto ni como ingreso.':''}
+    ${tit?`<br>👤 Titular de la cuenta: <b>${esc(tit)}</b>. Si las transferencias a su nombre son entre cuentas de la propia asociación (no gastos ni ingresos de verdad), crea un filtro que las mande a «Traspasos»: <button class="btn btn-sm" id="imp-titular" onclick="apReglaModal({txt:'${esc(tit.replace(/['\\]/g,''))}',cat:'trasp'},null)">🔁 Crear filtro del titular</button>`:''}
+    <div class="acts">${sin?`<button class="btn btn-sm bp-btn" onclick="IMP_RES=null;goMovs({cat:'_'})">Revisar los ${N(sin)} sin clasificar</button>`:''}<button class="btn btn-sm" onclick="IMP_RES=null;goTab('resumen')">Ver el resumen</button></div></div>`;
+  renderImportar();
+  toast('✓ '+N(ms.length)+' movimientos importados · recuerda pulsar 💾 Guardar');
+}
+function apLotesHTML(){
+  if(!S.lotes.length)return'';
+  const cuenta={};S.movs.forEach(m=>{if(m.lote)cuenta[m.lote]=(cuenta[m.lote]||0)+1;});
+  const vc=S.lotes.some(l=>l.cta);
+  return`<div class="tbl-wrap"><div class="tbl-hd"><h3>Importaciones hechas</h3><span class="sub">Si una salió mal, puedes deshacerla</span></div><table><thead><tr><th>Cuándo</th><th>Archivo</th>${vc?'<th>Cuenta</th>':''}<th>Periodo</th><th class="tn">Nuevos</th><th class="tn">Repetidos</th><th class="tn">Quedan</th><th></th></tr></thead><tbody>
+    ${S.lotes.slice().reverse().map(l=>`<tr><td style="white-space:nowrap">${esc(l.ts)}</td><td>${esc(l.arch)}</td>${vc?`<td>${esc(l.cta||'Cuenta principal')}</td>`:''}<td style="white-space:nowrap">${FD(l.desde)} – ${FD(l.hasta)}</td><td class="tn">${N(l.n)}</td><td class="tn mut">${N(l.dup||0)}</td><td class="tn">${N(cuenta[l.id]||0)}</td>
+      <td class="acts-c"><button class="btn btn-sm bd-btn" onclick="apDeshacerLote('${esc(l.id)}')">Deshacer</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+function apDeshacerLote(id){
+  const l=S.lotes.find(x=>x.id===id);if(!l)return;
+  const n=S.movs.filter(m=>m.lote===id).length;
+  apConfirm('Deshacer una importación','Se quitarán los <b>'+N(n)+'</b> movimientos que entraron con «'+esc(l.arch)+'» ('+esc(l.ts)+'), también los que hayas clasificado a mano.','Deshacer importación',()=>{
+    S.movs=S.movs.filter(m=>m.lote!==id);S.lotes=S.lotes.filter(x=>x.id!==id);stor();renderImportar();toast('Importación deshecha: '+N(n)+' movimientos quitados');},true);
+}
+/* CUENTAS: cada movimiento del banco lleva el nombre de su cuenta (m.cta; vacío = «Cuenta principal»). Las cuentas
+   salen solo de lo importado: lo apuntado a mano (efectivo) no es ninguna cuenta del banco. */
+function apCtaNorm(v){v=String(v||'').replace(/\s+/g,' ').trim().slice(0,40);return norm(v)==='CUENTA PRINCIPAL'?'':v;}
+function apCuentas(){const cs=[...new Set(S.movs.filter(m=>m.src!=='mano').map(m=>m.cta||''))].sort();return cs.length?cs:[''];}
+function apCtaLbl(c){return c||'Cuenta principal';}
+/* Nombre propuesto: el que ya tenía esa cuenta (mismo IBAN), el del banco + últimos dígitos, o el de la última importación */
+function apCuentaPara(iban){
+  if(iban){const l=S.lotes.slice().reverse().find(l=>l.iban===iban);return l?(l.cta||''):apNombreCuenta(iban);}
+  const u=S.lotes.length?S.lotes[S.lotes.length-1]:null;return u&&!u.iban?(u.cta||''):'';
+}
+/* Si hay dos o más cuentas con IBAN, un movimiento que menciona el IBAN de otra cuenta de la asociación es un traspaso:
+   se crea (una vez) un filtro visible «IBAN» → Traspasos entre cuentas propias. Devuelve los IBAN con filtro nuevo. */
+function apFiltrosCuentasPropias(){
+  const ibans=[...new Set(S.lotes.map(l=>l.iban).filter(Boolean))],out=[];
+  if(ibans.length<2||!apCat('trasp'))return out;
+  ibans.forEach(ib=>{
+    if(S.reglas.some(r=>norm(r.txt)===ib))return;
+    S.reglas.unshift({id:apId('r'),txt:ib,campo:'todo',signo:'',imp:null,cat:'trasp',on:true,serie:false});out.push(ib);
+  });
+  return out;
+}
+/* FILTROS: tus filtros (con prioridad, se pueden ordenar) y los de serie; ventana para crear / editar
+   con vista previa en vivo de a qué movimientos afecta */
+const AP_CAMPO_TXT={todo:'todo el texto',con:'la descripción',mov:'el tipo de movimiento',obs:'las observaciones'};
+let RG_EDIT=null;
+function renderFiltros(){
+  const c=document.getElementById('content');
+  const u=apUsoReglas(),mias=S.reglas.filter(r=>!r.serie),serie=S.reglas.filter(r=>r.serie);
+  const nAuto=S.movs.filter(m=>!m.man&&m.cat).length,nMan=S.movs.filter(m=>m.man).length,nSin=S.movs.filter(m=>!m.cat).length;
+  c.innerHTML=apBannerEjemplo()+`<div class="note">🪄 Un <b>filtro</b> dice: «si el movimiento contiene estas palabras, ponle este concepto» (y con él, su partida). Las palabras van sueltas y sin artículos («CUOTA ENERO» encaja con «Cuota de enero»); con comas pones alternativas. Para las transferencias, lo más útil es el <b>IBAN</b> de quien cobra: es lo que trae el extracto de Caja Almendralejo. Se aplican solos al importar.
+    Manda el primero que encaja: primero <b>tus filtros</b>, en el orden de la lista, y después los <b>de serie</b>. Lo que pongas a mano nunca lo cambia un filtro.
+    ${S.movs.length?`<div style="margin-top:6px">Ahora: <b>${N(nAuto)}</b> clasificados por filtros · <b>${N(nMan)}</b> a mano · <b class="${nSin?'gold':''}">${N(nSin)}</b> sin clasificar${nSin?` · <button class="lnk" onclick="goMovs({cat:'_'})">revisarlos</button>`:''}</div>`:''}</div>
+    <div class="frow"><button class="btn bp-btn" onclick="apReglaModal(null,null)">➕ Nuevo filtro</button><button class="btn" onclick="apReaplicar()" title="Vuelve a clasificar todos los movimientos que no pusiste a mano">🔄 Volver a aplicar los filtros</button></div>
+    <div class="tbl-wrap"><div class="tbl-hd"><h3>Tus filtros <span class="sub">· ${N(mias.length)}</span></h3><span class="sub">Tienen prioridad sobre los de serie</span></div>
+    ${mias.length?apTablaReglas(mias,u,true):'<div class="card-bd mut">Aún no has creado ninguno. Lo más fácil: en 📋 Movimientos, pulsa 🪄 en un movimiento sin clasificar.</div>'}</div>
+    <details class="tbl-wrap"><summary class="tbl-hd" style="cursor:pointer"><h3>Filtros de serie <span class="sub">· ${N(serie.length)} · los habituales de la cuenta de APLO y comercios conocidos</span></h3></summary>${apTablaReglas(serie,u,false)}</details>`;
+}
+function apTablaReglas(rs,u,mover){
+  return`<table class="rg-tbl"><thead><tr><th title="Activo">On</th><th>Si contiene…</th><th>Condiciones</th><th>→ Partida › concepto</th><th class="tn" title="Movimientos que clasifica ahora / con los que encaja">Clasifica</th><th></th></tr></thead><tbody>
+  ${rs.map((r,i)=>{const cat=apCat(r.cat),x=u[r.id]||{enc:0,usa:0};
+    const cond=[r.campo!=='todo'?'en '+AP_CAMPO_TXT[r.campo]:'',r.signo==='g'?'solo gastos':r.signo==='i'?'solo ingresos':'',r.imp!=null?'importe '+E(r.imp):''].filter(Boolean).join(' · ');
+    return`<tr class="${r.on?'':'off'}"><td><input type="checkbox" aria-label="Activo" ${r.on?'checked':''} onchange="apReglaOn('${esc(r.id)}',this.checked)"></td>
+    <td class="rg-txt">${esc(r.txt)}</td><td class="mut" style="font-size:12px">${esc(cond)||'—'}</td>
+    <td style="white-space:nowrap">${cat?esc(apCatLbl(cat.id,true)):'<span class="neg">concepto borrado</span>'}</td>
+    <td class="tn" title="Encaja con ${x.enc}">${N(x.usa)}${x.enc>x.usa?` <span class="mut">/ ${N(x.enc)}</span>`:''}</td>
+    <td class="acts-c">${mover?`<button class="ico-btn" title="Subir (más prioridad)" ${i===0?'disabled':''} onclick="apReglaMover('${esc(r.id)}',-1)">⬆️</button><button class="ico-btn" title="Bajar" ${i===rs.length-1?'disabled':''} onclick="apReglaMover('${esc(r.id)}',1)">⬇️</button>`:''}
+      <button class="ico-btn" title="Editar" onclick="apReglaModal(null,'${esc(r.id)}')">✏️</button></td></tr>`;}).join('')}</tbody></table>`;
+}
+function apReaplicar(){const n=apAplicar();stor();goTab(TAB);toast(n?'🔄 Filtros aplicados: '+N(n)+' movimientos cambiaron':'🔄 Filtros aplicados: no ha cambiado nada');}
+function apReglaOn(id,on){const r=S.reglas.find(x=>x.id===id);if(!r)return;r.on=on;const n=apAplicar();stor();renderFiltros();toast((on?'Filtro activado':'Filtro desactivado')+(n?' · '+N(n)+' movimientos cambiaron':''));}
+function apReglaMover(id,dir){
+  const idx=S.reglas.findIndex(r=>r.id===id);if(idx<0)return;
+  let j=idx+dir;while(j>=0&&j<S.reglas.length&&S.reglas[j].serie)j+=dir;
+  if(j<0||j>=S.reglas.length)return;
+  [S.reglas[idx],S.reglas[j]]=[S.reglas[j],S.reglas[idx]];
+  apAplicar();stor();renderFiltros();
+}
+/* Ventana del filtro: base = valores iniciales (filtro nuevo) · id = filtro existente */
+function apReglaModal(base,id){
+  const r=id?S.reglas.find(x=>x.id===id):null;
+  const v=r?{...r}:{txt:'',campo:'todo',signo:'',imp:null,cat:'',on:true,...(base||{})};
+  RG_EDIT={id:id||null,serie:!!(r&&r.serie)};
+  openModal(`<div class="mtitle">🪄 ${r?'Editar filtro'+(r.serie?' de serie':''):'Nuevo filtro'}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <div class="fr"><label for="rg-txt">Si el movimiento contiene…</label><input id="rg-txt" value="${esc(v.txt)}" placeholder="p. ej. MACONSA · o un IBAN: ES12 3456 …" oninput="apReglaPrev()" autofocus>
+      <div class="hint">Escribe las palabras sueltas: el movimiento tiene que tenerlas <b>todas</b>, en cualquier orden y aunque haya otras en medio. No hace falta poner artículos ni preposiciones («CUOTA ENERO» encaja con «Cuota de enero»). Para varias alternativas, sepáralas con comas: «HOTEL, HOSTAL» encaja con cualquiera de las dos. Da igual mayúsculas o tildes, y se buscan palabras completas: «BAR» no encaja con «BARCELONA». Un IBAN se escribe todo junto, sin espacios.</div></div>
+    <div class="fgrid g3"><div class="fr"><label for="rg-campo">Buscar en</label><select id="rg-campo" onchange="apReglaPrev()">${Object.entries(AP_CAMPO_TXT).map(([k,n])=>`<option value="${k}"${v.campo===k?' selected':''}>${n[0].toUpperCase()+n.slice(1)}</option>`).join('')}</select></div>
+      <div class="fr"><label for="rg-signo">Solo si es</label><select id="rg-signo" onchange="apReglaPrev()"><option value="">Gasto o ingreso</option><option value="g"${v.signo==='g'?' selected':''}>Un gasto (cargo)</option><option value="i"${v.signo==='i'?' selected':''}>Un ingreso (abono)</option></select></div>
+      <div class="fr"><label for="rg-imp">Importe exacto (opcional)</label><input id="rg-imp" inputmode="decimal" value="${v.imp!=null?esc(N(v.imp,2)):''}" placeholder="cualquiera" oninput="apReglaPrev()"></div></div>
+    <div class="fr"><label for="rg-cat">→ Ponerle el concepto (partida › concepto)</label><select id="rg-cat" onchange="apReglaPrev()">${apCatOpts(v.cat,!v.cat,'Elige un concepto…')}</select></div>
+    <div id="rg-prev"></div>
+    <div class="factions">${r?`<button class="btn bd-btn izq" onclick="apReglaBorrar('${esc(r.id)}')">🗑 Borrar filtro</button>`:''}<button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="rg-ok" onclick="apReglaGuardar()">${r?'Guardar':'Crear filtro'}</button></div>`);
+  apReglaPrev();
+}
+function apReglaLeer(){
+  const g=x=>document.getElementById(x).value,impT=g('rg-imp').trim(),imp=impT?apNumero(impT):null;
+  return{txt:g('rg-txt').split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean).map(apSinEspIban).join(', '),campo:g('rg-campo'),signo:g('rg-signo'),imp:imp==null?null:r2(Math.abs(imp)),impMal:!!impT&&imp==null,cat:g('rg-cat')};
+}
+/* Simula cómo quedarían los movimientos con este filtro (en su sitio de la lista) sin cambiar nada */
+function apReglaSimula(v){
+  const tmp={...v,id:RG_EDIT.id||'_nuevo',on:true,serie:RG_EDIT.serie};
+  const lista=RG_EDIT.id?S.reglas.map(r=>r.id===RG_EDIT.id?tmp:r):[tmp,...S.reglas];
+  const ok=new Set(S.cats.map(c=>c.id));
+  const cs=[...lista.filter(r=>!r.serie),...lista.filter(r=>r.serie)].filter(r=>r.on&&ok.has(r.cat)).map(apCompila).filter(Boolean);
+  const yo=apCompila(tmp);
+  return{cs,yo};
+}
+function apReglaPrev(){
+  const el=document.getElementById('rg-prev');if(!el)return;
+  const v=apReglaLeer();
+  if(!v.txt){el.innerHTML='<div class="note">Escribe una palabra para ver con qué movimientos encaja.</div>';return;}
+  if(v.impMal){el.innerHTML='<div class="note warn">El importe no se entiende: escribe solo el número, p. ej. 45,90</div>';return;}
+  const{cs,yo}=apReglaSimula(v);
+  const enc=S.movs.filter(m=>yo&&apEncaja(yo,m,apTextos(m)));
+  let cambia=0,man=0,gana=0;
+  const filas=enc.map(m=>{
+    let est;
+    if(m.man){man++;est='<span class="mut">✋ a mano: no cambia</span>';}
+    else{const r=apClasifica(m,cs);const nc=r?r.cat:'';
+      if(r&&r.id===(RG_EDIT.id||'_nuevo')){gana++;est=nc!==m.cat?(cambia++,'<span class="gold">'+esc(apCatLbl(m.cat))+' → '+esc(apCatLbl(nc))+'</span>'):'<span class="okl">✓ ya estaba así</span>';}
+      else est='<span class="mut">otro filtro con más prioridad: '+esc(apCatLbl(nc))+'</span>';}
+    return`<tr><td style="white-space:nowrap">${FD(m.f)}</td><td>${esc(m.con)}</td><td class="tn">${ES(m.imp)}</td><td>${est}</td></tr>`;
+  });
+  el.innerHTML=`<div class="note${enc.length?'':' warn'}">${enc.length?`Encaja con <b>${N(enc.length)}</b> movimiento${enc.length===1?'':'s'}: lo clasificará en <b>${N(gana)}</b>${cambia?` (<b>${N(cambia)}</b> cambian de concepto)`:''}${man?` · ${N(man)} puestos a mano no se tocan`:''}.`:'De momento no encaja con ningún movimiento (puede que sí con los que importes más adelante).'}</div>
+    ${enc.length?`<div class="prev-list"><table><tbody>${filas.slice(0,200).join('')}</tbody></table></div>`:''}`;
+}
+function apReglaGuardar(){
+  const v=apReglaLeer();
+  if(!v.txt){toast('Escribe al menos una palabra',false);return;}
+  if(v.impMal){toast('El importe no se entiende',false);return;}
+  if(!v.cat){toast('Elige el concepto',false);return;}
+  delete v.impMal;
+  if(RG_EDIT.id){const r=S.reglas.find(x=>x.id===RG_EDIT.id);Object.assign(r,v);}
+  else S.reglas.unshift({id:apId('r'),...v,on:true,serie:false});
+  const n=apAplicar();closeModal();stor();goTab(TAB);
+  toast('🪄 Filtro guardado'+(n?' · '+N(n)+' movimientos clasificados':''));
+}
+function apReglaBorrar(id){
+  const r=S.reglas.find(x=>x.id===id);if(!r)return;
+  apConfirm('🗑 Borrar filtro','¿Borrar el filtro «<b>'+esc(r.txt)+'</b>»? Los movimientos que clasificaba se vuelven a clasificar con el resto de filtros.','Borrar',()=>{
+    S.reglas=S.reglas.filter(x=>x.id!==id);const n=apAplicar();stor();goTab(TAB);toast('🗑 Filtro borrado'+(n?' · '+N(n)+' movimientos cambiaron':''));},true);
+}
+/* Un IBAN escrito con espacios («ES12 3456 7890 …») se junta, porque en el extracto aparece todo seguido */
+function apSinEspIban(s){return/^ES\s?\d{2}(\s?\d){20}$/i.test(s.trim())?s.replace(/\s+/g,'').toUpperCase():s;}
+/* AJUSTES: nombre de la asociación, partidas y conceptos (crear, renombrar, mover, ordenar, borrar) y datos
+   (copia, borrar) */
+function renderAjustes(){
+  const c=document.getElementById('content');
+  const nm={},nr={};S.movs.forEach(m=>{if(m.cat)nm[m.cat]=(nm[m.cat]||0)+1;});S.reglas.forEach(r=>{nr[r.cat]=(nr[r.cat]||0)+1;});
+  const np=id=>S.cats.filter(k=>k.p===id).reduce((s,k)=>s+(nm[k.id]||0),0);
+  const filas=S.partidas.map((p,i)=>{
+    const cs=S.cats.filter(k=>k.p===p.id);
+    return`<tr class="par-aj"><td><input class="em" value="${esc(p.e)}" aria-label="Icono de la partida" onchange="apParSet('${esc(p.id)}','e',this.value)"></td>
+      <td><input class="nm" id="par-n-${esc(p.id)}" value="${esc(p.n)}" aria-label="Nombre de la partida" onchange="apParSet('${esc(p.id)}','n',this.value)"></td>
+      <td><select aria-label="Tipo" onchange="apParSet('${esc(p.id)}','t',this.value)">${Object.entries(AP_TIPOS).map(([t,n])=>`<option value="${t}"${p.t===t?' selected':''}>${n}</option>`).join('')}</select></td>
+      <td class="tn">${N(np(p.id))}</td><td class="tn mut">${N(cs.reduce((s,k)=>s+(nr[k.id]||0),0))}</td>
+      <td class="acts-c"><button class="ico-btn" title="Subir" ${i===0?'disabled':''} onclick="apParMover('${esc(p.id)}',-1)">⬆️</button><button class="ico-btn" title="Bajar" ${i===S.partidas.length-1?'disabled':''} onclick="apParMover('${esc(p.id)}',1)">⬇️</button><button class="ico-btn" title="Añadir un concepto a esta partida" onclick="apCatNueva('${esc(p.id)}')">➕</button><button class="ico-btn" title="Borrar la partida" onclick="apParBorrar('${esc(p.id)}')">🗑</button></td></tr>
+    ${cs.map(k=>`<tr class="sub-aj"><td></td><td><input class="nm" id="cat-n-${esc(k.id)}" value="${esc(k.n)}" aria-label="Nombre del concepto" onchange="apCatSet('${esc(k.id)}','n',this.value)"></td>
+      <td><select aria-label="Partida del concepto" title="Cambiar de partida" onchange="apCatSet('${esc(k.id)}','p',this.value)">${S.partidas.map(q=>`<option value="${esc(q.id)}"${q.id===k.p?' selected':''}>${esc(q.e+' '+q.n)}</option>`).join('')}</select></td>
+      <td class="tn">${N(nm[k.id]||0)}</td><td class="tn mut">${N(nr[k.id]||0)}</td>
+      <td class="acts-c"><button class="ico-btn" title="Borrar el concepto" onclick="apCatBorrar('${esc(k.id)}')">🗑</button></td></tr>`).join('')}`;
+  }).join('');
+  c.innerHTML=`<div class="two"><div class="card"><div class="tbl-hd"><h3>🏛️ La asociación</h3></div><div class="card-bd">
+      <div class="fr" style="max-width:420px"><label for="aj-org">Nombre (sale en el Resumen y al imprimir)</label><input id="aj-org" value="${esc(S.org)}" onchange="apAjOrg(this.value)"></div>
+      <p class="mut" style="font-size:12.5px;line-height:1.5">Cada movimiento se clasifica en un <b>concepto</b>, y cada concepto pertenece a una <b>partida</b>. El tipo (ingreso, gasto o «no cuenta») se elige en la partida. Abajo puedes cambiar los nombres, crear partidas y conceptos nuevos o mover un concepto a otra partida.</p>
+    </div></div>
+    <div class="card"><div class="tbl-hd"><h3>💾 Los datos</h3></div><div class="card-bd">
+      <p class="mtext" style="margin-bottom:12px">Se guardan solo en este navegador. Pulsa <b>💾 Guardar</b> de vez en cuando: descarga una copia (contabilidad_aplo_datos.json) que puedes abrir con 📂 en otro ordenador o si borras el navegador. Así también se la puedes pasar a quien te releve en la tesorería.</p>
+      <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn" onclick="apSave()">💾 Guardar copia</button><button class="btn" onclick="document.getElementById('imp-file').click()">📂 Abrir una copia</button></div>
+      <div class="stitle">Más opciones</div>
+      <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn btn-sm" onclick="apRestaurarSerie()">🔄 Recuperar los filtros de serie</button>
+      <button class="btn btn-sm bd-btn" onclick="apBorrarMovs()">🗑 Borrar todos los movimientos</button><button class="btn btn-sm bd-btn" onclick="apEmpezarCero()">⚠ Empezar de cero</button></div>
+      <p class="mut" style="font-size:12px;margin-top:12px">Contabilidad APLO · Rev. ${esc(String(AP_VER).replace(/^rev/i,''))} · ${esc(AP_DATE)} · ${N(S.movs.length)} movimientos · ${N(S.reglas.length)} filtros</p>
+    </div></div></div>
+    <div class="tbl-wrap"><div class="tbl-hd"><h3>📚 Partidas y conceptos <span class="sub">· ${N(S.partidas.length)} partidas · ${N(S.cats.length)} conceptos</span></h3><button class="btn btn-sm" onclick="apParNueva()">➕ Nueva partida</button></div>
+    <table class="cat-tbl"><thead><tr><th>Icono</th><th>Partida / concepto</th><th>Tipo / partida</th><th class="tn">Movimientos</th><th class="tn">Filtros</th><th></th></tr></thead><tbody>${filas}</tbody></table>
+    <div class="card-bd mut" style="font-size:12px">El orden de las partidas es el del Resumen. «No cuenta» sirve para los traspasos entre cuentas propias de la asociación: no suman ni como gasto ni como ingreso.</div></div>`;
+}
+function apAjOrg(v){v=String(v||'').trim().slice(0,80);S.org=v||'APLO';stor();renderAjustes();toast('✓ Nombre guardado');}
+function apParSet(id,k,v){
+  const p=apPar(id);if(!p)return;v=String(v||'').trim();
+  if(k==='n'&&!v){toast('La partida necesita un nombre',false);renderAjustes();return;}
+  if(k==='e')v=Array.from(v||'🏷️').slice(0,2).join('');
+  if(k==='n')v=v.slice(0,60);
+  p[k]=v;apSyncTipos();stor();
+  if(k==='t'){renderAjustes();toast('✓ La partida «'+p.n+'» ahora es de tipo «'+AP_TIPOS[v]+'»');}
+}
+function apParMover(id,dir){
+  const i=S.partidas.findIndex(p=>p.id===id),j=i+dir;if(i<0||j<0||j>=S.partidas.length)return;
+  [S.partidas[i],S.partidas[j]]=[S.partidas[j],S.partidas[i]];stor();renderAjustes();
+}
+function apParNueva(){
+  const id=apId('p');S.partidas.push({id,e:'🏷️',n:'Nueva partida',t:'g'});
+  S.cats.push({id:apId('c'),p:id,n:'Nuevo concepto',t:'g'});apSyncTipos();stor();renderAjustes();
+  const i=document.getElementById('par-n-'+id);if(i){i.focus();i.select();}
+}
+function apParBorrar(id){
+  const p=apPar(id);if(!p)return;
+  if(S.partidas.length<2){toast('Tiene que quedar al menos una partida',false);return;}
+  const cs=new Set(S.cats.filter(k=>k.p===id).map(k=>k.id)),nm=S.movs.filter(m=>cs.has(m.cat)).length,nr=S.reglas.filter(r=>cs.has(r.cat)).length;
+  apConfirm('🗑 Borrar partida','¿Borrar la partida «<b>'+esc(p.e+' '+p.n)+'</b>»'+(cs.size?' y sus <b>'+N(cs.size)+'</b> conceptos':'')+'?'+(nm?' Sus <b>'+N(nm)+'</b> movimientos se vuelven a clasificar con los filtros (o quedan sin clasificar).':'')+(nr?' Se borran también los <b>'+N(nr)+'</b> filtros que los usan.':''),'Borrar',()=>{
+    S.partidas=S.partidas.filter(x=>x.id!==id);S.cats=S.cats.filter(k=>!cs.has(k.id));S.reglas=S.reglas.filter(r=>!cs.has(r.cat));
+    S.movs.forEach(m=>{if(cs.has(m.cat)){m.cat='';m.man=0;m.reg='';}});
+    apAplicar();stor();renderAjustes();toast('🗑 Partida borrada');},true);
+}
+function apCatSet(id,k,v){
+  const c=apCat(id);if(!c)return;v=String(v||'').trim();
+  if(k==='n'&&!v){toast('El concepto necesita un nombre',false);renderAjustes();return;}
+  c[k]=k==='n'?v.slice(0,70):v;
+  if(k==='p'){
+    /* al cambiar de partida, el concepto se pone el último de su nueva partida */
+    S.cats=S.cats.filter(x=>x!==c);const j=S.cats.map(x=>x.p).lastIndexOf(v);S.cats.splice(j>=0?j+1:S.cats.length,0,c);
+    apSyncTipos();stor();renderAjustes();toast('✓ «'+c.n+'» pasa a la partida «'+apParLbl(v)+'»');return;
+  }
+  stor();
+}
+function apCatNueva(pid){
+  const id=apId('c'),j=S.cats.map(x=>x.p).lastIndexOf(pid);
+  S.cats.splice(j>=0?j+1:S.cats.length,0,{id,p:pid,n:'Nuevo concepto',t:'g'});apSyncTipos();stor();renderAjustes();
+  const i=document.getElementById('cat-n-'+id);if(i){i.focus();i.select();}
+}
+function apCatBorrar(id){
+  const c=apCat(id);if(!c)return;
+  const nm=S.movs.filter(m=>m.cat===id).length,nr=S.reglas.filter(r=>r.cat===id).length;
+  apConfirm('🗑 Borrar concepto','¿Borrar «<b>'+esc(apCatLbl(id,true))+'</b>»?'+(nm?' Sus <b>'+N(nm)+'</b> movimientos se vuelven a clasificar con los filtros (o quedan sin clasificar).':'')+(nr?' Se borran también los <b>'+N(nr)+'</b> filtros que lo usan.':''),'Borrar',()=>{
+    S.cats=S.cats.filter(x=>x.id!==id);S.reglas=S.reglas.filter(r=>r.cat!==id);
+    S.movs.forEach(m=>{if(m.cat===id){m.cat='';m.man=0;m.reg='';}});
+    apAplicar();stor();renderAjustes();toast('🗑 Concepto borrado');},true);
+}
+function apRestaurarSerie(){
+  const ya=new Set(S.reglas.map(r=>r.id)),nuevas=apNuevo().reglas.filter(r=>!ya.has(r.id)&&apCat(r.cat));
+  if(!nuevas.length){toast('Ya tienes todos los filtros de serie');return;}
+  S.reglas.push(...nuevas);const n=apAplicar();stor();renderAjustes();toast('🔄 '+N(nuevas.length)+' filtros de serie recuperados'+(n?' · '+N(n)+' movimientos clasificados':''));
+}
+function apBorrarMovs(){
+  apConfirm('🗑 Borrar todos los movimientos','Se borran los <b>'+N(S.movs.length)+'</b> movimientos y el historial de importaciones. Se conservan las partidas, los conceptos y los filtros. Puedes volver atrás con ↩️ Deshacer hasta que guardes.','Borrar movimientos',()=>{
+    S.movs=[];S.lotes=[];stor();renderAjustes();toast('🗑 Movimientos borrados');},true);
+}
+function apEmpezarCero(){
+  apConfirm('⚠ Empezar de cero','Se borra <b>todo</b>: movimientos, tus filtros, partidas y conceptos, y vuelve a como estaba la app al principio. Puedes volver atrás con ↩️ Deshacer hasta que guardes.','Borrar todo',()=>{
+    S=apNuevo();apMigraciones();AP_NOVEDAD='';stor();goTab('resumen');toast('Todo borrado: la app está como nueva');},true);
+}
+/* DATOS DE EJEMPLO: unos meses inventados de la cuenta de una asociación, para probar la app sin datos reales.
+   Imitan cómo escribe los movimientos el extracto de Caja Almendralejo. Los IBAN y las cantidades son inventados.
+   Se marcan con src='ejemplo' y se quitan solos al importar el primer extracto real. */
+function apEjemploMovs(){
+  const hoy=apHoy(),[hy,hm]=hoy.split('-').map(Number),out=[];
+  let seed=11;const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};
+  const meses=[];for(let k=13;k>=0;k--){let y=hy,m=hm-k;while(m<1){m+=12;y--;}meses.push([y,m]);}
+  meses.forEach(([y,m],mi)=>{
+    const dm=new Date(Date.UTC(y,m,0)).getUTCDate(),fd=d=>y+'-'+String(m).padStart(2,'0')+'-'+String(Math.min(d,dm)).padStart(2,'0');
+    const add=(d,con,imp)=>{const f=fd(d);if(f<=hoy)out.push({f,con,imp:r2(imp)});};
+    add(28,'ABONO TRANSFERENCIAS CENTRALES NUCLEARES ALMARAZ TR',1675-(mi>2?25:0)-(mi>8?25:0));
+    if(m===1)add(5,'ADEUDO DIRECTO SEPA Sociedad Estatal de Correos y',-88.6);
+    if(m===3)add(6,'ADEUDO DIRECTO SEPA MACONSA TGN SLU',-36.3);
+    if(m===3||m===10)add(12,'TARJETA DBTO SERVIRED 0000 COMPRA RTE. HUERTA EXTREM',-(290+rnd()*80));
+    if(mi===8){add(14,'TARJETA DBTO SERVIRED 0000 COMPRA HOTEL CENTRO MADRID',-142.5);add(14,'TARJETA DBTO SERVIRED 0000 COMPRA PARKING ESTACION',-24.6);add(15,'TARJETA DBTO SERVIRED 0000 COMPRA RESTAURANTE LA PLAZA',-61.2);}
+    if(mi%3===1){add(20,'TRANS BANCA VIRTUAL A ES0000000000000000000001',-(160+Math.round(rnd()*120)));add(20,'COMISION TRANSFERENCIAS',-1.5);}
+    if(m===9)add(5,'CUOTA TARJETA 0000 CUOTA TARJ',-25);
+    if(m===12){add(18,'TRANS BANCA VIRTUAL A ES0000000000000000000002',-15420.75);add(18,'COMISION TRANSFERENCIAS',-30.84);}
+    if(mi===5||mi===11)add(9,'TARJETA DBTO SERVIRED 0000 COMPRA FLORISTERIA EL JARDIN',-95);
+  });
+  out.sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0);
+  let sal=24850;
+  return out.map((m,i)=>{sal=r2(sal+m.imp);return{id:'e'+i,f:m.f,fv:m.f,con:m.con,mov:'',obs:'',imp:m.imp,sal,div:'EUR',cat:'',man:0,reg:'',nota:'',src:'ejemplo',k:'',lote:'',sq:i};});
+}
+function apCargarEjemplo(){
+  if(S.movs.some(m=>m.src!=='ejemplo')){toast('Ya tienes movimientos de verdad: el ejemplo no se carga para no mezclarlos',false);return;}
+  const ms=apEjemploMovs();apAplicar(ms);
+  S.movs=ms;stor();RF={y:null,m:'',ma:'t',det:true};goTab('resumen');toast('👀 Datos de ejemplo cargados');
+}
+function apQuitarEjemplo(){S.movs=S.movs.filter(m=>m.src!=='ejemplo');stor();goTab(TAB);toast('Datos de ejemplo quitados');}
+/* ARRANQUE: tema claro / oscuro, carga de datos y primera pestaña */
+function isDark(){const t=document.documentElement.dataset.theme;if(t==='dark')return true;if(t==='light')return false;return!(window.matchMedia&&window.matchMedia('(prefers-color-scheme:light)').matches);}
+function initTheme(){try{const t=localStorage.getItem('ap_theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}updateThemeBtn();}
+function toggleTheme(){const n=isDark()?'light':'dark';document.documentElement.dataset.theme=n;try{localStorage.setItem('ap_theme',n);}catch(e){}updateThemeBtn();}
+function updateThemeBtn(){const b=document.getElementById('theme-btn');if(b)b.textContent=isDark()?'☀️':'🌙';}
+function apInit(){
+  initTheme();load();apVerChip();apInitSaved();updTs();
+  document.getElementById('imp-file').addEventListener('change',e=>{importData(e.target.files[0]);e.target.value='';});
+  goTab('resumen');
+  if(AP_NOVEDAD)setTimeout(()=>toast(AP_NOVEDAD,true,7000),300);
+}
+apInit();
+</script>
+</body>
+</html>

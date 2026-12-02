@@ -1,1 +1,18 @@
-# Contabilidad-APLO
+# Contabilidad APLO
+
+App para llevar la tesorería de la asociación a partir de los movimientos de su cuenta del banco, ordenados por
+**partidas** y, dentro de cada una, por **conceptos**.
+
+- **Importa** el «Extracto de movimientos» en PDF de Caja Almendralejo (o un Excel, CSV o PDF de otros bancos). Lo
+  repetido no se duplica y comprueba que el saldo cuadra movimiento a movimiento. Lee también las notas escritas a
+  mano sobre el PDF.
+- **Clasifica sola** cada movimiento (cuotas, comisiones, Correos, gestoría, asambleas, viajes…) con filtros que
+  puedes crear y ordenar; para las transferencias, por el IBAN de quien cobra. Lo que no sepa clasificar lo pones
+  tú a mano.
+- **Resumen**: ingresos y gastos por partida y concepto, resultado del año, estado de cuentas (saldo inicial →
+  saldo final, comparado con el del banco), mes a mes y año a año. Se puede imprimir para la asamblea.
+
+Es un único archivo, [`dist/contabilidad_aplo.html`](dist/contabilidad_aplo.html): se abre con doble clic en el
+navegador. Los datos se quedan en el navegador; **💾 Guardar** descarga una copia de seguridad.
+
+Para programadores: ver [`CLAUDE.md`](CLAUDE.md) y [`MAPA.md`](MAPA.md).

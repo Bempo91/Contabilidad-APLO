@@ -1,0 +1,184 @@
+/* MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a
+   partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar */
+const MF_DEF={q:'',y:'',m:'',cat:'',t:'',cta:'*',pag:100};   // cat: '' todo · '_' sin clasificar · 'p:ID' partida · id concepto; cta '*' = todas
+let MF={...MF_DEF},MSEL=new Set(),MV_SUG=null,MV_QT=null,AP_VARIAS_CTAS=false;
+function goMovs(f){MF={...MF_DEF,...f};MSEL.clear();MV_SUG=null;goTab('movs');}
+function apMovsFiltrados(){
+  const q=norm(MF.q),qn=String(MF.q).replace(',','.').trim();
+  return S.movs.filter(m=>{
+    if(MF.y&&m.f.slice(0,4)!==MF.y)return false;
+    if(MF.m&&m.f.slice(5,7)!==MF.m)return false;
+    if(!apEnCat(m,MF.cat))return false;
+    if(MF.t==='g'&&!(m.imp<0))return false;
+    if(MF.t==='i'&&!(m.imp>0))return false;
+    if(MF.t==='e'&&!m.ext)return false;
+    if(MF.cta!=='*'&&MF.cta!=null&&(m.cta||'')!==MF.cta)return false;
+    if(q&&!(norm(m.con+' '+m.mov+' '+m.obs+' '+m.nota).includes(q)||(qn&&/^[0-9.]+$/.test(qn)&&String(Math.abs(m.imp)).startsWith(qn))))return false;
+    return true;
+  }).sort((a,b)=>-apCrono(a,b));
+}
+function renderMovs(){
+  const c=document.getElementById('content');
+  if(!S.movs.length){c.innerHTML=`<div class="note">Todavía no hay movimientos. <button class="lnk" onclick="goTab('importar')">Importa el extracto del banco</button> o <button class="lnk" onclick="apNuevoMov()">añade uno a mano</button>.</div>`;return;}
+  const an=apAnios(),ms=MF.y?[...new Set(S.movs.filter(m=>m.f.startsWith(MF.y)).map(m=>m.f.slice(5,7)))].sort():[];
+  const nSin=S.movs.filter(m=>!m.cat).length;
+  c.innerHTML=apBannerEjemplo()+`<div class="frow">
+    <input class="fin grow" id="mv-q" type="search" placeholder="🔎 Buscar descripción, IBAN, comercio o importe…" value="${esc(MF.q)}" oninput="MF.q=this.value;MF.pag=100;clearTimeout(MV_QT);MV_QT=setTimeout(apMovsLista,180)" aria-label="Buscar">
+    <select class="fin" id="mv-y" aria-label="Año" onchange="MF.y=this.value;MF.m='';MF.pag=100;renderMovs()"><option value="">Todos los años</option>${an.map(y=>`<option${MF.y===y?' selected':''}>${y}</option>`).join('')}</select>
+    ${MF.y?`<select class="fin" id="mv-m" aria-label="Mes" onchange="MF.m=this.value;MF.pag=100;apMovsLista()"><option value="">Todo el año</option>${ms.map(m=>`<option value="${m}"${MF.m===m?' selected':''}>${MESES[+m-1]}</option>`).join('')}</select>`:''}
+    <select class="fin" id="mv-cat" aria-label="Partida o concepto" onchange="MF.cat=this.value;MF.pag=100;apMovsLista()"><option value="">Todas las partidas</option><option value="_"${MF.cat==='_'?' selected':''}>❓ Sin clasificar (${N(nSin)})</option>${apCatOpts(MF.cat==='_'?'':MF.cat,false,'',true)}</select>
+    <select class="fin" id="mv-t" aria-label="Tipo" onchange="MF.t=this.value;MF.pag=100;apMovsLista()"><option value="">Cargos y abonos</option><option value="g"${MF.t==='g'?' selected':''}>Solo cargos (sale dinero)</option><option value="i"${MF.t==='i'?' selected':''}>Solo abonos (entra dinero)</option><option value="e"${MF.t==='e'?' selected':''}>⚡ Solo extraordinarios</option></select>
+    ${apCuentas().length>1?`<select class="fin" id="mv-cta" aria-label="Cuenta" onchange="MF.cta=this.value;MF.pag=100;apMovsLista()"><option value="*">Todas las cuentas</option>${apCuentas().map(c=>`<option value="${esc(c)}"${MF.cta===c?' selected':''}>🏦 ${esc(apCtaLbl(c))}</option>`).join('')}</select>`:''}
+    <button class="btn" onclick="apNuevoMov()">➕ Añadir a mano</button>
+  </div><div id="mv-sug"></div><div id="mv-list"></div>`;
+  apMovsLista();
+}
+function apMovsLista(){
+  const el=document.getElementById('mv-list');if(!el)return;
+  const ls=apMovsFiltrados(),vis=ls.slice(0,MF.pag);
+  let g=0,i=0,ne=0,ve=0;ls.forEach(m=>{const v=cents(m.imp);if(v<0)g-=v;else i+=v;if(m.ext){ne++;ve+=v;}});
+  for(const id of [...MSEL])if(!S.movs.some(m=>m.id===id))MSEL.delete(id);
+  const todos=ls.length>0&&ls.every(m=>MSEL.has(m.id));
+  AP_VARIAS_CTAS=apCuentas().length>1;
+  el.innerHTML=`<div class="sumline"><b>${N(ls.length)}</b> movimiento${ls.length===1?'':'s'} · cargos <b>${E(-g/100)}</b> · abonos <b>${ES(i/100)}</b>${ne?` · ⚡ <b>${N(ne)}</b> extraordinario${ne===1?'':'s'} (${ES(ve/100)})`:''}${MF.cat==='_'&&ls.length?' · elige el concepto de cada uno o pulsa 🪄 para crear un filtro':''}</div>
+    ${MSEL.size?apBulkBar():''}
+    ${ls.length?`<div class="tbl-wrap"><table class="mv-tbl"><thead><tr>
+      <th><input type="checkbox" title="Seleccionar los ${N(ls.length)} movimientos de la lista" aria-label="Seleccionar todos" ${todos?'checked':''} onchange="apSelTodos(this.checked)"></th>
+      <th>Fecha</th><th>Descripción del banco</th><th class="tn">Importe</th><th>Partida › concepto</th><th>Cómo</th><th></th></tr></thead>
+      <tbody>${vis.map(apFilaMov).join('')}</tbody></table>
+      ${ls.length>vis.length?`<div class="mas"><button class="btn" onclick="MF.pag+=200;apMovsLista()">Mostrar más (${N(ls.length-vis.length)} restantes)</button></div>`:''}</div>`
+    :`<div class="note">${MF.cat==='_'?'✓ No queda ningún movimiento sin clasificar con estos filtros.':'No hay movimientos con estos filtros.'}</div>`}`;
+  apSugHTML();
+}
+function apFiltroDe(id){return S.reglas.find(r=>r.id===id)||null;}
+function apFilaMov(m){
+  const r=m.reg?apFiltroDe(m.reg):null,p=apParDe(m.cat);
+  const how=m.man?`<span class="badge bw" title="Puesto a mano: los filtros no lo cambian">✋ a mano</span> <button class="ico-btn" title="Volver a clasificarlo con los filtros" onclick="apAuto('${m.id}')">↺</button>`
+    :r?`<span class="badge bz" title="${esc((r.serie?'Filtro de serie':'Tu filtro')+': '+r.txt)}">🪄 ${r.serie?'de serie':'tu filtro'}</span>`:'<span class="mut">—</span>';
+  const det=[apDetalle(m),AP_VARIAS_CTAS?'🏦 '+apCtaLbl(m.cta):''].filter(Boolean).join(' · ');
+  return`<tr id="mv-${m.id}"${MSEL.has(m.id)?' class="sel"':''}>
+    <td><input type="checkbox" aria-label="Seleccionar" ${MSEL.has(m.id)?'checked':''} onchange="apSel('${m.id}',this.checked)"></td>
+    <td style="white-space:nowrap">${FD(m.f)}</td>
+    <td class="con"><b>${esc(m.con||'(sin descripción)')}</b>${det?`<small>${esc(det)}</small>`:''}${m.nota?`<small class="nota">📝 ${esc(m.nota)}</small>`:''}${m.src==='mano'?'<small>✍️ añadido a mano</small>':''}${m.ext?'<small class="ext">⚡ Extraordinario: no cuenta en las medias ni en la comparación entre años</small>':''}</td>
+    <td class="tn${m.imp>0?' pos':''}">${ES(m.imp)}</td>
+    <td class="cc">${p?`<small class="par">${esc(p.e+' '+p.n)}</small>`:''}<select class="${m.cat?'':'vacio'}" aria-label="Concepto" onchange="apSetCat('${m.id}',this.value)">${apCatOpts(m.cat)}</select></td>
+    <td style="white-space:nowrap">${how}</td>
+    <td class="acts-c"><button class="ico-btn" title="Crear un filtro a partir de este movimiento" onclick="apFiltroDesde('${m.id}')">🪄</button><button class="ico-btn ext-btn${m.ext?' on':''}" id="ext-${m.id}" aria-pressed="${m.ext?'true':'false'}" title="${m.ext?'Es extraordinario: pulsa para quitarlo':'Marcar como extraordinario (cuenta en los totales, pero no en las medias ni en la comparación entre años)'}" onclick="apSetExt('${m.id}')">⚡</button><button class="ico-btn" title="Ver / editar" onclick="apEditMov('${m.id}')">✏️</button></td></tr>`;
+}
+function apMov(id){return S.movs.find(m=>m.id===id);}
+function apSetCat(id,cat){
+  const m=apMov(id);if(!m)return;
+  m.cat=cat;m.man=1;m.reg='';stor();
+  if(cat){
+    const w=apSugerir(m),c=w?apCompila({txt:w,campo:'todo',signo:''}):null;
+    const n=c?S.movs.filter(x=>x.id!==m.id&&!x.man&&x.cat!==cat&&apEncaja(c,x,apTextos(x))).length:0;
+    MV_SUG=w?{w,cat,n,id}:null;
+  }
+  apMovsLista();
+}
+/* Extraordinario: suma en los totales, pero no en las medias, el gráfico mes a mes ni la comparación entre años */
+function apSetExt(id,on){
+  const m=apMov(id);if(!m)return;
+  const v=on==null?!m.ext:!!on;
+  if(v)m.ext=1;else delete m.ext;
+  stor();apMovsLista();
+  toast(v?'⚡ Marcado como extraordinario: suma en los totales, pero no en las medias ni en la comparación entre años':'Ya no es extraordinario');
+}
+function apAuto(id){const m=apMov(id);if(!m)return;m.man=0;apAplicar([m]);stor();apMovsLista();toast(m.cat?'Clasificado con los filtros: '+apCatLbl(m.cat,true):'Ningún filtro encaja con este movimiento: queda sin clasificar',!!m.cat);}
+/* Tras poner un concepto a mano, propone crear el filtro para que la próxima vez se haga solo */
+function apSugHTML(){
+  const el=document.getElementById('mv-sug');if(!el)return;
+  if(!MV_SUG){el.innerHTML='';return;}
+  const s=MV_SUG;
+  el.innerHTML=`<div class="note"><div class="sug">🪄 ¿Quieres que los movimientos con «<b>${esc(s.w)}</b>» vayan siempre a <b>${esc(apCatLbl(s.cat,true))}</b>?${s.n?' Hay <b>'+N(s.n)+'</b> más que cambiarían ahora.':''}
+    <button class="btn btn-sm bp-btn" onclick="apFiltroDesde('${s.id}',true)">Crear filtro</button><button class="btn btn-sm" onclick="MV_SUG=null;apSugHTML()">No, gracias</button></div></div>`;
+}
+function apFiltroDesde(id,deSug){
+  const m=apMov(id);if(!m)return;
+  const s=deSug&&MV_SUG?MV_SUG:null;
+  MV_SUG=null;apSugHTML();
+  apReglaModal({txt:s?s.w:apSugerir(m),campo:'todo',signo:'',imp:null,cat:s?s.cat:(m.cat||''),on:true},null);
+}
+/* Selección múltiple */
+function apSel(id,on){if(on)MSEL.add(id);else MSEL.delete(id);apMovsLista();}
+function apSelTodos(on){apMovsFiltrados().forEach(m=>on?MSEL.add(m.id):MSEL.delete(m.id));apMovsLista();}
+function apBulkBar(){
+  return`<div class="bulk"><b>${N(MSEL.size)} seleccionado${MSEL.size===1?'':'s'}</b>
+    <select class="fin" id="bk-cat" aria-label="Concepto para los seleccionados"><option value="-" selected>Concepto…</option>${apCatOpts('-',true,'❓ Quitar la clasificación')}</select>
+    <select class="fin" id="bk-ext" aria-label="Extraordinario"><option value="-">Extraordinario…</option><option value="1">⚡ Marcar extraordinarios</option><option value="0">Quitar extraordinario</option></select>
+    <button class="btn btn-sm bp-btn" onclick="apBulkAplicar()">Aplicar</button>
+    <button class="btn btn-sm" onclick="MSEL.clear();apMovsLista()">Quitar selección</button>
+    <button class="btn btn-sm bd-btn" onclick="apBulkBorrar()">🗑 Borrar</button></div>`;
+}
+function apBulkAplicar(){
+  const c=document.getElementById('bk-cat').value,x=document.getElementById('bk-ext').value;
+  if(c==='-'&&x==='-'){toast('Elige un concepto o si son extraordinarios',false);return;}
+  let n=0;S.movs.forEach(m=>{if(!MSEL.has(m.id))return;
+    if(c!=='-'){m.cat=c;m.man=1;m.reg='';}
+    if(x==='1')m.ext=1;else if(x==='0')delete m.ext;n++;});
+  MSEL.clear();stor();apMovsLista();
+  toast('✓ '+N(n)+' movimientos cambiados'+(c!=='-'?' (quedan marcados «a mano»)':'')+(x==='1'?' · ⚡ ahora son extraordinarios':x==='0'?' · ya no son extraordinarios':''));
+}
+function apBulkBorrar(){
+  const n=MSEL.size;
+  apConfirm('🗑 Borrar movimientos','¿Borrar <b>'+N(n)+'</b> movimiento(s)? Si eran del banco, volverán a entrar si importas otra vez ese periodo. Puedes recuperarlos con ↩️ Deshacer.','Borrar',()=>{
+    S.movs=S.movs.filter(m=>!MSEL.has(m.id));MSEL.clear();stor();renderMovs();toast('🗑 '+N(n)+' movimientos borrados');},true);
+}
+/* Ver / editar un movimiento */
+function apEditMov(id){
+  const m=apMov(id);if(!m)return;
+  const banco=m.src!=='mano',lote=S.lotes.find(l=>l.id===m.lote);
+  const dato=(l,v)=>v?`<tr><td class="mut" style="width:34%">${l}</td><td>${v}</td></tr>`:'';
+  openModal(`<div class="mtitle">✏️ Movimiento<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    ${banco?`<div class="tbl-wrap"><table>${dato('Fecha',FD(m.f))}${dato('Fecha valor',m.fv&&m.fv!==m.f?FD(m.fv):'')}${dato('Descripción',esc(m.con))}${dato('Movimiento',esc(m.mov))}${dato('Observaciones',esc(m.obs))}
+      ${dato('Importe','<b>'+ES(m.imp)+'</b>'+(m.div&&m.div!=='EUR'?' '+esc(m.div):''))}${dato('Saldo después',m.sal!=null?E(m.sal):'')}${dato('Origen',m.src==='ejemplo'?'Datos de ejemplo':lote?'Importado el '+esc(lote.ts)+' de «'+esc(lote.arch)+'»':'Importado')}</table></div>`
+    :`<div class="fgrid"><div class="fr"><label for="em-f">Fecha</label><input id="em-f" type="date" value="${m.f}"></div>
+      <div class="fr"><label for="em-imp">Importe (€)</label><input id="em-imp" inputmode="decimal" value="${N(Math.abs(m.imp),2)}"></div></div>
+      <div class="fgrid"><div class="fr"><label for="em-con">Descripción</label><input id="em-con" value="${esc(m.con)}"></div>
+      <div class="fr"><label for="em-t">Tipo</label><select id="em-t"><option value="g"${m.imp<=0?' selected':''}>Sale dinero (gasto)</option><option value="i"${m.imp>0?' selected':''}>Entra dinero (ingreso)</option></select></div></div>`}
+    <div class="fr"><label for="em-cat">Partida › concepto</label><select id="em-cat">${apCatOpts(m.cat)}</select></div>
+    <div class="fr"><label for="em-nota">Nota</label><input id="em-nota" value="${esc(m.nota)}" placeholder="Opcional: para qué fue, quién lo cobró, nº de justificante…"></div>
+    ${apExtCampo(m.ext)}
+    <div class="factions"><button class="btn bd-btn izq" onclick="apBorrarMov('${m.id}')">🗑 Borrar</button><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="em-ok" onclick="apGuardarMov('${m.id}')">Guardar</button></div>`);
+}
+function apGuardarMov(id){
+  const m=id?apMov(id):null,g=x=>document.getElementById(x);
+  const cat=g('em-cat').value,nota=g('em-nota').value.trim(),ext=g('em-ext').checked;
+  if(!m||m.src==='mano'){
+    const f=g('em-f').value,imp=apNumero(g('em-imp').value),con=g('em-con').value.trim();
+    if(!f){toast('Pon la fecha',false);return;}
+    if(imp==null||!(Math.abs(imp)>0)){toast('Pon un importe mayor que cero',false);return;}
+    if(!con){toast('Pon una descripción',false);return;}
+    const v=r2(Math.abs(imp))*(g('em-t').value==='i'?1:-1);
+    const o=m||{id:apId('m'),fv:'',mov:'Añadido a mano',obs:'',sal:null,div:'EUR',src:'mano',k:'',lote:'',sq:0,reg:''};
+    Object.assign(o,{f,con,imp:v});
+    if(!m)S.movs.push(o);
+    Object.assign(o,{cat,nota,man:1,reg:''});
+    if(ext)o.ext=1;else delete o.ext;
+  }else{
+    if(m.cat!==cat){m.man=1;m.reg='';}
+    m.cat=cat;m.nota=nota;
+    if(ext)m.ext=1;else delete m.ext;
+  }
+  closeModal();stor();if(TAB==='movs')apMovsLista();else goTab(TAB);toast('✓ Movimiento guardado');
+}
+function apBorrarMov(id){
+  const m=apMov(id);if(!m)return;
+  apConfirm('🗑 Borrar movimiento','¿Borrar «<b>'+esc(m.con)+'</b>» ('+ES(m.imp)+' del '+FD(m.f)+')?'+(m.src==='banco'?' Volverá a entrar si importas otra vez ese periodo.':''),'Borrar',()=>{
+    S.movs=S.movs.filter(x=>x.id!==id);MSEL.delete(id);stor();goTab(TAB);toast('🗑 Movimiento borrado');},true);
+}
+function apNuevoMov(){
+  openModal(`<div class="mtitle">➕ Añadir un movimiento a mano<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext" style="margin-bottom:14px">Para lo que no pasa por la cuenta del banco, como un pago o un cobro en efectivo. Cuenta en el resultado, pero no en el saldo del banco.</p>
+    <div class="fgrid"><div class="fr"><label for="em-f">Fecha</label><input id="em-f" type="date" value="${apHoy()}"></div>
+    <div class="fr"><label for="em-imp">Importe (€)</label><input id="em-imp" inputmode="decimal" placeholder="0,00" autofocus></div></div>
+    <div class="fgrid"><div class="fr"><label for="em-con">Descripción</label><input id="em-con" placeholder="p. ej. Sellos para la convocatoria"></div>
+    <div class="fr"><label for="em-t">Tipo</label><select id="em-t"><option value="g">Sale dinero (gasto)</option><option value="i">Entra dinero (ingreso)</option></select></div></div>
+    <div class="fr"><label for="em-cat">Partida › concepto</label><select id="em-cat">${apCatOpts('')}</select></div>
+    <div class="fr"><label for="em-nota">Nota</label><input id="em-nota" placeholder="Opcional: quién lo pagó, nº de justificante…"></div>
+    ${apExtCampo(false)}
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="em-ok" onclick="apGuardarMov(null)">Añadir</button></div>`);
+}
+function apExtCampo(on){
+  return`<label class="chk"><input type="checkbox" id="em-ext"${on?' checked':''}> <span><b>⚡ Gasto extraordinario</b><span class="hint">Algo puntual que no se repite (p. ej. un pleito o una compra grande). Suma en los totales y en el resultado, pero no cuenta en las medias al mes, en el gráfico mes a mes ni en la comparación entre años.</span></span></label>`;
+}

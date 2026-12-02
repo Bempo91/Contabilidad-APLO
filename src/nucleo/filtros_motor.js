@@ -1,0 +1,90 @@
+/* MOTOR DE FILTROS: decide el concepto (y con él la partida) de cada movimiento
+   Un filtro tiene una o varias opciones separadas por comas; basta con que se cumpla una.
+   Una opción se cumple si el texto del movimiento contiene TODAS sus palabras, sueltas: en cualquier orden,
+   aunque haya otras en medio, sin distinguir mayúsculas ni tildes y sin contar artículos ni preposiciones
+   («MES ABRIL» encaja con «Mes de abril» y con «Mes abril 2026»). Cada palabra se busca completa («BAR» no
+   encaja con «BARCELONA»), aunque puede ir pegada a números («MERCADONA1234»). Si una palabra se repite
+   («MAS Y MAS»), tiene que aparecer las mismas veces. Además se mira el tipo (gasto / ingreso) y el importe
+   exacto si se han indicado.
+   Prioridad: primero tus filtros (en el orden de la lista), después los de serie. Gana el primero que encaja.
+   Los movimientos puestos «a mano» (man=1) nunca los cambia un filtro. */
+const AP_ARTICULOS=new Set('EL LA LOS LAS LO UN UNA UNOS UNAS DE DEL AL A Y E O U EN CON POR PARA'.split(' '));
+function apReEsc(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+/* «MES DE ABRIL, NOMINA» → [['MES','ABRIL'],['NOMINA']] */
+function apOpciones(txt){
+  return String(txt||'').split(/[,;\n]+/).map(o=>{const ws=norm(o).split(' ').filter(Boolean),sig=ws.filter(w=>!AP_ARTICULOS.has(w));return sig.length?sig:ws;}).filter(ws=>ws.length);
+}
+function apCompila(r){
+  const ops=apOpciones(r.txt);if(!ops.length)return null;
+  const pr=ops.map(ws=>{
+    const c={};ws.forEach(w=>{c[w]=(c[w]||0)+1;});
+    return Object.entries(c).map(([w,n])=>{const s='(?:^| )'+apReEsc(w)+'(?=$| |[0-9])';return{re:new RegExp(s),n,reg:n>1?new RegExp(s,'g'):null};});
+  });
+  return{r,pr};
+}
+function apCumple(pr,hay){
+  for(const p of pr){
+    if(p.n===1){if(!p.re.test(hay))return false;}
+    else{const m=hay.match(p.reg);if(!m||m.length<p.n)return false;}
+  }
+  return true;
+}
+function apTextos(m){
+  const con=norm(m.con),mov=norm(m.mov),obs=norm(m.obs);
+  return{con,mov,obs,todo:[con,mov,obs].filter(Boolean).join(' ')};
+}
+function apEncaja(c,m,tx){
+  const r=c.r;
+  if(r.signo==='g'&&!(m.imp<0))return false;
+  if(r.signo==='i'&&!(m.imp>0))return false;
+  if(r.imp!=null&&Math.abs(Math.abs(m.imp)-Math.abs(r.imp))>0.004)return false;
+  const hay=tx[r.campo]||tx.todo;
+  return c.pr.some(pr=>apCumple(pr,hay));
+}
+/* Filtros activos en orden de prioridad, ya preparados */
+function apReglasActivas(){
+  const ok=new Set(S.cats.map(c=>c.id));
+  return[...S.reglas.filter(r=>!r.serie),...S.reglas.filter(r=>r.serie)]
+    .filter(r=>r.on&&ok.has(r.cat)).map(apCompila).filter(Boolean);
+}
+function apClasifica(m,cs,tx){
+  tx=tx||apTextos(m);
+  for(const c of cs)if(apEncaja(c,m,tx))return c.r;
+  return null;
+}
+/* Aplica los filtros a todos los movimientos que no se pusieron a mano. Devuelve cuántos cambiaron. */
+function apAplicar(lista){
+  const cs=apReglasActivas();let cambios=0;
+  (lista||S.movs).forEach(m=>{
+    if(m.man)return;
+    const r=apClasifica(m,cs),cat=r?r.cat:'',reg=r?r.id:'';
+    if(m.cat!==cat||m.reg!==reg)cambios++;
+    m.cat=cat;m.reg=reg;
+  });
+  return cambios;
+}
+/* Cuántos movimientos encajan con un filtro (sin mirar la prioridad) y cuántos clasifica de verdad */
+function apUsoReglas(){
+  const cs=S.reglas.map(apCompila),u={};
+  S.reglas.forEach(r=>{u[r.id]={enc:0,usa:0};});
+  S.movs.forEach(m=>{
+    if(m.reg&&u[m.reg]&&!m.man)u[m.reg].usa++;
+    const tx=apTextos(m);
+    cs.forEach(c=>{if(c&&apEncaja(c,m,tx))u[c.r.id].enc++;});
+  });
+  return u;
+}
+/* Palabras propuestas para crear un filtro a partir de un movimiento («TARJETA DBTO SERVIRED 8864 COMPRA HOTEL ATOCHA» →
+   «HOTEL ATOCHA»). Si trae un IBAN («TRANS BANCA VIRTUAL A ES12 3456…»), se propone el IBAN: en el extracto de Caja
+   Almendralejo es lo único que dice a quién va cada transferencia. */
+const AP_VACIAS=new Set(('PAGO PAGOS CON TARJETA TARJ TARJETA CREDITO DEBITO COMPRA COMPRAS EN DE DEL LA LAS EL LOS A AL Y E POR '+
+  'RECIBO RECIBOS ADEUDO ADEUDOS CARGO SU ABONO TRASPASO DESDE HACIA CUENTA TRANSFERENCIA TRANSFERENCIAS TRANSF RECIBIDA REALIZADA EMITIDA ORDENANTE BENEFICIARIO '+
+  'BIZUM ENVIADO RECIBIDO OPERACION MOVIL INTERNET WEB ONLINE PAY S L SL SA S A SAU SLU SOCIEDAD LIMITADA ESPANA SPAIN ES '+
+  'DOMICILIADO DOMICILIACION SEPA CUOTA FACTURA REF REFERENCIA N NUM MADRID BARCELONA VALENCIA SEVILLA '+
+  'TRANS BANCA VIRTUAL DBTO SERVIRED DIRECTO').split(' '));
+function apSugerir(m){
+  const iban=apIban([m.con,m.mov,m.obs].join(' '));if(iban)return iban;
+  const toks=norm([m.con,m.mov,m.obs].join(' ')).split(' ').filter(t=>t&&!/[0-9]/.test(t)&&!AP_VACIAS.has(t)&&t.length>1);
+  if(!toks.length)return norm(m.con).split(' ').filter(t=>t&&!/^[0-9]+$/.test(t)).slice(0,2).join(' ');
+  return toks.slice(0,3).join(' ');   // hasta tres palabras: «RTE HUERTA EXTREM», «HOTEL ATOCHA», nombre y apellidos de un Bizum
+}

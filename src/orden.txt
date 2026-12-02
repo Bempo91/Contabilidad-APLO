@@ -1,0 +1,24 @@
+# Orden en que build.py junta los archivos para crear la app (no cambiar el orden sin motivo:
+# el código comparte un único ámbito global y algunas partes se ejecutan al cargar).
+plantilla/1_cabecera.html
+estilos/general.css
+estilos/pestanas.css
+plantilla/2_cuerpo.html
+nucleo/formato.js
+nucleo/datos_iniciales.js
+nucleo/estado_y_guardado.js
+nucleo/copia.js
+nucleo/filtros_motor.js
+nucleo/navegacion.js
+nucleo/graficos.js
+pestanas/resumen.js
+pestanas/movimientos.js
+pestanas/importar/leer_archivo.js
+pestanas/importar/extracto.js
+pestanas/importar/pdf.js
+pestanas/importar/pestana.js
+pestanas/filtros.js
+pestanas/ajustes.js
+nucleo/ejemplo.js
+nucleo/arranque.js
+plantilla/3_final.html

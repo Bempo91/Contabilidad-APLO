@@ -1,0 +1,148 @@
+# Contabilidad APLO · instrucciones para Claude
+
+App para llevar la **tesorería de APLO** (asociación profesional / sindicato del personal con licencia de operación
+de centrales nucleares) a partir de los movimientos de su cuenta en **Caja Almendralejo**. Cada movimiento se
+clasifica en una **partida** (Cuotas de afiliados, Viajes y representación, Federación (FELO)…) y, dentro de ella,
+en un **concepto**. Es **un único archivo HTML** (HTML + CSS + JavaScript, sin servidor) que se abre en el navegador
+y guarda los datos en `localStorage`. El código está dividido en piezas en `src/` y `build.py` las junta en
+`dist/contabilidad_aplo.html`, que es la app que usa el usuario. Está hecha con el mismo sistema que sus otras
+apps (Portfolio Manager y Gastos de Casa): de ahí sale casi todo el código.
+
+## ⚠ El repositorio es PÚBLICO
+
+Nunca subas a GitHub datos reales: extractos, IBAN, nombres de afiliados o de miembros de la junta, cifras de la
+cuenta, copias de seguridad (`contabilidad_aplo_datos.json`). Todo eso va en `pruebas/privado/` (está en
+`.gitignore`). En `src/` solo van nombres de empresas y comercios (filtros de serie); los filtros con IBAN o
+nombres de personas los crea el usuario dentro de la app y se quedan en su navegador y en su copia. Las pruebas
+comprueban que la app montada no lleva el IBAN ni la dirección de la cuenta real. Si el usuario lo pide, se le puede
+recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone → Change visibility).
+
+## El usuario
+
+- Habla español y es **neófito en programación**: explicaciones sencillas, sin jerga, con analogías si ayudan.
+  Le interesan las finanzas y la libertad financiera. Lleva la tesorería de la asociación.
+- Toda la interfaz está en español (formato es-ES: «1.234,56 €», fechas dd/mm/aaaa).
+- Valora la precisión: las cifras deben cuadrar con los extractos del banco. Si un dato parece incoherente, se
+  señala; no se «arregla» en silencio.
+
+## Qué hace
+
+1. **Importar** el extracto del banco. Sobre todo el **«Extracto de movimientos» en PDF de Caja Almendralejo**
+   (columnas Fecha · Concepto · Valoración · Debe / Haber · Saldo; el concepto en una o dos líneas, la segunda dice
+   a quién va o de quién viene el dinero, a menudo con su IBAN). También Excel, CSV o PDF de otros bancos con
+   columnas parecidas (BBVA, Santander, Trade Republic…: el lector viene de Gastos de Casa). La cabecera se busca por
+   nombre. Los repetidos no se duplican (clave fecha + importe + saldo + descripción + nº de repetición) y se
+   comprueba que el saldo encaja movimiento a movimiento.
+   - **PDF** (`src/pestanas/importar/pdf.js`, con pdf.js 3.11.174 de cdnjs): rehace la tabla por posiciones. En Caja
+     Almendralejo los títulos van centrados y la descripción empieza antes que su título «Concepto»: el texto que
+     queda a la derecha de las fechas pasa a la columna siguiente, y el que cae encima del título de una sola
+     columna va a esa columna.
+   - **Notas escritas a mano sobre el PDF** (anotaciones FreeText): la tesorería anterior anotó los extractos de
+     2022-2024 («Jamones 2023», «Calendarios 2024», «Cuotas FELO 2021/2», «Corona…», «Reunión FELO…», «Hojas de
+     gastos…»). pdf.js las da aparte (`getAnnotations`); cada nota se copia en todas las filas que tapa su recuadro
+     (si tapa pagos e ingresos, solo en los pagos) y llega como observaciones (`m.obs`). Si un movimiento ya estaba
+     importado sin nota, al importar el PDF anotado se le añade la nota («✅ Añadir N notas») y se vuelve a clasificar.
+   - Varias cuentas: cada movimiento lleva `cta` (nombre propuesto con el banco del IBAN y sus últimos dígitos). Las
+     cuentas salen solo de lo importado (lo añadido a mano no es ninguna cuenta).
+2. **Clasificar** cada movimiento en un **concepto** con **filtros** (palabras → concepto). Primero los del usuario
+   (en su orden), después los de serie. Lo puesto a mano (`man=1`) nunca lo cambia un filtro. Un filtro tiene
+   opciones separadas por comas; cada opción pide todas sus palabras sueltas, en cualquier orden y sin contar
+   artículos ni preposiciones. Para las transferencias lo útil es el **IBAN** de quien cobra: 🪄 lo propone solo, y
+   un IBAN escrito con espacios se junta. Motor: `src/nucleo/filtros_motor.js`.
+3. **Resumen**: ingresos y gastos por partida con el desglose de cada concepto (o «Solo partidas»), resultado
+   (superávit / déficit), **estado de cuentas** (saldo inicial + ingresos − gastos ± internos − apuntes a mano =
+   saldo final, comparado con el del banco), gastos mes a mes, año a año (con el saldo a fin de año y cada partida
+   por año) y detalle mes a mes por partida. Botón 🖨️ Imprimir (CSS `@media print`) para la asamblea.
+4. **Extraordinarios** (⚡, campo `ext`): suman en todos los totales y en el resultado, pero no en las medias al
+   mes, en el gráfico mes a mes ni en la comparación entre años.
+
+Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para los meses; `fv` es la
+«Valoración» (en compras con tarjeta suele ser el día de la compra).
+
+## Estructura
+
+```
+src/orden.txt      orden de montaje de las piezas (¡importa!)
+src/plantilla/     cabecera, cuerpo y final del HTML
+src/estilos/       CSS (general y pestañas, con el de imprimir)
+src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
+                   filtros, navegación, gráfico de columnas, datos de ejemplo, arranque
+src/pestanas/      resumen, movimientos, importar/ (leer archivo, entender el extracto, PDF, pestaña), filtros, ajustes
+dist/contabilidad_aplo.html  la app montada (no editar a mano)
+build.py           monta la app
+mapa.py            regenera MAPA.md (qué hay en cada archivo y sus funciones)
+pruebas/probar.js  comprobaciones automáticas (ver abajo)
+```
+
+**Empieza siempre por `MAPA.md`** para localizar el archivo que toca. Para buscar una función:
+`grep -rn "function nombre" src`.
+
+### Reglas del código (importantes)
+
+- Todas las piezas comparten **un único ámbito global** (no hay módulos ni `import`). Las funciones se «elevan»,
+  pero las `const`/`let` de nivel superior y el código que se ejecuta al cargar dependen del orden de
+  `src/orden.txt`. No reordenes sin motivo. Archivo nuevo → añádelo a `src/orden.txt` (build.py avisa).
+- Prefijo propio: funciones `ap…`, constantes `AP_…`, claves de `localStorage` `ap_…` (para no mezclarse con Gastos
+  de Casa, que usa `gc`: si las dos se abren como archivo en el mismo navegador comparten `localStorage`).
+- Nunca edites `dist/contabilidad_aplo.html` a mano: se regenera con `python3 build.py`.
+- Todo texto que venga del banco o del usuario se escapa con `esc()` antes de meterlo en el HTML.
+- Sumas de dinero siempre en **céntimos** (`cents()`), para que cuadren al céntimo.
+- El visor de artefactos no permite `alert/confirm/prompt`: usa `openModal()` y `apConfirm()`.
+
+### Convenciones de la app
+
+- Números con `N(x,d)` (como máximo 2 decimales), importes con `E(x)` («1.234,56 €»), con signo `ES(x)`,
+  fechas con `FD(iso)`.
+- Versión: `AP_VER` y `AP_DATE` en `src/nucleo/estado_y_guardado.js`. La revisión va **en el nombre de la app**
+  («📒 Contabilidad APLO · Rev. N» en la barra lateral y en el título de la pestaña) y la fecha debajo («Actualizada
+  el dd-mm-aaaa»). **Cada cambio que se entrega sube la revisión** (rev2, rev3…) y la fecha (zona Europe/Madrid).
+- Datos en `localStorage`: `ap_d1` (todo: `S`), `ap_saved` (último Guardar), `ap_theme`. 💾 Guardar descarga la
+  copia `contabilidad_aplo_datos.json` y fija el punto de restauración; ↩️ Deshacer vuelve a él; 📂 abre una copia
+  (`importData()`).
+- Forma de los datos: comentario al principio de `estado_y_guardado.js`. **Partidas** `S.partidas` `{id,e,n,t}`
+  (el tipo `t` va en la partida: `i` ingreso, `g` gasto, `x` no cuenta) y **conceptos** `S.cats` `{id,p,n,t}` (`p` =
+  partida; `t` se copia de la partida con `apSyncTipos()`: llámala tras cambiar partidas). `m.cat` es el id del
+  concepto. En los filtros de la lista de Movimientos, `'p:ID'` es toda una partida y `'_'` sin clasificar.
+  `apNorm()` completa datos antiguos. Si cambias la forma de guardar algo, añade la migración en `apMigraciones()`
+  (se anota en `S.mig`); se ejecuta al cargar y al abrir una copia. Migraciones hechas: ninguna (rev1).
+- Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
+  «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
+  (`s1`…`s26`, el último es s26): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
+  a los perfiles que ya existen, se añade con una migración. Los ids NO siguen el orden de la lista (la posición es
+  la prioridad: las comisiones van antes que los filtros que leen las notas del PDF, porque la comisión de una
+  transferencia lleva su misma nota).
+- Lo que se sabe de la cuenta (importes, a quién corresponde cada IBAN, pagos que cambian de año) NO se escribe
+  aquí, que es público: se lo cuentas al usuario en el chat. Las notas de los PDF anotados lo explican casi todo.
+  Si algo no cuadra (un pago anual que cae en enero del año siguiente, un ingreso del mismo pagador que no se sabe
+  qué es), se señala al usuario.
+
+## Cómo hacer un cambio (siempre igual)
+
+1. Localiza el archivo en `MAPA.md` y haz el cambio en `src/`.
+2. Sube `AP_VER`/`AP_DATE` en `src/nucleo/estado_y_guardado.js`.
+3. `python3 build.py`
+4. `node pruebas/probar.js` (unos 40 s; si no encuentra `playwright`, `NODE_PATH=$(npm root -g) node …`). Monta la
+   app, comprueba la sintaxis y la recorre en Chromium con la fecha fijada y sin internet: perfil vacío, datos de
+   ejemplo y un extracto INVENTADO con el formato del PDF de Caja Almendralejo (lo imprime Chromium), con
+   comprobaciones concretas de cifras por partida y concepto, cuadre, repetidos, filtros por IBAN, notas del PDF,
+   apuntes a mano, extraordinarios, copia, deshacer y Ajustes; y compara el texto de cada pestaña con las «fotos» de
+   `pruebas/referencias/`.
+   - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
+     `node pruebas/probar.js --actualizar`; cualquier otra es un fallo que hay que arreglar.
+   - Para cambios con cálculos, añade comprobaciones concretas en `probar.js` (siempre con datos inventados).
+5. `python3 mapa.py`
+6. Commit con un mensaje en español que diga qué cambia para el usuario, y push.
+7. Entrega: `dist/contabilidad_aplo.html`. Si la sesión puede publicar artefactos, actualiza el artefacto del usuario
+   «Contabilidad APLO» (ver abajo) con ese archivo, sin crear uno nuevo, y cambia su título a
+   «Contabilidad APLO · Rev. N».
+
+## Datos del usuario para las pruebas
+
+`pruebas/privado/` no se sube a GitHub. Si existe `pruebas/privado/extracto_aplo.pdf` (el extracto de Caja
+Almendralejo de toda la historia), las pruebas lo importan, comprueban que el saldo encaja y comparan sus cifras con
+`pruebas/privado/referencias/`; con `pruebas/privado/esperado.json` (`{"n":…, "ini":…, "fin":…, "notas":…}`)
+comprueban además el número de movimientos, los saldos inicial y final y cuántas notas se añaden desde los
+extractos anuales anotados de `pruebas/privado/anuales/movimientos_AAAA.pdf`. En una sesión nueva no estarán:
+están en el Google Drive del usuario (el extracto completo y los extractos de cada año); si la sesión no tiene
+acceso a Drive, pídeselos. La primera ejecución con datos
+nuevos solo crea la referencia; hazla **antes** de tocar nada.

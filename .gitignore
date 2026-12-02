@@ -1,0 +1,12 @@
+# Copias locales de librerías para las pruebas (se instalan solas con pruebas/probar.js)
+pruebas/librerias/node_modules/
+pruebas/librerias/package-lock.json
+# Tus datos personales (extractos del banco, copias) y sus referencias: nunca se suben a GitHub
+pruebas/privado/
+# Archivos temporales de las pruebas
+pruebas/tmp/
+__pycache__/
+*.pyc
+# Copias de seguridad de la app (llevan los datos reales de la cuenta): nunca se suben
+contabilidad_aplo_datos*.json
+*_datos.json
