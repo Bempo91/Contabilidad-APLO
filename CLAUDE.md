@@ -52,7 +52,9 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
 3. **Resumen**: ingresos y gastos por partida con el desglose de cada concepto (o «Solo partidas»), resultado
    (superávit / déficit), **estado de cuentas** (saldo inicial + ingresos − gastos ± internos − apuntes a mano =
    saldo final, comparado con el del banco), gastos mes a mes, año a año (con el saldo a fin de año y cada partida
-   por año) y detalle mes a mes por partida. Botón 🖨️ Imprimir (CSS `@media print`) para la asamblea.
+   por año) y detalle mes a mes por partida. Botón 🖨️ Imprimir (CSS `@media print`) para la asamblea; en el visor
+   de artefactos, que no deja imprimir, descarga el resumen como una página lista para imprimir (`apHtmlImprimir`,
+   con la capacidad `downloads`, la misma que usa 💾 Guardar).
 4. **Extraordinarios** (⚡, campo `ext`): suman en todos los totales y en el resultado, pero no en las medias al
    mes, en el gráfico mes a mes ni en la comparación entre años.
 

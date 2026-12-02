@@ -56,10 +56,12 @@ function apResumenFiltros(){
     ${RF.y?`<select class="fin" aria-label="Mes" onchange="RF.m=this.value;renderResumen()"><option value="">Todo el año</option>${ms.map(m=>`<option value="${m}"${RF.m===m?' selected':''}>${MESES[+m-1]}</option>`).join('')}</select>`:''}
     <span class="sp"></span>
     <div class="chips no-print" role="group" aria-label="Detalle"><button class="chp${RF.det?' on':''}" onclick="RF.det=true;renderResumen()">Partidas y conceptos</button><button class="chp${RF.det?'':' on'}" onclick="RF.det=false;renderResumen()">Solo partidas</button></div>
-    <button class="btn btn-sm no-print" onclick="window.print()" title="Imprimir el resumen o guardarlo en PDF (por ejemplo, para la asamblea)">🖨️ Imprimir</button>
+    <button class="btn btn-sm no-print" onclick="apImprimir()" title="Imprimir el resumen o guardarlo en PDF (por ejemplo, para la asamblea)">🖨️ Imprimir</button>
   </div>`;
 }
 function apPeriodoTxt(){return RF.m?MESES[+RF.m-1]+' de '+RF.y:RF.y?'el año '+RF.y:'todo el historial';}
+/* «Cuentas del año 2025» · «Cuentas de marzo de 2025» · «Cuentas de todo el historial» */
+function apTituloCuentas(){return(S.org?S.org+' · ':'')+('Cuentas de '+apPeriodoTxt()).replace(/^Cuentas de el /,'Cuentas del ');}
 function apBannerEjemplo(){
   return S.movs.some(m=>m.src==='ejemplo')?`<div class="note warn">👀 Estás viendo <b>datos de ejemplo</b> inventados para que pruebes la app. Se quitan solos al importar tu primer extracto. <button class="lnk" onclick="apQuitarEjemplo()">Quitar el ejemplo ahora</button></div>`:'';
 }
@@ -76,7 +78,7 @@ function renderResumen(){
     <div class="kpi clk${st.nSin?' warn':''}" onclick="goMovs({cat:'_',y:RF.y,m:RF.m})" title="Ver los movimientos sin clasificar"><div class="kpi-label">Sin clasificar</div><div class="kpi-val${st.nSin?' gold':''}">${N(st.nSin)}</div><div class="kpi-sub">${st.nSin?[sinG?eur(sinG)+' de gasto':'',sinI?eur(sinI)+' de ingreso':''].filter(Boolean).join(' · ')+' por clasificar':'todo clasificado ✓'}</div></div>
   </div>`;
   const notaExt=st.ge?`<div class="note warn">⚡ En ${esc(apPeriodoTxt())} hay <b>${eur(st.ge)}</b> de gastos <b>extraordinarios</b> (${N(st.nE)} movimiento${st.nE===1?'':'s'}). Suman en los totales y en el resultado, pero no en las medias al mes, el gráfico mes a mes ni la comparación entre años. <button class="lnk" onclick="goMovs({t:'e',y:RF.y,m:RF.m})">Verlos</button></div>`:'';
-  c.innerHTML=apBannerEjemplo()+filtros+`<div class="print-tit">${esc(S.org||'')} · Cuentas de ${esc(apPeriodoTxt())}</div>`+kpis+apCuadresHTML(f)+notaExt+
+  c.innerHTML=apBannerEjemplo()+filtros+`<div class="print-tit">${esc(apTituloCuentas())}</div>`+kpis+apCuadresHTML(f)+notaExt+
     `<div class="tbl-wrap"><div class="tbl-hd"><h3>Ingresos por partida <span class="sub">· ${esc(apPeriodoTxt())}</span></h3><span class="sub no-print">Pulsa una fila para ver sus movimientos</span></div>${apTablaCuentas(st,'i')}</div>
     <div class="tbl-wrap"><div class="tbl-hd"><h3>Gastos por partida <span class="sub">· ${esc(apPeriodoTxt())}</span></h3><span class="sub no-print">Pulsa una fila para ver sus movimientos</span></div>${apTablaCuentas(st,'g')}</div>
     ${apEstadoHTML(st,sal)}
@@ -252,3 +254,24 @@ function apAniosHTML(){
     <div class="card-bd mut" style="font-size:12px">${hayE?'* El gasto medio al mes (y la «Media al mes» de cada partida) no cuenta los ⚡ extraordinarios; sí suman en «Gastos», en el resultado y en «Total del año». ':''}«Vs. año anterior» compara el gasto medio al mes${ys.some(y=>a[y].nMeses<12)?'; en los años incompletos (marcados con *) mira la «Media al mes»':''}.</div></div>`;
 }
 function apAniosRedibuja(){const el=document.getElementById('anios');if(el)el.outerHTML=apAniosHTML();}
+/* IMPRIMIR: abriendo el archivo en el navegador, window.print() (con los estilos @media print). Dentro del visor de
+   artefactos de claude.ai no se puede imprimir: se descarga el resumen como una página aparte («Cuentas APLO
+   2025.html», con la capacidad «downloads») que, al abrirla en el navegador, sale lista para imprimir o guardar en PDF. */
+function apHtmlImprimir(){
+  const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
+  const c=document.getElementById('content').cloneNode(true);
+  c.querySelectorAll('.no-print,.frow,details:not([open])').forEach(e=>e.remove());
+  const tit=apTituloCuentas();
+  return'<!DOCTYPE html><html lang="es" data-theme="light"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(tit)+'</title><style>'+css+
+    '\nbody{display:block}#content{max-width:1100px;margin:0 auto}.print-tit{display:block;font-size:20px;font-weight:700;margin-bottom:14px}.cat-row{cursor:default}</style></head><body><div id="content">'+c.innerHTML+
+    '</div><script>setTimeout(function(){window.print();},500)<\/script></body></html>';
+}
+async function apImprimir(){
+  let enVisor=false;try{enVisor=window.self!==window.top;}catch(_){enVisor=true;}
+  if(!enVisor){window.print();return;}
+  const nombre=('Cuentas '+(S.org||'APLO')+' '+(RF.m?RF.y+'-'+RF.m:RF.y||'todo el historial')+'.html').replace(/[\\/:*?"<>|]+/g,'');
+  let dl=null;try{dl=window.claude&&typeof window.claude.use==='function'?await window.claude.use('downloads'):null;}catch(_){}
+  if(!dl){toast('Desde aquí no se puede imprimir: descarga la app (contabilidad_aplo.html), ábrela en el navegador y pulsa 🖨️',false,7000);return;}
+  try{await dl.save({filename:nombre,data:apHtmlImprimir()});toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);}
+  catch(e){toast('No se descargó el resumen para imprimir',false);}
+}

@@ -229,6 +229,8 @@ async function main(){
       filas:[...document.querySelectorAll('.cat-row.par')].length,subs:[...document.querySelectorAll('.cat-row.sub')].length}));
     ok(rs.est.includes('Coincide con el saldo que da el banco'),'estado de cuentas de 2025: coincide con el saldo del banco');
     ok(rs.subs>0,'el Resumen desglosa cada partida en sus conceptos ('+rs.subs+' filas de concepto)');
+    const imp=await pag.evaluate(()=>apHtmlImprimir());
+    ok(imp.startsWith('<!DOCTYPE html>')&&imp.includes('APLO · Cuentas del año 2025')&&imp.includes('Estado de cuentas')&&!imp.includes('🖨️ Imprimir'),'🖨️ en el visor: la página para imprimir lleva el resumen del año, sin botones');
     await pag.evaluate(()=>{RF.det=false;renderResumen();});
     ok(await pag.evaluate(()=>document.querySelectorAll('#content table:not(.mx-tbl) .cat-row.sub').length===0),'«Solo partidas» oculta los conceptos');
     await pag.evaluate(()=>{RF.det=true;});
