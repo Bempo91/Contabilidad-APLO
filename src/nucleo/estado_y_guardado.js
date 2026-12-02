@@ -1,6 +1,8 @@
 /* ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia
-   S = { v, org (nombre de la asociación), partidas:[{id,e,n,t}], cats:[{id,p,n,t}] (los conceptos; t se copia de su
-     partida), reglas:[…], movs:[…], lotes:[…], nid, mig:{} }
+   S = { v, org (nombre de la asociación), partidas:[{id,e,n,t,n347}] (n347: 1 = no cuenta para el Modelo 347),
+     cats:[{id,p,n,t}] (los conceptos; t se copia de su partida), reglas:[…], movs:[…], lotes:[…],
+     presu:{'2026':{idPartida:euros}} (presupuesto de cada año por partida),
+     terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      obs (observaciones), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
      div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
@@ -9,7 +11,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev1';const AP_DATE='02-12-2026';
+const AP_VER='rev2';const AP_DATE='02-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -23,9 +25,10 @@ function apVerChip(){
   const e=document.getElementById('ver-chip');if(e){e.textContent='Actualizada el '+AP_DATE;e.title=tit;}
 }
 function apNuevo(){
-  const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p})),cats:AP_CONCEPTOS.map(c=>({...c})),
+  /* mismo orden de campos que apNorm (si no, la copia guardada y la abierta no serían idénticas) */
+  const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
-    movs:[],lotes:[],nid:100,mig:{}};
+    movs:[],lotes:[],presu:{},terceros:[],nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -45,7 +48,10 @@ function apNorm(d){
     cats:Array.isArray(d.cats)&&d.cats.length?d.cats:b.cats,
     reglas:Array.isArray(d.reglas)?d.reglas:b.reglas,
     movs:Array.isArray(d.movs)?d.movs:[],lotes:Array.isArray(d.lotes)?d.lotes:[],
+    presu:d.presu&&typeof d.presu==='object'&&!Array.isArray(d.presu)?d.presu:{},
+    terceros:Array.isArray(d.terceros)?d.terceros:[],
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
+  o.terceros.forEach(x=>{x.claves=Array.isArray(x.claves)?x.claves:[];x.n=x.n||'';x.nif=x.nif||'';x.no=x.no?1:0;x.mot=x.mot||'';});
   o.movs.forEach(m=>{
     m.imp=r2(m.imp);if(m.sal!=null&&m.sal!=='')m.sal=r2(m.sal);else m.sal=null;
     m.cat=m.cat||'';m.man=m.man?1:0;m.reg=m.reg||'';
@@ -63,18 +69,28 @@ function load(){
   if(apMigraciones()){
     try{
       localStorage.setItem(AP_LS,apState());
-      /* si no había cambios sin guardar, el punto de restauración incluye ya la actualización (Deshacer no la quita) */
-      if(localStorage.getItem('ap_saved')===antes)localStorage.setItem('ap_saved',apState());
+      /* si no había cambios sin guardar, el punto de restauración incluye ya la actualización (Deshacer no la quita).
+         Se compara ya «completado» con apNorm, porque una copia antigua no tiene los campos nuevos. */
+      const sv=localStorage.getItem('ap_saved');let igual=sv===antes;
+      if(!igual&&sv){try{igual=JSON.stringify(apNorm(JSON.parse(sv)))===antes;}catch(_){}}
+      if(igual)localStorage.setItem('ap_saved',apState());
     }catch(e){}
   }
 }
 /* Migraciones: cambios en los datos que trae una actualización de la app y se aplican una sola vez
    (se anotan en S.mig, p. ej. S.mig.rev2=1). Se llaman al cargar, al abrir una copia, al deshacer y al empezar
-   de cero. Devuelven true si han cambiado algo. De momento (rev1) no hay ninguna: este es el sitio para
-   añadirlas cuando cambie la forma de guardar algo o lleguen partidas, conceptos o filtros de serie nuevos. */
+   de cero. Devuelven true si han cambiado algo. */
 let AP_NOVEDAD='';
 function apMigraciones(){
   let hubo=false;
+  /* rev2 · Presupuesto por partida y Modelo 347: cada partida dice si cuenta para el 347 (de entrada no cuentan las
+     cuotas, las subvenciones y donativos, los impuestos y los movimientos internos) */
+  if(!S.mig.rev2){
+    S.partidas.forEach(p=>{if(p.n347==null)p.n347=AP_NO347.includes(p.id)?1:0;});
+    if(!S.presu)S.presu={};if(!S.terceros)S.terceros=[];
+    S.mig.rev2=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD='🎯 Novedades: pestañas «Presupuesto» (por partida, comparado con lo real) y «Modelo 347» (proveedores que pasan de 3.005,06 € al año)';
+  }
   return hubo;
 }
 function apState(){return JSON.stringify(S);}
@@ -192,6 +208,8 @@ function apUndoAsk(){
     if(JSON.stringify(sv.reglas)!==JSON.stringify(S.reglas))li.push('Los filtros vuelven a como estaban');
     if(JSON.stringify(sv.partidas)!==JSON.stringify(S.partidas)||JSON.stringify(sv.cats)!==JSON.stringify(S.cats))li.push('Las partidas y los conceptos vuelven a como estaban');
     if(sv.org!==S.org)li.push('El nombre de la asociación vuelve a como estaba');
+    if(JSON.stringify(sv.presu||{})!==JSON.stringify(S.presu))li.push('El presupuesto vuelve a como estaba');
+    if(JSON.stringify(sv.terceros||[])!==JSON.stringify(S.terceros))li.push('Los nombres y NIF del Modelo 347 vuelven a como estaban');
   }
   if(!li.length)li.push('Cambios menores en los datos');
   openModal(`<div class="mtitle">↩️ Deshacer cambios<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>

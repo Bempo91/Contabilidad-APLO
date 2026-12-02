@@ -9,10 +9,13 @@ nucleo/datos_iniciales.js
 nucleo/estado_y_guardado.js
 nucleo/copia.js
 nucleo/filtros_motor.js
+nucleo/terceros.js
 nucleo/navegacion.js
 nucleo/graficos.js
 pestanas/resumen.js
 pestanas/movimientos.js
+pestanas/presupuesto.js
+pestanas/modelo347.js
 pestanas/importar/leer_archivo.js
 pestanas/importar/extracto.js
 pestanas/importar/pdf.js

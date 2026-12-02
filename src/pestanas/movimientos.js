@@ -1,11 +1,12 @@
 /* MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a
    partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar */
-const MF_DEF={q:'',y:'',m:'',cat:'',t:'',cta:'*',pag:100};   // cat: '' todo · '_' sin clasificar · 'p:ID' partida · id concepto; cta '*' = todas
+const MF_DEF={q:'',y:'',m:'',cat:'',t:'',cta:'*',ter:'',pag:100};   // cat: '' todo · '_' sin clasificar · 'p:ID' partida · id concepto; cta '*' = todas; ter: tercero (Modelo 347)
 let MF={...MF_DEF},MSEL=new Set(),MV_SUG=null,MV_QT=null,AP_VARIAS_CTAS=false;
 function goMovs(f){MF={...MF_DEF,...f};MSEL.clear();MV_SUG=null;goTab('movs');}
 function apMovsFiltrados(){
-  const q=norm(MF.q),qn=String(MF.q).replace(',','.').trim();
+  const q=norm(MF.q),qn=String(MF.q).replace(',','.').trim(),mp=MF.ter?apTerMapa():null;
   return S.movs.filter(m=>{
+    if(MF.ter){const t=apTercero(m,mp);if(!t||t.id!==MF.ter)return false;}
     if(MF.y&&m.f.slice(0,4)!==MF.y)return false;
     if(MF.m&&m.f.slice(5,7)!==MF.m)return false;
     if(!apEnCat(m,MF.cat))return false;
@@ -29,6 +30,7 @@ function renderMovs(){
     <select class="fin" id="mv-cat" aria-label="Partida o concepto" onchange="MF.cat=this.value;MF.pag=100;apMovsLista()"><option value="">Todas las partidas</option><option value="_"${MF.cat==='_'?' selected':''}>❓ Sin clasificar (${N(nSin)})</option>${apCatOpts(MF.cat==='_'?'':MF.cat,false,'',true)}</select>
     <select class="fin" id="mv-t" aria-label="Tipo" onchange="MF.t=this.value;MF.pag=100;apMovsLista()"><option value="">Cargos y abonos</option><option value="g"${MF.t==='g'?' selected':''}>Solo cargos (sale dinero)</option><option value="i"${MF.t==='i'?' selected':''}>Solo abonos (entra dinero)</option><option value="e"${MF.t==='e'?' selected':''}>⚡ Solo extraordinarios</option></select>
     ${apCuentas().length>1?`<select class="fin" id="mv-cta" aria-label="Cuenta" onchange="MF.cta=this.value;MF.pag=100;apMovsLista()"><option value="*">Todas las cuentas</option>${apCuentas().map(c=>`<option value="${esc(c)}"${MF.cta===c?' selected':''}>🏦 ${esc(apCtaLbl(c))}</option>`).join('')}</select>`:''}
+    ${MF.ter?`<button class="chp on" id="mv-ter" title="Quitar este filtro" onclick="MF.ter='';renderMovs()">👤 ${esc(apTercerosTodos().get(MF.ter)||'tercero')} ✕</button>`:''}
     <button class="btn" onclick="apNuevoMov()">➕ Añadir a mano</button>
   </div><div id="mv-sug"></div><div id="mv-list"></div>`;
   apMovsLista();
@@ -127,11 +129,11 @@ function apBulkBorrar(){
 /* Ver / editar un movimiento */
 function apEditMov(id){
   const m=apMov(id);if(!m)return;
-  const banco=m.src!=='mano',lote=S.lotes.find(l=>l.id===m.lote);
+  const banco=m.src!=='mano',lote=S.lotes.find(l=>l.id===m.lote),ter=apTercero(m);
   const dato=(l,v)=>v?`<tr><td class="mut" style="width:34%">${l}</td><td>${v}</td></tr>`:'';
   openModal(`<div class="mtitle">✏️ Movimiento<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
     ${banco?`<div class="tbl-wrap"><table>${dato('Fecha',FD(m.f))}${dato('Fecha valor',m.fv&&m.fv!==m.f?FD(m.fv):'')}${dato('Descripción',esc(m.con))}${dato('Movimiento',esc(m.mov))}${dato('Observaciones',esc(m.obs))}
-      ${dato('Importe','<b>'+ES(m.imp)+'</b>'+(m.div&&m.div!=='EUR'?' '+esc(m.div):''))}${dato('Saldo después',m.sal!=null?E(m.sal):'')}${dato('Origen',m.src==='ejemplo'?'Datos de ejemplo':lote?'Importado el '+esc(lote.ts)+' de «'+esc(lote.arch)+'»':'Importado')}</table></div>`
+      ${dato('Importe','<b>'+ES(m.imp)+'</b>'+(m.div&&m.div!=='EUR'?' '+esc(m.div):''))}${dato('Saldo después',m.sal!=null?E(m.sal):'')}${ter?dato('Tercero (Modelo 347)',esc(ter.n)+(ter.nif?' · '+esc(ter.nif):'')+` <button class="lnk" onclick="apTerModal('${esc(ter.id)}')">✏️ cambiar</button>`):''}${dato('Origen',m.src==='ejemplo'?'Datos de ejemplo':lote?'Importado el '+esc(lote.ts)+' de «'+esc(lote.arch)+'»':'Importado')}</table></div>`
     :`<div class="fgrid"><div class="fr"><label for="em-f">Fecha</label><input id="em-f" type="date" value="${m.f}"></div>
       <div class="fr"><label for="em-imp">Importe (€)</label><input id="em-imp" inputmode="decimal" value="${N(Math.abs(m.imp),2)}"></div></div>
       <div class="fgrid"><div class="fr"><label for="em-con">Descripción</label><input id="em-con" value="${esc(m.con)}"></div>

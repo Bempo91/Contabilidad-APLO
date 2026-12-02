@@ -11,6 +11,10 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   tú a mano.
 - **Resumen**: ingresos y gastos por partida y concepto, resultado del año, estado de cuentas (saldo inicial →
   saldo final, comparado con el del banco), mes a mes y año a año. Se puede imprimir para la asamblea.
+- **Presupuesto** por partida para cada año, comparado con lo real (ejecutado, lo que queda, si alguna partida va
+  por encima de lo previsto).
+- **Modelo 347**: quién pasa de 3.005,06 € al año (pagos y cobros, por trimestres), con nombre y NIF de cada tercero
+  y la lista preparada para copiarla y enviarla a la gestoría.
 
 Es un único archivo, [`dist/contabilidad_aplo.html`](dist/contabilidad_aplo.html): se abre con doble clic en el
 navegador. Los datos se quedan en el navegador; **💾 Guardar** descarga una copia de seguridad.

@@ -276,7 +276,26 @@ tr.off td{opacity:.5}
 .prev-list table td{padding:5px 10px;font-size:12px}
 .sug{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 
+/* Presupuesto */
+.pz-in{width:120px;text-align:right;font-family:var(--fmono);font-size:13px;background:var(--srf2);border:1px solid var(--bdr);border-radius:6px;color:var(--tx);padding:5px 8px}
+.pz-in:focus{outline:none;border-color:var(--gold)}
+.pz-tbl td.ejc{width:30%;min-width:170px}
+.ejw{display:flex;align-items:center;gap:10px}
+.pz-tbl tr.unk td{color:var(--tx3)}
+.ej{position:relative;flex:1;height:10px;background:var(--srf2);border-radius:4px;min-width:90px}
+.ej i{display:block;height:100%;background:var(--s1);border-radius:4px}
+.ej.ok i{background:var(--pos)}.ej.alto i{background:var(--gold)}.ej.pasa i{background:var(--neg)}
+.ej b{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--tx2)}
+
+/* Modelo 347 */
+.t347 td{white-space:nowrap}
+.t347 tr.falta td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
+ul.ter-claves{list-style:none;display:grid;gap:6px;margin-bottom:14px}
+ul.ter-claves li{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13px;overflow-wrap:anywhere}
+
 /* Ajustes */
+.cat-tbl td.c347{text-align:center}
+.cat-tbl td.c347 input{width:16px;height:16px;accent-color:var(--gold)}
 .cat-tbl tr.par-aj td{background:var(--srf2)}
 .cat-tbl tr.sub-aj td:nth-child(2){padding-left:30px}
 .cat-tbl select{max-width:240px}
@@ -305,6 +324,8 @@ tr.off td{opacity:.5}
   .kpi{padding:8px}.kpi-val{font-size:15px}
   .fig{height:200px}
   details:not([open]){display:none}
+  .pz-in{border:none;background:none;padding:0}
+  .acts-c{display:none}
 }
 </style>
 </head>
@@ -444,6 +465,10 @@ const AP_PARTIDAS=[
   ['ogas','📦','Otros gastos','g'],
   ['mint','🔁','Movimientos internos','x'],
 ].map(([id,e,n,t])=>({id,e,n,t}));
+/* Partidas que de entrada NO cuentan para el Modelo 347 (se puede cambiar en Ajustes): las cuotas de los afiliados,
+   las subvenciones y donativos, los impuestos y tasas y los movimientos internos no son compras ni ventas a un
+   proveedor. Lo que va o no en el 347 lo confirma la gestoría. */
+const AP_NO347=['cuotas','subv','impu','mint'];
 const AP_CONCEPTOS=[
   // [id, partida, nombre]
   ['cuo_nom','cuotas','Cuotas descontadas en nómina'],
@@ -522,8 +547,10 @@ const AP_REGLAS_SERIE=[
   ['s21','imp_t','AEAT, AGENCIA TRIBUTARIA, HACIENDA, AYUNTAMIENTO, TASA, TASAS, TRIBUTOS','g'],
 ];
 /* ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia
-   S = { v, org (nombre de la asociación), partidas:[{id,e,n,t}], cats:[{id,p,n,t}] (los conceptos; t se copia de su
-     partida), reglas:[…], movs:[…], lotes:[…], nid, mig:{} }
+   S = { v, org (nombre de la asociación), partidas:[{id,e,n,t,n347}] (n347: 1 = no cuenta para el Modelo 347),
+     cats:[{id,p,n,t}] (los conceptos; t se copia de su partida), reglas:[…], movs:[…], lotes:[…],
+     presu:{'2026':{idPartida:euros}} (presupuesto de cada año por partida),
+     terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      obs (observaciones), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
      div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
@@ -532,7 +559,7 @@ const AP_REGLAS_SERIE=[
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev1';const AP_DATE='02-12-2026';
+const AP_VER='rev2';const AP_DATE='02-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -546,9 +573,10 @@ function apVerChip(){
   const e=document.getElementById('ver-chip');if(e){e.textContent='Actualizada el '+AP_DATE;e.title=tit;}
 }
 function apNuevo(){
-  const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p})),cats:AP_CONCEPTOS.map(c=>({...c})),
+  /* mismo orden de campos que apNorm (si no, la copia guardada y la abierta no serían idénticas) */
+  const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
-    movs:[],lotes:[],nid:100,mig:{}};
+    movs:[],lotes:[],presu:{},terceros:[],nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -568,7 +596,10 @@ function apNorm(d){
     cats:Array.isArray(d.cats)&&d.cats.length?d.cats:b.cats,
     reglas:Array.isArray(d.reglas)?d.reglas:b.reglas,
     movs:Array.isArray(d.movs)?d.movs:[],lotes:Array.isArray(d.lotes)?d.lotes:[],
+    presu:d.presu&&typeof d.presu==='object'&&!Array.isArray(d.presu)?d.presu:{},
+    terceros:Array.isArray(d.terceros)?d.terceros:[],
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
+  o.terceros.forEach(x=>{x.claves=Array.isArray(x.claves)?x.claves:[];x.n=x.n||'';x.nif=x.nif||'';x.no=x.no?1:0;x.mot=x.mot||'';});
   o.movs.forEach(m=>{
     m.imp=r2(m.imp);if(m.sal!=null&&m.sal!=='')m.sal=r2(m.sal);else m.sal=null;
     m.cat=m.cat||'';m.man=m.man?1:0;m.reg=m.reg||'';
@@ -586,18 +617,28 @@ function load(){
   if(apMigraciones()){
     try{
       localStorage.setItem(AP_LS,apState());
-      /* si no había cambios sin guardar, el punto de restauración incluye ya la actualización (Deshacer no la quita) */
-      if(localStorage.getItem('ap_saved')===antes)localStorage.setItem('ap_saved',apState());
+      /* si no había cambios sin guardar, el punto de restauración incluye ya la actualización (Deshacer no la quita).
+         Se compara ya «completado» con apNorm, porque una copia antigua no tiene los campos nuevos. */
+      const sv=localStorage.getItem('ap_saved');let igual=sv===antes;
+      if(!igual&&sv){try{igual=JSON.stringify(apNorm(JSON.parse(sv)))===antes;}catch(_){}}
+      if(igual)localStorage.setItem('ap_saved',apState());
     }catch(e){}
   }
 }
 /* Migraciones: cambios en los datos que trae una actualización de la app y se aplican una sola vez
    (se anotan en S.mig, p. ej. S.mig.rev2=1). Se llaman al cargar, al abrir una copia, al deshacer y al empezar
-   de cero. Devuelven true si han cambiado algo. De momento (rev1) no hay ninguna: este es el sitio para
-   añadirlas cuando cambie la forma de guardar algo o lleguen partidas, conceptos o filtros de serie nuevos. */
+   de cero. Devuelven true si han cambiado algo. */
 let AP_NOVEDAD='';
 function apMigraciones(){
   let hubo=false;
+  /* rev2 · Presupuesto por partida y Modelo 347: cada partida dice si cuenta para el 347 (de entrada no cuentan las
+     cuotas, las subvenciones y donativos, los impuestos y los movimientos internos) */
+  if(!S.mig.rev2){
+    S.partidas.forEach(p=>{if(p.n347==null)p.n347=AP_NO347.includes(p.id)?1:0;});
+    if(!S.presu)S.presu={};if(!S.terceros)S.terceros=[];
+    S.mig.rev2=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD='🎯 Novedades: pestañas «Presupuesto» (por partida, comparado con lo real) y «Modelo 347» (proveedores que pasan de 3.005,06 € al año)';
+  }
   return hubo;
 }
 function apState(){return JSON.stringify(S);}
@@ -715,6 +756,8 @@ function apUndoAsk(){
     if(JSON.stringify(sv.reglas)!==JSON.stringify(S.reglas))li.push('Los filtros vuelven a como estaban');
     if(JSON.stringify(sv.partidas)!==JSON.stringify(S.partidas)||JSON.stringify(sv.cats)!==JSON.stringify(S.cats))li.push('Las partidas y los conceptos vuelven a como estaban');
     if(sv.org!==S.org)li.push('El nombre de la asociación vuelve a como estaba');
+    if(JSON.stringify(sv.presu||{})!==JSON.stringify(S.presu))li.push('El presupuesto vuelve a como estaba');
+    if(JSON.stringify(sv.terceros||[])!==JSON.stringify(S.terceros))li.push('Los nombres y NIF del Modelo 347 vuelven a como estaban');
   }
   if(!li.length)li.push('Cambios menores en los datos');
   openModal(`<div class="mtitle">↩️ Deshacer cambios<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
@@ -837,10 +880,110 @@ function apSugerir(m){
   if(!toks.length)return norm(m.con).split(' ').filter(t=>t&&!/^[0-9]+$/.test(t)).slice(0,2).join(' ');
   return toks.slice(0,3).join(' ');   // hasta tres palabras: «RTE HUERTA EXTREM», «HOTEL ATOCHA», nombre y apellidos de un Bizum
 }
+/* TERCEROS (para el Modelo 347): con quién es cada movimiento.
+   El banco no da el NIF ni un nombre limpio, así que cada movimiento tiene un IDENTIFICADOR automático
+   (apTerceroAuto): el IBAN si lo trae (transferencias) o el nombre que da el banco sin las palabras del tipo de
+   operación («ADEUDO DIRECTO SEPA MACONSA TGN SLU» → «MACONSA TGN SLU», «TARJETA DBTO SERVIRED 8864 COMPRA RTE.
+   HUERTA EXTREM» → «RTE HUERTA EXTREM»). Las comisiones, cuotas e intereses del banco van al «banco».
+   El usuario puede abrir una FICHA de un tercero para ponerle nombre y NIF, marcar que no se declara y juntar varios
+   identificadores (el mismo proveedor puede salir escrito de formas distintas):
+   S.terceros = [{id, n (nombre), nif, claves:[identificadores], no (1 = no se declara), mot (motivo)}].
+   Un tercero sin ficha se identifica como «k:IDENTIFICADOR». */
+const AP_UMBRAL_347=3005.06;
+const AP_TER_PRE=[/^TARJETA DBTO SERVIRED (\d+ )?COMPRA /,/^TARJETA (\d+ )?COMPRA (DBTO )?(SERVIRED )?/,/^ADEUDO DIRECTO SEPA /,
+  /^ABONO TRANSFERENCIAS? /,/^PAGO BIZUM (A )?/,/^TRANS BANCA VIRTUAL (A )?/,/^TRANSFERENCIA (REALIZADA |RECIBIDA |INMEDIATA )?(A FAVOR DE |DE )?/,
+  /^RECIBO /,/^PAGO CON TARJETA (EN )?/,/^COMPRA (EN )?/,/^ADEUDO (DE |A SU CARGO )?/];
+function apIbanFmt(ib){return String(ib).replace(/(.{4})/g,'$1 ').trim();}
+/* Nombre que se muestra para un identificador sin ficha */
+function apTerLbl(k){return k==='§BANCO'?'El banco (comisiones, cuotas e intereses)':/^ES\d{22}$/.test(k)?'Cuenta '+apIbanFmt(k):k;}
+/* Identificador automático de un movimiento: {k, lbl} o null si no se sabe con quién es */
+function apTerceroAuto(m){
+  const t=[m.con,m.mov].filter(Boolean).join(' '),ib=apIban(t);
+  if(ib)return{k:ib,lbl:apTerLbl(ib)};
+  let n=norm(t);
+  if(/^(COMISION|COMISIONES|CUOTA TARJETA|CUOTA MANTENIMIENTO|MANTENIMIENTO|INTERESES|LIQUIDACION)\b/.test(n))return{k:'§BANCO',lbl:apTerLbl('§BANCO')};
+  AP_TER_PRE.forEach(re=>{n=n.replace(re,'');});
+  n=n.split(' ').filter(w=>w&&!/\d/.test(w)).slice(0,6).join(' ').replace(/ (Y|DE|DEL|LA|EL|A|EN)$/,'').trim();
+  return n?{k:n,lbl:n}:null;
+}
+/* Identificador → ficha (se calcula una vez por dibujo y se pasa a apTercero) */
+function apTerMapa(){const mp=new Map();S.terceros.forEach(t=>t.claves.forEach(k=>mp.set(k,t)));return mp;}
+/* Tercero de un movimiento: {id, n (nombre), nif, no, mot, e (la ficha, si tiene), k (identificador)} o null */
+function apTercero(m,mp){
+  const a=apTerceroAuto(m);if(!a)return null;
+  const e=(mp||apTerMapa()).get(a.k);
+  return e?{id:e.id,n:e.n||apTerLbl(e.claves[0]||a.k),nif:e.nif,no:!!e.no,mot:e.mot,e,k:a.k}:{id:'k:'+a.k,n:a.lbl,nif:'',no:false,mot:'',e:null,k:a.k};
+}
+/* Todos los terceros que aparecen en los movimientos: Map id → nombre */
+function apTercerosTodos(){
+  const mp=apTerMapa(),out=new Map();
+  S.movs.forEach(m=>{const t=apTercero(m,mp);if(t&&!out.has(t.id))out.set(t.id,t.n);});
+  S.terceros.forEach(e=>{if(!out.has(e.id))out.set(e.id,e.n||apTerLbl(e.claves[0]||''));});
+  return out;
+}
+/* MODELO 347 de un año: una fila por tercero y clave (A = lo que se le ha pagado: compras y gastos · B = lo que se
+   le ha cobrado: ingresos), con lo de cada trimestre en céntimos. No cuentan los movimientos de partidas marcadas
+   como «no cuenta para el 347» ni los movimientos internos. Una devolución resta. */
+function ap347(y){
+  const mp=apTerMapa(),filas=new Map();
+  S.movs.forEach(m=>{
+    if(!m.f.startsWith(y))return;
+    const tp=apTipoMov(m);if(tp==='x')return;
+    const p=apParDe(m.cat);if(p&&p.n347)return;
+    const t=apTercero(m,mp);if(!t)return;
+    const cl=tp==='g'?'A':'B',key=t.id+'|'+cl;
+    if(!filas.has(key))filas.set(key,{t,cl,q:[0,0,0,0],tot:0,n:0,sin:0});
+    const f=filas.get(key),v=tp==='g'?-cents(m.imp):cents(m.imp),q=Math.floor((+m.f.slice(5,7)-1)/3);
+    f.q[q]+=v;f.tot+=v;f.n++;if(!m.cat)f.sin++;
+  });
+  return[...filas.values()].filter(f=>f.tot>0).sort((a,b)=>b.tot-a.tot);
+}
+/* Ficha de un tercero (la crea si aún no tiene) */
+function apTerFicha(id){
+  let e=S.terceros.find(t=>t.id===id);
+  if(!e&&id.startsWith('k:')){e={id:apId('t'),n:'',nif:'',claves:[id.slice(2)],no:0,mot:''};S.terceros.push(e);}
+  return e||null;
+}
+/* Ventana del tercero: nombre, NIF, si se declara, juntar con otro identificador o separar */
+function apTerModal(id){
+  const e=S.terceros.find(t=>t.id===id),claves=e?e.claves:[id.slice(2)],auto=apTerLbl(claves[0]||'');
+  const otros=[...apTercerosTodos().entries()].filter(([k])=>k!==id).sort((a,b)=>a[1].localeCompare(b[1],'es'));
+  openModal(`<div class="mtitle">👤 Tercero (Modelo 347)<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext" style="margin-bottom:12px">El banco no da el NIF: ponle aquí el nombre y el NIF que tiene que ver la gestoría. Si el mismo proveedor sale de varias formas en el banco (una vez con su nombre y otra con su IBAN, por ejemplo), júntalas en una.</p>
+    <div class="fgrid"><div class="fr"><label for="ter-n">Nombre</label><input id="ter-n" value="${esc(e?e.n:'')}" placeholder="${esc(auto)}" autofocus></div>
+    <div class="fr"><label for="ter-nif">NIF / CIF</label><input id="ter-nif" value="${esc(e?e.nif:'')}" placeholder="p. ej. B12345678"></div></div>
+    <label class="chk"><input type="checkbox" id="ter-no"${e&&e.no?' checked':''}> <span><b>No se declara en el Modelo 347</b><span class="hint">Por ejemplo, reembolsos de gastos a miembros de la junta o cuotas a la federación, si la gestoría lo confirma.</span></span></label>
+    <div class="fr"><label for="ter-mot">Motivo (opcional)</label><input id="ter-mot" value="${esc(e?e.mot:'')}" placeholder="p. ej. reembolsos de hojas de gastos"></div>
+    <div class="stitle">Cómo aparece en el banco</div>
+    <ul class="ter-claves">${claves.map(k=>`<li><span>${esc(apTerLbl(k))}</span>${claves.length>1?`<button class="btn btn-sm" onclick="apTerSeparar('${esc(id)}','${esc(k)}')">Separar</button>`:''}</li>`).join('')}</ul>
+    <div class="fr"><label for="ter-unir">Juntar con otro tercero</label><select id="ter-unir"><option value="">— no juntar —</option>${otros.map(([k,n])=>`<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select>
+      <div class="hint">Lo que se haya pagado a los dos se suma como un solo tercero.</div></div>
+    <div class="factions"><button class="btn izq" onclick="closeModal();goMovs({ter:'${esc(id)}'})">📋 Ver sus movimientos</button><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="ter-ok" onclick="apTerGuardar('${esc(id)}')">Guardar</button></div>`);
+}
+function apTerGuardar(id){
+  const g=x=>document.getElementById(x),n=g('ter-n').value.trim().slice(0,80),nif=g('ter-nif').value.replace(/[\s.-]+/g,'').toUpperCase().slice(0,15),
+    no=g('ter-no').checked?1:0,mot=g('ter-mot').value.trim().slice(0,120),unir=g('ter-unir').value;
+  const e=apTerFicha(id);if(!e)return;
+  Object.assign(e,{n,nif,no,mot});
+  if(unir){
+    if(unir.startsWith('k:')){const k=unir.slice(2);if(!e.claves.includes(k))e.claves.push(k);}
+    else{const o=S.terceros.find(t=>t.id===unir);if(o){o.claves.forEach(k=>{if(!e.claves.includes(k))e.claves.push(k);});if(!e.n)e.n=o.n;if(!e.nif)e.nif=o.nif;if(!e.mot)e.mot=o.mot;S.terceros=S.terceros.filter(t=>t!==o);}}
+  }
+  /* una ficha sin nada propio no hace falta */
+  if(!e.n&&!e.nif&&!e.no&&!e.mot&&e.claves.length<2)S.terceros=S.terceros.filter(t=>t!==e);
+  closeModal();stor();goTab(TAB);toast('✓ Tercero guardado'+(unir?' y juntado':''));
+}
+function apTerSeparar(id,k){
+  const e=S.terceros.find(t=>t.id===id);if(!e)return;
+  e.claves=e.claves.filter(x=>x!==k);if(!e.claves.length)S.terceros=S.terceros.filter(t=>t!==e);
+  stor();goTab(TAB);apTerModal(e.claves.length?id:'k:'+k);toast('Separado: «'+apTerLbl(k)+'» vuelve a ir aparte');
+}
 /* NAVEGACIÓN: menú lateral, cambio de pestaña y utilidades comunes a las pestañas */
 const AP_TABS=[
   {id:'resumen',ico:'📊',n:'Resumen',fn:()=>renderResumen()},
   {id:'movs',ico:'📋',n:'Movimientos',fn:()=>renderMovs()},
+  {id:'presu',ico:'🎯',n:'Presupuesto',fn:()=>renderPresupuesto()},
+  {id:'m347',ico:'🧾',n:'Modelo 347',fn:()=>render347()},
   {id:'importar',ico:'📥',n:'Importar extracto',fn:()=>renderImportar()},
   {id:'filtros',ico:'🪄',n:'Filtros',fn:()=>renderFiltros()},
   {id:'ajustes',ico:'⚙️',n:'Ajustes',fn:()=>renderAjustes()},
@@ -1027,9 +1170,10 @@ function renderResumen(){
   if(!S.movs.length){c.innerHTML=apBienvenida();return;}
   const filtros=apResumenFiltros(),f={y:RF.y,m:RF.m};
   const st=apStats(f),eur=x=>E(x/100),res=st.i-st.g,sal=apSaldos(f),sinG=st.cat._g?st.cat._g.t:0,sinI=st.cat._i?st.cat._i.t:0;
+  const conPz=apResumenConPresu(),pzI=conPz?apPresuTot(RF.y,'i'):0,pzG=conPz?apPresuTot(RF.y,'g'):0;
   const kpis=`<div class="kpi-grid">
-    <div class="kpi"><div class="kpi-label">Ingresos</div><div class="kpi-val pos">${eur(st.i)}</div><div class="kpi-sub">${esc(apPeriodoTxt())}</div></div>
-    <div class="kpi"><div class="kpi-label">Gastos</div><div class="kpi-val">${eur(st.g)}</div><div class="kpi-sub">${st.ge?'⚡ '+eur(st.ge)+' extraordinarios':st.nMeses>1?'media '+eur(st.g/st.nMeses)+' al mes':'&nbsp;'}</div></div>
+    <div class="kpi"><div class="kpi-label">Ingresos</div><div class="kpi-val pos">${eur(st.i)}</div><div class="kpi-sub">${pzI?'de '+eur(pzI)+' presupuestados · '+P(st.i/pzI*100):esc(apPeriodoTxt())}</div></div>
+    <div class="kpi"><div class="kpi-label">Gastos</div><div class="kpi-val">${eur(st.g)}</div><div class="kpi-sub">${pzG?'de '+eur(pzG)+' presupuestados · '+P(st.g/pzG*100):st.ge?'⚡ '+eur(st.ge)+' extraordinarios':st.nMeses>1?'media '+eur(st.g/st.nMeses)+' al mes':'&nbsp;'}</div></div>
     <div class="kpi"><div class="kpi-label">Resultado</div><div class="kpi-val ${res<0?'neg':'pos'}">${ES(res/100)}</div><div class="kpi-sub">${res<0?'déficit':'superávit'} · ingresos − gastos</div></div>
     <div class="kpi"><div class="kpi-label">Saldo en el banco</div><div class="kpi-val">${sal?E(sal.fin):'—'}</div><div class="kpi-sub">${sal?'el '+FD(sal.ff)+(sal.n>1?' · '+N(sal.n)+' cuentas':''):'sin saldos del banco'}</div></div>
     <div class="kpi clk${st.nSin?' warn':''}" onclick="goMovs({cat:'_',y:RF.y,m:RF.m})" title="Ver los movimientos sin clasificar"><div class="kpi-label">Sin clasificar</div><div class="kpi-val${st.nSin?' gold':''}">${N(st.nSin)}</div><div class="kpi-sub">${st.nSin?[sinG?eur(sinG)+' de gasto':'',sinI?eur(sinI)+' de ingreso':''].filter(Boolean).join(' · ')+' por clasificar':'todo clasificado ✓'}</div></div>
@@ -1076,29 +1220,34 @@ function apEstadoHTML(st,sal){
   return`<div class="tbl-wrap" id="estado">${cab}<table class="est-tbl"><tbody>${h}</tbody></table>
     <div class="card-bd"><span class="${ok?'okl':'kol'}">${ok?'✓ Coincide con el saldo que da el banco ('+E(sal.fin)+'): no falta ningún movimiento.':'⚠ El banco da '+E(sal.fin)+' ('+ES(dif/100)+' de diferencia): puede faltar algún movimiento.'}</span></div></div>`;
 }
-/* Tabla de ingresos o de gastos: una fila por partida y, debajo, sus conceptos (si RF.det) */
+/* ¿Se enseña el presupuesto en el Resumen? Solo viendo un año entero que tenga presupuesto */
+function apResumenConPresu(){return!!(RF.y&&!RF.m&&apHayPresu(RF.y));}
+/* Tabla de ingresos o de gastos: una fila por partida y, debajo, sus conceptos (si RF.det). Con presupuesto,
+   dos columnas más en las filas de partida: lo presupuestado y cuánto se ha ejecutado. */
 function apTablaCuentas(st,tipo){
-  const tot=tipo==='g'?st.g:st.i,med=st.nMeses>1,eur=x=>E(x/100);
+  const tot=tipo==='g'?st.g:st.i,med=st.nMeses>1,eur=x=>E(x/100),conPz=apResumenConPresu(),pz=conPz?apPresu(RF.y):{};
+  const pzCel=(cls,pid,o)=>{if(!conPz)return'';if(cls!=='par'||pid[0]==='_')return'<td></td><td></td>';const v=cents(pz[pid]||0);return v?`<td class="tn">${eur(v)}</td><td class="tn${tipo==='g'&&o.t>v?' neg':''}">${P(o.t/v*100)}</td>`:'<td class="tn mut">—</td><td></td>';};
   const pars=S.partidas.filter(p=>p.t===tipo&&st.par[p.id]).map(p=>p.id);
   if(st.par['_'+tipo])pars.push('_'+tipo);
   if(!pars.length)return'<div class="card-bd mut">No hay '+(tipo==='g'?'gastos':'ingresos')+' en '+esc(apPeriodoTxt())+'.</div>';
   const mx=Math.max(1,...pars.map(id=>st.par[id].t));
   const per=`y:RF.y,m:RF.m,t:'${tipo}'`;
-  const fila=(cls,nom,o,click,unk)=>`<tr class="cat-row ${cls}" onclick="${click}">
+  const fila=(cls,nom,o,click,unk,pid)=>`<tr class="cat-row ${cls}" onclick="${click}">
       <td><span class="cat-name">${nom}</span></td>
       <td class="barc"><div class="hb${unk?' unk':''}${cls==='sub'?' sb':''}"><i style="width:${Math.max(0,o.t)/mx*100}%"></i></div></td>
       <td class="tn">${cls==='par'?'<b>'+eur(o.t)+'</b>':eur(o.t)}</td><td class="tn mut">${tot>0?P(o.t/tot*100):''}</td>
-      ${med?`<td class="tn mut">${eur((o.t-o.e)/st.nMeses)}${o.e?' ⚡':''}</td>`:''}<td class="tn mut">${N(o.n)}</td></tr>`;
+      ${med?`<td class="tn mut">${eur((o.t-o.e)/st.nMeses)}${o.e?' ⚡':''}</td>`:''}<td class="tn mut">${N(o.n)}</td>${pzCel(cls,pid||'_',o)}</tr>`;
   const rows=pars.map(pid=>{
-    if(pid[0]==='_')return fila('par','❓ Sin clasificar',st.par[pid],`goMovs({cat:'_',${per}})`,true);
+    if(pid[0]==='_')return fila('par','❓ Sin clasificar',st.par[pid],`goMovs({cat:'_',${per}})`,true,pid);
     const p=apPar(pid);
-    let h=fila('par',esc(p.e+' '+p.n),st.par[pid],`goMovs({cat:'p:${esc(pid)}',${per}})`);
+    let h=fila('par',esc(p.e+' '+p.n),st.par[pid],`goMovs({cat:'p:${esc(pid)}',${per}})`,false,pid);
     if(RF.det)S.cats.filter(c=>c.p===pid&&st.cat[c.id]).forEach(c=>{h+=fila('sub',esc(c.n),st.cat[c.id],`goMovs({cat:'${esc(c.id)}',${per}})`);});
     return h;
   }).join('');
   const nMov=pars.reduce((s,id)=>s+st.par[id].n,0),te=tipo==='g'?st.ge:0;
-  return`<table><thead><tr><th>Partida${RF.det?' y concepto':''}</th><th></th><th class="tn">Total</th><th class="tn">%</th>${med?'<th class="tn">Media/mes</th>':''}<th class="tn">Movs.</th></tr></thead>
-    <tbody>${rows}</tbody><tfoot><tr><td>Total ${tipo==='g'?'gastos':'ingresos'}</td><td></td><td class="tn">${eur(tot)}</td><td class="tn">100 %</td>${med?`<td class="tn">${eur((tot-te)/st.nMeses)}</td>`:''}<td class="tn">${N(nMov)}</td></tr></tfoot></table>${med&&te?'<div class="card-bd mut" style="font-size:12px">⚡ La media al mes no cuenta los gastos extraordinarios.</div>':''}`;
+  const tpz=conPz?apPresuTot(RF.y,tipo):0;
+  return`<table><thead><tr><th>Partida${RF.det?' y concepto':''}</th><th></th><th class="tn">Total</th><th class="tn">%</th>${med?'<th class="tn">Media/mes</th>':''}<th class="tn">Movs.</th>${conPz?'<th class="tn" title="Presupuesto del año (🎯 Presupuesto)">Presupuesto</th><th class="tn" title="Lo real sobre lo presupuestado">Ejecutado</th>':''}</tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td>Total ${tipo==='g'?'gastos':'ingresos'}</td><td></td><td class="tn">${eur(tot)}</td><td class="tn">100 %</td>${med?`<td class="tn">${eur((tot-te)/st.nMeses)}</td>`:''}<td class="tn">${N(nMov)}</td>${conPz?`<td class="tn">${tpz?eur(tpz):'—'}</td><td class="tn">${tpz?P(tot/tpz*100):''}</td>`:''}</tr></tfoot></table>${med&&te?'<div class="card-bd mut" style="font-size:12px">⚡ La media al mes no cuenta los gastos extraordinarios.</div>':''}`;
 }
 function apGraficoMeses(f){
   const an=f.y;let meses;
@@ -1214,32 +1363,33 @@ function apAniosRedibuja(){const el=document.getElementById('anios');if(el)el.ou
 /* IMPRIMIR: abriendo el archivo en el navegador, window.print() (con los estilos @media print). Dentro del visor de
    artefactos de claude.ai no se puede imprimir: se descarga el resumen como una página aparte («Cuentas APLO
    2025.html», con la capacidad «downloads») que, al abrirla en el navegador, sale lista para imprimir o guardar en PDF. */
-function apHtmlImprimir(){
+function apHtmlImprimir(titulo){
   const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
   const c=document.getElementById('content').cloneNode(true);
   c.querySelectorAll('.no-print,.frow,details:not([open])').forEach(e=>e.remove());
-  const tit=apTituloCuentas();
+  const tit=titulo||apTituloCuentas();
   return'<!DOCTYPE html><html lang="es" data-theme="light"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(tit)+'</title><style>'+css+
-    '\nbody{display:block}#content{max-width:1100px;margin:0 auto}.print-tit{display:block;font-size:20px;font-weight:700;margin-bottom:14px}.cat-row{cursor:default}</style></head><body><div id="content">'+c.innerHTML+
+    '\nbody{display:block}#content{max-width:1100px;margin:0 auto}.print-tit{display:block;font-size:20px;font-weight:700;margin-bottom:14px}.cat-row{cursor:default}.pz-in{border:none;background:none}.acts-c{display:none}</style></head><body><div id="content">'+c.innerHTML+
     '</div><script>setTimeout(function(){window.print();},500)<\/script></body></html>';
 }
-async function apImprimir(){
+async function apImprimir(titulo){
   let enVisor=false;try{enVisor=window.self!==window.top;}catch(_){enVisor=true;}
   if(!enVisor){window.print();return;}
-  const nombre=('Cuentas '+(S.org||'APLO')+' '+(RF.m?RF.y+'-'+RF.m:RF.y||'todo el historial')+'.html').replace(/[\\/:*?"<>|]+/g,'');
+  const nombre=((titulo||('Cuentas '+(S.org||'APLO')+' '+(RF.m?RF.y+'-'+RF.m:RF.y||'todo el historial'))).replace(/ · /g,' ')+'.html').replace(/[\\/:*?"<>|]+/g,'');
   let dl=null;try{dl=window.claude&&typeof window.claude.use==='function'?await window.claude.use('downloads'):null;}catch(_){}
   if(!dl){toast('Desde aquí no se puede imprimir: descarga la app (contabilidad_aplo.html), ábrela en el navegador y pulsa 🖨️',false,7000);return;}
-  try{await dl.save({filename:nombre,data:apHtmlImprimir()});toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);}
+  try{await dl.save({filename:nombre,data:apHtmlImprimir(titulo)});toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);}
   catch(e){toast('No se descargó el resumen para imprimir',false);}
 }
 /* MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a
    partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar */
-const MF_DEF={q:'',y:'',m:'',cat:'',t:'',cta:'*',pag:100};   // cat: '' todo · '_' sin clasificar · 'p:ID' partida · id concepto; cta '*' = todas
+const MF_DEF={q:'',y:'',m:'',cat:'',t:'',cta:'*',ter:'',pag:100};   // cat: '' todo · '_' sin clasificar · 'p:ID' partida · id concepto; cta '*' = todas; ter: tercero (Modelo 347)
 let MF={...MF_DEF},MSEL=new Set(),MV_SUG=null,MV_QT=null,AP_VARIAS_CTAS=false;
 function goMovs(f){MF={...MF_DEF,...f};MSEL.clear();MV_SUG=null;goTab('movs');}
 function apMovsFiltrados(){
-  const q=norm(MF.q),qn=String(MF.q).replace(',','.').trim();
+  const q=norm(MF.q),qn=String(MF.q).replace(',','.').trim(),mp=MF.ter?apTerMapa():null;
   return S.movs.filter(m=>{
+    if(MF.ter){const t=apTercero(m,mp);if(!t||t.id!==MF.ter)return false;}
     if(MF.y&&m.f.slice(0,4)!==MF.y)return false;
     if(MF.m&&m.f.slice(5,7)!==MF.m)return false;
     if(!apEnCat(m,MF.cat))return false;
@@ -1263,6 +1413,7 @@ function renderMovs(){
     <select class="fin" id="mv-cat" aria-label="Partida o concepto" onchange="MF.cat=this.value;MF.pag=100;apMovsLista()"><option value="">Todas las partidas</option><option value="_"${MF.cat==='_'?' selected':''}>❓ Sin clasificar (${N(nSin)})</option>${apCatOpts(MF.cat==='_'?'':MF.cat,false,'',true)}</select>
     <select class="fin" id="mv-t" aria-label="Tipo" onchange="MF.t=this.value;MF.pag=100;apMovsLista()"><option value="">Cargos y abonos</option><option value="g"${MF.t==='g'?' selected':''}>Solo cargos (sale dinero)</option><option value="i"${MF.t==='i'?' selected':''}>Solo abonos (entra dinero)</option><option value="e"${MF.t==='e'?' selected':''}>⚡ Solo extraordinarios</option></select>
     ${apCuentas().length>1?`<select class="fin" id="mv-cta" aria-label="Cuenta" onchange="MF.cta=this.value;MF.pag=100;apMovsLista()"><option value="*">Todas las cuentas</option>${apCuentas().map(c=>`<option value="${esc(c)}"${MF.cta===c?' selected':''}>🏦 ${esc(apCtaLbl(c))}</option>`).join('')}</select>`:''}
+    ${MF.ter?`<button class="chp on" id="mv-ter" title="Quitar este filtro" onclick="MF.ter='';renderMovs()">👤 ${esc(apTercerosTodos().get(MF.ter)||'tercero')} ✕</button>`:''}
     <button class="btn" onclick="apNuevoMov()">➕ Añadir a mano</button>
   </div><div id="mv-sug"></div><div id="mv-list"></div>`;
   apMovsLista();
@@ -1361,11 +1512,11 @@ function apBulkBorrar(){
 /* Ver / editar un movimiento */
 function apEditMov(id){
   const m=apMov(id);if(!m)return;
-  const banco=m.src!=='mano',lote=S.lotes.find(l=>l.id===m.lote);
+  const banco=m.src!=='mano',lote=S.lotes.find(l=>l.id===m.lote),ter=apTercero(m);
   const dato=(l,v)=>v?`<tr><td class="mut" style="width:34%">${l}</td><td>${v}</td></tr>`:'';
   openModal(`<div class="mtitle">✏️ Movimiento<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
     ${banco?`<div class="tbl-wrap"><table>${dato('Fecha',FD(m.f))}${dato('Fecha valor',m.fv&&m.fv!==m.f?FD(m.fv):'')}${dato('Descripción',esc(m.con))}${dato('Movimiento',esc(m.mov))}${dato('Observaciones',esc(m.obs))}
-      ${dato('Importe','<b>'+ES(m.imp)+'</b>'+(m.div&&m.div!=='EUR'?' '+esc(m.div):''))}${dato('Saldo después',m.sal!=null?E(m.sal):'')}${dato('Origen',m.src==='ejemplo'?'Datos de ejemplo':lote?'Importado el '+esc(lote.ts)+' de «'+esc(lote.arch)+'»':'Importado')}</table></div>`
+      ${dato('Importe','<b>'+ES(m.imp)+'</b>'+(m.div&&m.div!=='EUR'?' '+esc(m.div):''))}${dato('Saldo después',m.sal!=null?E(m.sal):'')}${ter?dato('Tercero (Modelo 347)',esc(ter.n)+(ter.nif?' · '+esc(ter.nif):'')+` <button class="lnk" onclick="apTerModal('${esc(ter.id)}')">✏️ cambiar</button>`):''}${dato('Origen',m.src==='ejemplo'?'Datos de ejemplo':lote?'Importado el '+esc(lote.ts)+' de «'+esc(lote.arch)+'»':'Importado')}</table></div>`
     :`<div class="fgrid"><div class="fr"><label for="em-f">Fecha</label><input id="em-f" type="date" value="${m.f}"></div>
       <div class="fr"><label for="em-imp">Importe (€)</label><input id="em-imp" inputmode="decimal" value="${N(Math.abs(m.imp),2)}"></div></div>
       <div class="fgrid"><div class="fr"><label for="em-con">Descripción</label><input id="em-con" value="${esc(m.con)}"></div>
@@ -1415,6 +1566,143 @@ function apNuevoMov(){
 }
 function apExtCampo(on){
   return`<label class="chk"><input type="checkbox" id="em-ext"${on?' checked':''}> <span><b>⚡ Gasto extraordinario</b><span class="hint">Algo puntual que no se repite (p. ej. un pleito o una compra grande). Suma en los totales y en el resultado, pero no cuenta en las medias al mes, en el gráfico mes a mes ni en la comparación entre años.</span></span></label>`;
+}
+/* PRESUPUESTO: lo que la asamblea aprueba para cada año, partida a partida (cuánto se espera ingresar y gastar), y
+   cómo va lo real: ejecutado, diferencia y si una partida va por delante de la parte del año que ha pasado.
+   S.presu = {'2026': {idPartida: euros}}. Lo real sale de apStats (en céntimos). También se ve en el Resumen. */
+let PF={y:null};
+function apPresu(y){return(y&&S.presu[y])||{};}
+function apHayPresu(y){return Object.keys(apPresu(y)).length>0;}
+/* Total presupuestado de un tipo ('i' ingresos · 'g' gastos), en céntimos */
+function apPresuTot(y,t){const pz=apPresu(y);return S.partidas.filter(p=>p.t===t).reduce((s,p)=>s+cents(pz[p.id]||0),0);}
+/* Qué parte del año ha pasado (0-100): los años anteriores, 100; los siguientes, 0 */
+function apAnioPasado(y){
+  const hoy=apHoy(),Y=hoy.slice(0,4);if(y<Y)return 100;if(y>Y)return 0;
+  const d=Date.UTC(+Y,+hoy.slice(5,7)-1,+hoy.slice(8,10)),a=Date.UTC(+Y,0,1),b=Date.UTC(+Y+1,0,1);
+  return(d-a+86400000)/(b-a)*100;
+}
+function apTituloPresu(){return(S.org?S.org+' · ':'')+'Presupuesto '+PF.y;}
+function renderPresupuesto(){
+  const c=document.getElementById('content'),hoyY=apHoy().slice(0,4);
+  const ys=[...new Set([...apAnios(),...Object.keys(S.presu).filter(apHayPresu),hoyY,String(+hoyY+1)])].sort().reverse();
+  if(!PF.y||!ys.includes(PF.y))PF.y=hoyY;
+  const y=PF.y,ant=String(+y-1),st=apStats({y,m:''}),pasa=apAnioPasado(y);
+  const pI=apPresuTot(y,'i'),pG=apPresuTot(y,'g'),hay=apHayPresu(y),realAnt=S.movs.some(m=>m.f.startsWith(ant));
+  const eur=x=>E(x/100),pct=(r,p)=>p>0?P(r/p*100):'—';
+  c.innerHTML=apBannerEjemplo()+`<div class="frow"><div class="chips" role="group" aria-label="Año">${ys.map(a=>`<button class="chp${a===y?' on':''}" onclick="PF.y='${a}';renderPresupuesto()">${a}</button>`).join('')}</div>
+    <span class="sp"></span>
+    ${apHayPresu(ant)?`<button class="btn btn-sm" onclick="apPresuCopiar('${ant}')" title="Poner las mismas cantidades que en ${ant}">📋 Copiar el de ${ant}</button>`:''}
+    ${realAnt?`<button class="btn btn-sm" onclick="apPresuProponer('${ant}')" title="Rellenar cada partida con lo que de verdad se ingresó y se gastó en ${ant} (redondeado a 10 €)">✨ Rellenar con lo real de ${ant}</button>`:''}
+    ${hay?`<button class="btn btn-sm bd-btn" onclick="apPresuBorrar()">🗑 Borrar</button>`:''}
+    <button class="btn btn-sm no-print" onclick="apImprimir(apTituloPresu())">🖨️ Imprimir</button></div>
+    <div class="print-tit">${esc(apTituloPresu())}</div>
+    ${hay?'':`<div class="note">🎯 El <b>presupuesto</b> es lo que se aprueba en la asamblea: cuánto se espera ingresar y gastar en cada partida durante el año. Escribe en cada partida la cantidad de <b>todo el año</b> (o pulsa ${realAnt?'«✨ Rellenar con lo real de '+esc(ant)+'» para empezar desde lo del año anterior':'una de las opciones de arriba'}) y la app lo compara con lo real.</div>`}
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">Ingresos</div><div class="kpi-val pos">${eur(st.i)}</div><div class="kpi-sub">${pI?'de '+eur(pI)+' presupuestados · '+pct(st.i,pI):'sin presupuesto'}</div></div>
+      <div class="kpi"><div class="kpi-label">Gastos</div><div class="kpi-val">${eur(st.g)}</div><div class="kpi-sub">${pG?'de '+eur(pG)+' presupuestados · '+pct(st.g,pG):'sin presupuesto'}</div></div>
+      <div class="kpi"><div class="kpi-label">Resultado previsto</div><div class="kpi-val ${pI-pG<0?'neg':'pos'}">${hay?ES((pI-pG)/100):'—'}</div><div class="kpi-sub">real hasta ahora: ${ES((st.i-st.g)/100)}</div></div>
+      <div class="kpi"><div class="kpi-label">Parte del año que ha pasado</div><div class="kpi-val">${P(pasa)}</div><div class="kpi-sub">${pasa>=100?'año terminado':pasa<=0?'aún no ha empezado':'la rayita de las barras'}</div></div>
+    </div>
+    <div class="tbl-wrap"><div class="tbl-hd"><h3>Ingresos <span class="sub">· presupuesto ${esc(y)}</span></h3></div>${apTablaPresu(y,'i',st,pasa)}</div>
+    <div class="tbl-wrap"><div class="tbl-hd"><h3>Gastos <span class="sub">· presupuesto ${esc(y)}</span></h3></div>${apTablaPresu(y,'g',st,pasa)}</div>
+    <div class="card-bd mut" style="font-size:12px;padding:0 2px">La barra es lo ejecutado (lo real sobre lo presupuestado); la rayita vertical, la parte del año que ha pasado. En gastos, si la barra va muy por delante de la rayita, esa partida va por encima de lo previsto (sale en dorado; en rojo si ya se ha pasado). Las cantidades se guardan al salir de cada casilla.</div>`;
+}
+function apTablaPresu(y,tipo,st,pasa){
+  const pz=apPresu(y),eur=x=>E(x/100);
+  const fila=(p,pres,real)=>{
+    const dif=tipo==='g'?pres-real:real-pres,ej=pres>0?real/pres*100:null;
+    const cls=ej==null?'':tipo==='g'?(ej>100?' pasa':ej>pasa+10&&pasa<100?' alto':''):(ej>=100?' ok':'');
+    return`<tr${p?'':' class="unk"'}><td>${p?esc(p.e+' '+p.n):'❓ Sin clasificar'}</td>
+      <td class="tn">${p?`<input class="pz-in" id="pz-${esc(p.id)}" inputmode="decimal" aria-label="Presupuesto de ${esc(p.n)}" value="${pres?esc(N(pres/100,2)):''}" placeholder="—" onchange="apPresuSet('${esc(y)}','${esc(p.id)}',this.value)">`:'<span class="mut">—</span>'}</td>
+      <td class="tn">${real?eur(real):'<span class="mut">—</span>'}</td>
+      <td class="tn ${pres||real?(dif<0?'neg':'pos'):'mut'}"${!pres&&real?' title="Sin presupuesto"':''}>${pres||real?ES(dif/100):'—'}</td>
+      <td class="ejc">${ej==null?'<span class="mut">—</span>':`<div class="ejw"><div class="ej${cls}"><i style="width:${Math.min(100,ej)}%"></i>${pasa>0&&pasa<100?`<b style="left:${pasa}%"></b>`:''}</div><span class="tn">${P(ej)}</span></div>`}</td></tr>`;
+  };
+  const pars=S.partidas.filter(p=>p.t===tipo);
+  let rows=pars.map(p=>fila(p,cents(pz[p.id]||0),(st.par[p.id]||{t:0}).t)).join('');
+  if(st.par['_'+tipo])rows+=fila(null,0,st.par['_'+tipo].t);
+  const tp=apPresuTot(y,tipo),tr=tipo==='g'?st.g:st.i,td=tipo==='g'?tp-tr:tr-tp;
+  return`<table class="pz-tbl"><thead><tr><th>Partida</th><th class="tn">Presupuesto</th><th class="tn">Real</th><th class="tn" title="${tipo==='g'?'Lo que queda por gastar (en rojo, lo que se ha pasado)':'Lo que se ha ingresado de más (en rojo, lo que falta)'}">${tipo==='g'?'Queda':'Diferencia'}</th><th>Ejecutado</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td>Total ${tipo==='g'?'gastos':'ingresos'}</td><td class="tn">${eur(tp)}</td><td class="tn">${eur(tr)}</td><td class="tn ${tp?(td<0?'neg':'pos'):''}">${tp?ES(td/100):'—'}</td><td>${tp?P(tr/tp*100):''}</td></tr></tfoot></table>`;
+}
+function apPresuSet(y,pid,v){
+  const t=String(v||'').trim(),n=t?apNumero(t):0;
+  if(n==null){toast('No entiendo esa cantidad: escribe solo el número, p. ej. 1.500 o 1500,50',false);renderPresupuesto();return;}
+  const pz=S.presu[y]||(S.presu[y]={});
+  if(n)pz[pid]=r2(Math.abs(n));else delete pz[pid];
+  if(!Object.keys(pz).length)delete S.presu[y];
+  stor();
+  /* se vuelve a dibujar cuando el cursor ya ha pasado a la casilla siguiente, y se le devuelve allí */
+  setTimeout(()=>{const a=document.activeElement,id=a&&a.id;renderPresupuesto();const b=id&&document.getElementById(id);if(b){b.focus();if(b.select)b.select();}},0);
+}
+function apPresuCopiar(desde){
+  const hacer=()=>{S.presu[PF.y]={...apPresu(desde)};stor();renderPresupuesto();toast('📋 Copiado el presupuesto de '+desde);};
+  if(apHayPresu(PF.y))apConfirm('📋 Copiar el presupuesto de '+desde,'El presupuesto de '+esc(PF.y)+' se sustituye por el de '+esc(desde)+'.','Copiar',hacer);else hacer();
+}
+function apPresuProponer(desde){
+  const st=apStats({y:desde,m:''}),pz={};
+  S.partidas.filter(p=>p.t!=='x').forEach(p=>{const v=(st.par[p.id]||{t:0}).t;if(v>0)pz[p.id]=Math.max(10,Math.round(v/1000)*10);});
+  const hacer=()=>{S.presu[PF.y]=pz;if(!Object.keys(pz).length)delete S.presu[PF.y];stor();renderPresupuesto();toast('✨ Presupuesto de '+PF.y+' rellenado con lo real de '+desde+': ajústalo a lo que se apruebe');};
+  if(apHayPresu(PF.y))apConfirm('✨ Rellenar con lo real de '+desde,'El presupuesto de '+esc(PF.y)+' se sustituye por lo que de verdad se ingresó y se gastó en '+esc(desde)+' en cada partida (redondeado a 10 €).','Rellenar',hacer);else hacer();
+}
+function apPresuBorrar(){
+  apConfirm('🗑 Borrar el presupuesto','Se borra el presupuesto de '+esc(PF.y)+'. Puedes recuperarlo con ↩️ Deshacer hasta que guardes.','Borrar',()=>{delete S.presu[PF.y];stor();renderPresupuesto();toast('🗑 Presupuesto borrado');},true);
+}
+/* MODELO 347: los terceros (proveedores, entidades…) con los que la asociación ha tenido más de 3.005,06 € de
+   operaciones en el año, por separado lo pagado (clave A) y lo cobrado (clave B), con el desglose por trimestres
+   que pide el modelo. Lo presenta la gestoría en febrero del año siguiente: aquí se prepara la lista (nombre, NIF e
+   importes) y se copia para enviársela. Los cálculos están en src/nucleo/terceros.js (ap347). */
+let M347={y:null};
+function apTitulo347(){return(S.org?S.org+' · ':'')+'Modelo 347 de '+M347.y;}
+function render347(){
+  const c=document.getElementById('content');
+  if(!S.movs.length){c.innerHTML=`<div class="note">Todavía no hay movimientos. <button class="lnk" onclick="goTab('importar')">Importa el extracto del banco</button> y aquí verás a quién se ha pagado más de ${E(AP_UMBRAL_347)} en el año.</div>`;return;}
+  const an=apAnios(),pasado=String(+apHoy().slice(0,4)-1);
+  if(!M347.y||!an.includes(M347.y))M347.y=an.includes(pasado)?pasado:an[0];
+  const y=M347.y,fs=ap347(y),umb=cents(AP_UMBRAL_347);
+  const dec=fs.filter(f=>f.tot>umb&&!f.t.no),bajo=fs.filter(f=>f.tot<=umb&&!f.t.no),no=fs.filter(f=>f.t.no);
+  const sinNif=dec.filter(f=>!f.t.nif).length,noCuentan=S.partidas.filter(p=>p.n347&&p.t!=='x');
+  const completo=y<apHoy().slice(0,4);
+  c.innerHTML=apBannerEjemplo()+`<div class="frow"><div class="chips" role="group" aria-label="Año">${an.map(a=>`<button class="chp${a===y?' on':''}" onclick="M347.y='${a}';render347()">${a}</button>`).join('')}</div>
+    <span class="sp"></span>${dec.length?`<button class="btn btn-sm" id="c347" onclick="apCopiar347()">📋 Copiar la lista para la gestoría</button>`:''}
+    <button class="btn btn-sm no-print" onclick="apImprimir(apTitulo347())">🖨️ Imprimir</button></div>
+    <div class="print-tit">${esc(apTitulo347())}</div>
+    <div class="note">🧾 El <b>Modelo 347</b> declara cada año a quién se ha pagado (o de quién se ha cobrado) <b>más de ${E(AP_UMBRAL_347)}</b> en total. Lo presenta la gestoría en febrero del año siguiente, con el NIF de cada uno y lo de cada trimestre. Aquí tienes la cuenta hecha${completo?'':` (el año ${esc(y)} aún no ha terminado: la lista puede cambiar)`}. Pulsa ✏️ para poner el nombre y el NIF o para marcar que uno no se declara; pulsa en la fila para ver sus movimientos. <b>Qué va o no en el 347 lo confirma la gestoría.</b>
+      ${noCuentan.length?`<div style="margin-top:6px">No se cuentan las partidas ${noCuentan.map(p=>'«'+esc(p.e+' '+p.n)+'»').join(', ')} (cámbialo en <button class="lnk" onclick="goTab('ajustes')">⚙️ Ajustes</button>), ni los movimientos internos.</div>`:''}</div>
+    <div class="kpi-grid"><div class="kpi"><div class="kpi-label">A declarar en ${esc(y)}</div><div class="kpi-val${dec.length?' gold':''}">${N(dec.length)}</div><div class="kpi-sub">${dec.length?(dec.length===1?'tercero':'terceros')+' por encima de '+E(AP_UMBRAL_347):'nadie pasa de '+E(AP_UMBRAL_347)}</div></div>
+      <div class="kpi"><div class="kpi-label">Importe a declarar</div><div class="kpi-val">${E(dec.reduce((s,f)=>s+f.tot,0)/100)}</div><div class="kpi-sub">${N(dec.filter(f=>f.cl==='A').length)} de pagos (A) · ${N(dec.filter(f=>f.cl==='B').length)} de cobros (B)</div></div>
+      <div class="kpi${sinNif?' warn':''}"><div class="kpi-label">Sin NIF</div><div class="kpi-val${sinNif?' gold':''}">${N(sinNif)}</div><div class="kpi-sub">${sinNif?'ponlo con ✏️ antes de enviarlo':'todos tienen NIF ✓'}</div></div></div>
+    <div class="tbl-wrap"><div class="tbl-hd"><h3>Terceros a declarar <span class="sub">· más de ${E(AP_UMBRAL_347)} en ${esc(y)}</span></h3></div>
+      ${dec.length?apTabla347(dec,'dec'):`<div class="card-bd mut">En ${esc(y)} ningún tercero pasa de ${E(AP_UMBRAL_347)} (con las partidas que cuentan).</div>`}</div>
+    ${bajo.length?`<details class="tbl-wrap"><summary class="tbl-hd" style="cursor:pointer"><h3>No llegan a ${E(AP_UMBRAL_347)} <span class="sub">· ${N(bajo.length)} · no se declaran</span></h3></summary>${apTabla347(bajo,'bajo')}</details>`:''}
+    ${no.length?`<details class="tbl-wrap"><summary class="tbl-hd" style="cursor:pointer"><h3>Marcados «no se declara» <span class="sub">· ${N(no.length)}</span></h3></summary>${apTabla347(no,'no')}</details>`:''}`;
+}
+function apTabla347(fs,tipo){
+  const umb=cents(AP_UMBRAL_347),y=M347.y;
+  const est=f=>tipo==='dec'?`<span class="badge bw">Declarar</span>${f.t.nif?'':' <span class="kol" title="Falta el NIF">⚠ sin NIF</span>'}`:tipo==='no'?`<span class="mut">No se declara${f.t.mot?': '+esc(f.t.mot):''}</span>`:`<span class="mut">No llega</span>`;
+  const sub=f=>[f.t.e&&f.t.n!==apTerLbl(f.t.k)&&f.t.e.claves.length===1?apTerLbl(f.t.e.claves[0]):'',f.t.e&&f.t.e.claves.length>1?N(f.t.e.claves.length)+' formas en el banco':'',f.sin?N(f.sin)+' sin clasificar':''].filter(Boolean).join(' · ');
+  const tot=fs.reduce((s,f)=>s+f.tot,0),tq=[0,1,2,3].map(i=>fs.reduce((s,f)=>s+f.q[i],0));
+  return`<div style="overflow-x:auto"><table class="t347"><thead><tr><th>Tercero</th><th>NIF</th><th title="A: lo que se le ha pagado (compras y gastos) · B: lo que se le ha cobrado (ingresos)">Clave</th><th class="tn">1.er trim.</th><th class="tn">2.º trim.</th><th class="tn">3.er trim.</th><th class="tn">4.º trim.</th><th class="tn">Total ${esc(y)}</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${fs.map(f=>`<tr class="cat-row${tipo==='dec'&&!f.t.nif?' falta':''}" onclick="goMovs({ter:'${esc(f.t.id)}',y:'${y}'})" title="Ver sus movimientos de ${esc(y)}">
+      <td><b>${esc(f.t.n)}</b>${sub(f)?`<small class="mut" style="display:block">${esc(sub(f))}</small>`:''}</td><td class="mono">${f.t.nif?esc(f.t.nif):'<span class="mut">—</span>'}</td>
+      <td title="${f.cl==='A'?'Pagos: compras y gastos':'Cobros: ingresos'}">${f.cl} · ${f.cl==='A'?'pagos':'cobros'}</td>
+      ${f.q.map(v=>`<td class="tn">${v?E(v/100):'<span class="mut">—</span>'}</td>`).join('')}<td class="tn"><b>${E(f.tot/100)}</b></td>
+      <td>${est(f)}</td><td class="acts-c"><button class="ico-btn" title="Nombre, NIF, juntar o no declarar" onclick="event.stopPropagation();apTerModal('${esc(f.t.id)}')">✏️</button></td></tr>`).join('')}
+    </tbody>${fs.length>1?`<tfoot><tr><td colspan="3">Total</td>${tq.map(v=>`<td class="tn">${E(v/100)}</td>`).join('')}<td class="tn">${E(tot/100)}</td><td colspan="2"></td></tr></tfoot>`:''}</table></div>`;
+}
+/* Texto para la gestoría: una línea por tercero (NIF, nombre, clave, trimestres y total), separado por tabuladores
+   para que se pueda pegar en un Excel o en un correo */
+function apTexto347(y){
+  const umb=cents(AP_UMBRAL_347),fs=ap347(y).filter(f=>f.tot>umb&&!f.t.no),n=v=>N(v/100,2);
+  return[`Modelo 347 de ${y}${S.org?' · '+S.org:''}`,['NIF','Nombre','Clave','1.er trimestre','2.º trimestre','3.er trimestre','4.º trimestre','Total'].join('\t'),
+    ...fs.map(f=>[f.t.nif||'(falta el NIF)',f.t.n,f.cl==='A'?'A (pagos)':'B (cobros)',...f.q.map(n),n(f.tot)].join('\t'))].join('\n');
+}
+async function apCopiar347(){
+  const txt=apTexto347(M347.y);
+  try{await navigator.clipboard.writeText(txt);toast('📋 Lista copiada: pégala en un correo o en un Excel para la gestoría');}
+  catch(e){openModal(`<div class="mtitle">📋 Lista para la gestoría<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext" style="margin-bottom:10px">No he podido copiarla sola: selecciónala (Ctrl+A) y cópiala (Ctrl+C).</p><div class="fr"><textarea id="t347" rows="10" readonly>${esc(txt)}</textarea></div>`);
+    const t=document.getElementById('t347');if(t){t.focus();t.select();}}
 }
 /* IMPORTAR · LEER EL ARCHIVO: Excel (.xlsx / .xls, con SheetJS), PDF (con pdf.js), CSV o tabla HTML → filas de celdas
    El lector de Excel (SheetJS 0.18.5, el mismo que usa Portfolio Manager) se descarga solo cuando hace falta. */
@@ -2098,10 +2386,11 @@ function renderAjustes(){
       <td><input class="nm" id="par-n-${esc(p.id)}" value="${esc(p.n)}" aria-label="Nombre de la partida" onchange="apParSet('${esc(p.id)}','n',this.value)"></td>
       <td><select aria-label="Tipo" onchange="apParSet('${esc(p.id)}','t',this.value)">${Object.entries(AP_TIPOS).map(([t,n])=>`<option value="${t}"${p.t===t?' selected':''}>${n}</option>`).join('')}</select></td>
       <td class="tn">${N(np(p.id))}</td><td class="tn mut">${N(cs.reduce((s,k)=>s+(nr[k.id]||0),0))}</td>
+      <td class="c347">${p.t==='x'?'<span class="mut">—</span>':`<input type="checkbox" aria-label="Cuenta para el Modelo 347" title="Cuenta para el Modelo 347" ${p.n347?'':'checked'} onchange="apParSet('${esc(p.id)}','n347',this.checked?0:1)">`}</td>
       <td class="acts-c"><button class="ico-btn" title="Subir" ${i===0?'disabled':''} onclick="apParMover('${esc(p.id)}',-1)">⬆️</button><button class="ico-btn" title="Bajar" ${i===S.partidas.length-1?'disabled':''} onclick="apParMover('${esc(p.id)}',1)">⬇️</button><button class="ico-btn" title="Añadir un concepto a esta partida" onclick="apCatNueva('${esc(p.id)}')">➕</button><button class="ico-btn" title="Borrar la partida" onclick="apParBorrar('${esc(p.id)}')">🗑</button></td></tr>
     ${cs.map(k=>`<tr class="sub-aj"><td></td><td><input class="nm" id="cat-n-${esc(k.id)}" value="${esc(k.n)}" aria-label="Nombre del concepto" onchange="apCatSet('${esc(k.id)}','n',this.value)"></td>
       <td><select aria-label="Partida del concepto" title="Cambiar de partida" onchange="apCatSet('${esc(k.id)}','p',this.value)">${S.partidas.map(q=>`<option value="${esc(q.id)}"${q.id===k.p?' selected':''}>${esc(q.e+' '+q.n)}</option>`).join('')}</select></td>
-      <td class="tn">${N(nm[k.id]||0)}</td><td class="tn mut">${N(nr[k.id]||0)}</td>
+      <td class="tn">${N(nm[k.id]||0)}</td><td class="tn mut">${N(nr[k.id]||0)}</td><td></td>
       <td class="acts-c"><button class="ico-btn" title="Borrar el concepto" onclick="apCatBorrar('${esc(k.id)}')">🗑</button></td></tr>`).join('')}`;
   }).join('');
   c.innerHTML=`<div class="two"><div class="card"><div class="tbl-hd"><h3>🏛️ La asociación</h3></div><div class="card-bd">
@@ -2117,12 +2406,14 @@ function renderAjustes(){
       <p class="mut" style="font-size:12px;margin-top:12px">Contabilidad APLO · Rev. ${esc(String(AP_VER).replace(/^rev/i,''))} · ${esc(AP_DATE)} · ${N(S.movs.length)} movimientos · ${N(S.reglas.length)} filtros</p>
     </div></div></div>
     <div class="tbl-wrap"><div class="tbl-hd"><h3>📚 Partidas y conceptos <span class="sub">· ${N(S.partidas.length)} partidas · ${N(S.cats.length)} conceptos</span></h3><button class="btn btn-sm" onclick="apParNueva()">➕ Nueva partida</button></div>
-    <table class="cat-tbl"><thead><tr><th>Icono</th><th>Partida / concepto</th><th>Tipo / partida</th><th class="tn">Movimientos</th><th class="tn">Filtros</th><th></th></tr></thead><tbody>${filas}</tbody></table>
-    <div class="card-bd mut" style="font-size:12px">El orden de las partidas es el del Resumen. «No cuenta» sirve para los traspasos entre cuentas propias de la asociación: no suman ni como gasto ni como ingreso.</div></div>`;
+    <table class="cat-tbl"><thead><tr><th>Icono</th><th>Partida / concepto</th><th>Tipo / partida</th><th class="tn">Movimientos</th><th class="tn">Filtros</th><th title="Si la partida cuenta para el Modelo 347 (🧾)">347</th><th></th></tr></thead><tbody>${filas}</tbody></table>
+    <div class="card-bd mut" style="font-size:12px">El orden de las partidas es el del Resumen. «No cuenta» sirve para los traspasos entre cuentas propias de la asociación: no suman ni como gasto ni como ingreso. La casilla «347» dice si los pagos y cobros de esa partida cuentan para el Modelo 347 (de entrada no cuentan las cuotas, las subvenciones y donativos ni los impuestos; confírmalo con la gestoría).</div></div>`;
 }
 function apAjOrg(v){v=String(v||'').trim().slice(0,80);S.org=v||'APLO';stor();renderAjustes();toast('✓ Nombre guardado');}
 function apParSet(id,k,v){
-  const p=apPar(id);if(!p)return;v=String(v||'').trim();
+  const p=apPar(id);if(!p)return;
+  if(k==='n347'){p.n347=v?1:0;stor();toast(p.n347?'«'+p.n+'» ya no cuenta para el Modelo 347':'«'+p.n+'» cuenta para el Modelo 347');return;}
+  v=String(v||'').trim();
   if(k==='n'&&!v){toast('La partida necesita un nombre',false);renderAjustes();return;}
   if(k==='e')v=Array.from(v||'🏷️').slice(0,2).join('');
   if(k==='n')v=v.slice(0,60);

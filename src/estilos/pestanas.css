@@ -115,7 +115,26 @@ tr.off td{opacity:.5}
 .prev-list table td{padding:5px 10px;font-size:12px}
 .sug{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 
+/* Presupuesto */
+.pz-in{width:120px;text-align:right;font-family:var(--fmono);font-size:13px;background:var(--srf2);border:1px solid var(--bdr);border-radius:6px;color:var(--tx);padding:5px 8px}
+.pz-in:focus{outline:none;border-color:var(--gold)}
+.pz-tbl td.ejc{width:30%;min-width:170px}
+.ejw{display:flex;align-items:center;gap:10px}
+.pz-tbl tr.unk td{color:var(--tx3)}
+.ej{position:relative;flex:1;height:10px;background:var(--srf2);border-radius:4px;min-width:90px}
+.ej i{display:block;height:100%;background:var(--s1);border-radius:4px}
+.ej.ok i{background:var(--pos)}.ej.alto i{background:var(--gold)}.ej.pasa i{background:var(--neg)}
+.ej b{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--tx2)}
+
+/* Modelo 347 */
+.t347 td{white-space:nowrap}
+.t347 tr.falta td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
+ul.ter-claves{list-style:none;display:grid;gap:6px;margin-bottom:14px}
+ul.ter-claves li{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13px;overflow-wrap:anywhere}
+
 /* Ajustes */
+.cat-tbl td.c347{text-align:center}
+.cat-tbl td.c347 input{width:16px;height:16px;accent-color:var(--gold)}
 .cat-tbl tr.par-aj td{background:var(--srf2)}
 .cat-tbl tr.sub-aj td:nth-child(2){padding-left:30px}
 .cat-tbl select{max-width:240px}
@@ -144,4 +163,6 @@ tr.off td{opacity:.5}
   .kpi{padding:8px}.kpi-val{font-size:15px}
   .fig{height:200px}
   details:not([open]){display:none}
+  .pz-in{border:none;background:none;padding:0}
+  .acts-c{display:none}
 }

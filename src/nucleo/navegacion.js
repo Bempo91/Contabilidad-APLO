@@ -2,6 +2,8 @@
 const AP_TABS=[
   {id:'resumen',ico:'📊',n:'Resumen',fn:()=>renderResumen()},
   {id:'movs',ico:'📋',n:'Movimientos',fn:()=>renderMovs()},
+  {id:'presu',ico:'🎯',n:'Presupuesto',fn:()=>renderPresupuesto()},
+  {id:'m347',ico:'🧾',n:'Modelo 347',fn:()=>render347()},
   {id:'importar',ico:'📥',n:'Importar extracto',fn:()=>renderImportar()},
   {id:'filtros',ico:'🪄',n:'Filtros',fn:()=>renderFiltros()},
   {id:'ajustes',ico:'⚙️',n:'Ajustes',fn:()=>renderAjustes()},

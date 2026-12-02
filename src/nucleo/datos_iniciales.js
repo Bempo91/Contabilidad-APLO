@@ -23,6 +23,10 @@ const AP_PARTIDAS=[
   ['ogas','📦','Otros gastos','g'],
   ['mint','🔁','Movimientos internos','x'],
 ].map(([id,e,n,t])=>({id,e,n,t}));
+/* Partidas que de entrada NO cuentan para el Modelo 347 (se puede cambiar en Ajustes): las cuotas de los afiliados,
+   las subvenciones y donativos, los impuestos y tasas y los movimientos internos no son compras ni ventas a un
+   proveedor. Lo que va o no en el 347 lo confirma la gestoría. */
+const AP_NO347=['cuotas','subv','impu','mint'];
 const AP_CONCEPTOS=[
   // [id, partida, nombre]
   ['cuo_nom','cuotas','Cuotas descontadas en nómina'],

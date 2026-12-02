@@ -10,10 +10,11 @@ function renderAjustes(){
       <td><input class="nm" id="par-n-${esc(p.id)}" value="${esc(p.n)}" aria-label="Nombre de la partida" onchange="apParSet('${esc(p.id)}','n',this.value)"></td>
       <td><select aria-label="Tipo" onchange="apParSet('${esc(p.id)}','t',this.value)">${Object.entries(AP_TIPOS).map(([t,n])=>`<option value="${t}"${p.t===t?' selected':''}>${n}</option>`).join('')}</select></td>
       <td class="tn">${N(np(p.id))}</td><td class="tn mut">${N(cs.reduce((s,k)=>s+(nr[k.id]||0),0))}</td>
+      <td class="c347">${p.t==='x'?'<span class="mut">—</span>':`<input type="checkbox" aria-label="Cuenta para el Modelo 347" title="Cuenta para el Modelo 347" ${p.n347?'':'checked'} onchange="apParSet('${esc(p.id)}','n347',this.checked?0:1)">`}</td>
       <td class="acts-c"><button class="ico-btn" title="Subir" ${i===0?'disabled':''} onclick="apParMover('${esc(p.id)}',-1)">⬆️</button><button class="ico-btn" title="Bajar" ${i===S.partidas.length-1?'disabled':''} onclick="apParMover('${esc(p.id)}',1)">⬇️</button><button class="ico-btn" title="Añadir un concepto a esta partida" onclick="apCatNueva('${esc(p.id)}')">➕</button><button class="ico-btn" title="Borrar la partida" onclick="apParBorrar('${esc(p.id)}')">🗑</button></td></tr>
     ${cs.map(k=>`<tr class="sub-aj"><td></td><td><input class="nm" id="cat-n-${esc(k.id)}" value="${esc(k.n)}" aria-label="Nombre del concepto" onchange="apCatSet('${esc(k.id)}','n',this.value)"></td>
       <td><select aria-label="Partida del concepto" title="Cambiar de partida" onchange="apCatSet('${esc(k.id)}','p',this.value)">${S.partidas.map(q=>`<option value="${esc(q.id)}"${q.id===k.p?' selected':''}>${esc(q.e+' '+q.n)}</option>`).join('')}</select></td>
-      <td class="tn">${N(nm[k.id]||0)}</td><td class="tn mut">${N(nr[k.id]||0)}</td>
+      <td class="tn">${N(nm[k.id]||0)}</td><td class="tn mut">${N(nr[k.id]||0)}</td><td></td>
       <td class="acts-c"><button class="ico-btn" title="Borrar el concepto" onclick="apCatBorrar('${esc(k.id)}')">🗑</button></td></tr>`).join('')}`;
   }).join('');
   c.innerHTML=`<div class="two"><div class="card"><div class="tbl-hd"><h3>🏛️ La asociación</h3></div><div class="card-bd">
@@ -29,12 +30,14 @@ function renderAjustes(){
       <p class="mut" style="font-size:12px;margin-top:12px">Contabilidad APLO · Rev. ${esc(String(AP_VER).replace(/^rev/i,''))} · ${esc(AP_DATE)} · ${N(S.movs.length)} movimientos · ${N(S.reglas.length)} filtros</p>
     </div></div></div>
     <div class="tbl-wrap"><div class="tbl-hd"><h3>📚 Partidas y conceptos <span class="sub">· ${N(S.partidas.length)} partidas · ${N(S.cats.length)} conceptos</span></h3><button class="btn btn-sm" onclick="apParNueva()">➕ Nueva partida</button></div>
-    <table class="cat-tbl"><thead><tr><th>Icono</th><th>Partida / concepto</th><th>Tipo / partida</th><th class="tn">Movimientos</th><th class="tn">Filtros</th><th></th></tr></thead><tbody>${filas}</tbody></table>
-    <div class="card-bd mut" style="font-size:12px">El orden de las partidas es el del Resumen. «No cuenta» sirve para los traspasos entre cuentas propias de la asociación: no suman ni como gasto ni como ingreso.</div></div>`;
+    <table class="cat-tbl"><thead><tr><th>Icono</th><th>Partida / concepto</th><th>Tipo / partida</th><th class="tn">Movimientos</th><th class="tn">Filtros</th><th title="Si la partida cuenta para el Modelo 347 (🧾)">347</th><th></th></tr></thead><tbody>${filas}</tbody></table>
+    <div class="card-bd mut" style="font-size:12px">El orden de las partidas es el del Resumen. «No cuenta» sirve para los traspasos entre cuentas propias de la asociación: no suman ni como gasto ni como ingreso. La casilla «347» dice si los pagos y cobros de esa partida cuentan para el Modelo 347 (de entrada no cuentan las cuotas, las subvenciones y donativos ni los impuestos; confírmalo con la gestoría).</div></div>`;
 }
 function apAjOrg(v){v=String(v||'').trim().slice(0,80);S.org=v||'APLO';stor();renderAjustes();toast('✓ Nombre guardado');}
 function apParSet(id,k,v){
-  const p=apPar(id);if(!p)return;v=String(v||'').trim();
+  const p=apPar(id);if(!p)return;
+  if(k==='n347'){p.n347=v?1:0;stor();toast(p.n347?'«'+p.n+'» ya no cuenta para el Modelo 347':'«'+p.n+'» cuenta para el Modelo 347');return;}
+  v=String(v||'').trim();
   if(k==='n'&&!v){toast('La partida necesita un nombre',false);renderAjustes();return;}
   if(k==='e')v=Array.from(v||'🏷️').slice(0,2).join('');
   if(k==='n')v=v.slice(0,60);

@@ -70,9 +70,10 @@ function renderResumen(){
   if(!S.movs.length){c.innerHTML=apBienvenida();return;}
   const filtros=apResumenFiltros(),f={y:RF.y,m:RF.m};
   const st=apStats(f),eur=x=>E(x/100),res=st.i-st.g,sal=apSaldos(f),sinG=st.cat._g?st.cat._g.t:0,sinI=st.cat._i?st.cat._i.t:0;
+  const conPz=apResumenConPresu(),pzI=conPz?apPresuTot(RF.y,'i'):0,pzG=conPz?apPresuTot(RF.y,'g'):0;
   const kpis=`<div class="kpi-grid">
-    <div class="kpi"><div class="kpi-label">Ingresos</div><div class="kpi-val pos">${eur(st.i)}</div><div class="kpi-sub">${esc(apPeriodoTxt())}</div></div>
-    <div class="kpi"><div class="kpi-label">Gastos</div><div class="kpi-val">${eur(st.g)}</div><div class="kpi-sub">${st.ge?'⚡ '+eur(st.ge)+' extraordinarios':st.nMeses>1?'media '+eur(st.g/st.nMeses)+' al mes':'&nbsp;'}</div></div>
+    <div class="kpi"><div class="kpi-label">Ingresos</div><div class="kpi-val pos">${eur(st.i)}</div><div class="kpi-sub">${pzI?'de '+eur(pzI)+' presupuestados · '+P(st.i/pzI*100):esc(apPeriodoTxt())}</div></div>
+    <div class="kpi"><div class="kpi-label">Gastos</div><div class="kpi-val">${eur(st.g)}</div><div class="kpi-sub">${pzG?'de '+eur(pzG)+' presupuestados · '+P(st.g/pzG*100):st.ge?'⚡ '+eur(st.ge)+' extraordinarios':st.nMeses>1?'media '+eur(st.g/st.nMeses)+' al mes':'&nbsp;'}</div></div>
     <div class="kpi"><div class="kpi-label">Resultado</div><div class="kpi-val ${res<0?'neg':'pos'}">${ES(res/100)}</div><div class="kpi-sub">${res<0?'déficit':'superávit'} · ingresos − gastos</div></div>
     <div class="kpi"><div class="kpi-label">Saldo en el banco</div><div class="kpi-val">${sal?E(sal.fin):'—'}</div><div class="kpi-sub">${sal?'el '+FD(sal.ff)+(sal.n>1?' · '+N(sal.n)+' cuentas':''):'sin saldos del banco'}</div></div>
     <div class="kpi clk${st.nSin?' warn':''}" onclick="goMovs({cat:'_',y:RF.y,m:RF.m})" title="Ver los movimientos sin clasificar"><div class="kpi-label">Sin clasificar</div><div class="kpi-val${st.nSin?' gold':''}">${N(st.nSin)}</div><div class="kpi-sub">${st.nSin?[sinG?eur(sinG)+' de gasto':'',sinI?eur(sinI)+' de ingreso':''].filter(Boolean).join(' · ')+' por clasificar':'todo clasificado ✓'}</div></div>
@@ -119,29 +120,34 @@ function apEstadoHTML(st,sal){
   return`<div class="tbl-wrap" id="estado">${cab}<table class="est-tbl"><tbody>${h}</tbody></table>
     <div class="card-bd"><span class="${ok?'okl':'kol'}">${ok?'✓ Coincide con el saldo que da el banco ('+E(sal.fin)+'): no falta ningún movimiento.':'⚠ El banco da '+E(sal.fin)+' ('+ES(dif/100)+' de diferencia): puede faltar algún movimiento.'}</span></div></div>`;
 }
-/* Tabla de ingresos o de gastos: una fila por partida y, debajo, sus conceptos (si RF.det) */
+/* ¿Se enseña el presupuesto en el Resumen? Solo viendo un año entero que tenga presupuesto */
+function apResumenConPresu(){return!!(RF.y&&!RF.m&&apHayPresu(RF.y));}
+/* Tabla de ingresos o de gastos: una fila por partida y, debajo, sus conceptos (si RF.det). Con presupuesto,
+   dos columnas más en las filas de partida: lo presupuestado y cuánto se ha ejecutado. */
 function apTablaCuentas(st,tipo){
-  const tot=tipo==='g'?st.g:st.i,med=st.nMeses>1,eur=x=>E(x/100);
+  const tot=tipo==='g'?st.g:st.i,med=st.nMeses>1,eur=x=>E(x/100),conPz=apResumenConPresu(),pz=conPz?apPresu(RF.y):{};
+  const pzCel=(cls,pid,o)=>{if(!conPz)return'';if(cls!=='par'||pid[0]==='_')return'<td></td><td></td>';const v=cents(pz[pid]||0);return v?`<td class="tn">${eur(v)}</td><td class="tn${tipo==='g'&&o.t>v?' neg':''}">${P(o.t/v*100)}</td>`:'<td class="tn mut">—</td><td></td>';};
   const pars=S.partidas.filter(p=>p.t===tipo&&st.par[p.id]).map(p=>p.id);
   if(st.par['_'+tipo])pars.push('_'+tipo);
   if(!pars.length)return'<div class="card-bd mut">No hay '+(tipo==='g'?'gastos':'ingresos')+' en '+esc(apPeriodoTxt())+'.</div>';
   const mx=Math.max(1,...pars.map(id=>st.par[id].t));
   const per=`y:RF.y,m:RF.m,t:'${tipo}'`;
-  const fila=(cls,nom,o,click,unk)=>`<tr class="cat-row ${cls}" onclick="${click}">
+  const fila=(cls,nom,o,click,unk,pid)=>`<tr class="cat-row ${cls}" onclick="${click}">
       <td><span class="cat-name">${nom}</span></td>
       <td class="barc"><div class="hb${unk?' unk':''}${cls==='sub'?' sb':''}"><i style="width:${Math.max(0,o.t)/mx*100}%"></i></div></td>
       <td class="tn">${cls==='par'?'<b>'+eur(o.t)+'</b>':eur(o.t)}</td><td class="tn mut">${tot>0?P(o.t/tot*100):''}</td>
-      ${med?`<td class="tn mut">${eur((o.t-o.e)/st.nMeses)}${o.e?' ⚡':''}</td>`:''}<td class="tn mut">${N(o.n)}</td></tr>`;
+      ${med?`<td class="tn mut">${eur((o.t-o.e)/st.nMeses)}${o.e?' ⚡':''}</td>`:''}<td class="tn mut">${N(o.n)}</td>${pzCel(cls,pid||'_',o)}</tr>`;
   const rows=pars.map(pid=>{
-    if(pid[0]==='_')return fila('par','❓ Sin clasificar',st.par[pid],`goMovs({cat:'_',${per}})`,true);
+    if(pid[0]==='_')return fila('par','❓ Sin clasificar',st.par[pid],`goMovs({cat:'_',${per}})`,true,pid);
     const p=apPar(pid);
-    let h=fila('par',esc(p.e+' '+p.n),st.par[pid],`goMovs({cat:'p:${esc(pid)}',${per}})`);
+    let h=fila('par',esc(p.e+' '+p.n),st.par[pid],`goMovs({cat:'p:${esc(pid)}',${per}})`,false,pid);
     if(RF.det)S.cats.filter(c=>c.p===pid&&st.cat[c.id]).forEach(c=>{h+=fila('sub',esc(c.n),st.cat[c.id],`goMovs({cat:'${esc(c.id)}',${per}})`);});
     return h;
   }).join('');
   const nMov=pars.reduce((s,id)=>s+st.par[id].n,0),te=tipo==='g'?st.ge:0;
-  return`<table><thead><tr><th>Partida${RF.det?' y concepto':''}</th><th></th><th class="tn">Total</th><th class="tn">%</th>${med?'<th class="tn">Media/mes</th>':''}<th class="tn">Movs.</th></tr></thead>
-    <tbody>${rows}</tbody><tfoot><tr><td>Total ${tipo==='g'?'gastos':'ingresos'}</td><td></td><td class="tn">${eur(tot)}</td><td class="tn">100 %</td>${med?`<td class="tn">${eur((tot-te)/st.nMeses)}</td>`:''}<td class="tn">${N(nMov)}</td></tr></tfoot></table>${med&&te?'<div class="card-bd mut" style="font-size:12px">⚡ La media al mes no cuenta los gastos extraordinarios.</div>':''}`;
+  const tpz=conPz?apPresuTot(RF.y,tipo):0;
+  return`<table><thead><tr><th>Partida${RF.det?' y concepto':''}</th><th></th><th class="tn">Total</th><th class="tn">%</th>${med?'<th class="tn">Media/mes</th>':''}<th class="tn">Movs.</th>${conPz?'<th class="tn" title="Presupuesto del año (🎯 Presupuesto)">Presupuesto</th><th class="tn" title="Lo real sobre lo presupuestado">Ejecutado</th>':''}</tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td>Total ${tipo==='g'?'gastos':'ingresos'}</td><td></td><td class="tn">${eur(tot)}</td><td class="tn">100 %</td>${med?`<td class="tn">${eur((tot-te)/st.nMeses)}</td>`:''}<td class="tn">${N(nMov)}</td>${conPz?`<td class="tn">${tpz?eur(tpz):'—'}</td><td class="tn">${tpz?P(tot/tpz*100):''}</td>`:''}</tr></tfoot></table>${med&&te?'<div class="card-bd mut" style="font-size:12px">⚡ La media al mes no cuenta los gastos extraordinarios.</div>':''}`;
 }
 function apGraficoMeses(f){
   const an=f.y;let meses;
@@ -257,21 +263,21 @@ function apAniosRedibuja(){const el=document.getElementById('anios');if(el)el.ou
 /* IMPRIMIR: abriendo el archivo en el navegador, window.print() (con los estilos @media print). Dentro del visor de
    artefactos de claude.ai no se puede imprimir: se descarga el resumen como una página aparte («Cuentas APLO
    2025.html», con la capacidad «downloads») que, al abrirla en el navegador, sale lista para imprimir o guardar en PDF. */
-function apHtmlImprimir(){
+function apHtmlImprimir(titulo){
   const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
   const c=document.getElementById('content').cloneNode(true);
   c.querySelectorAll('.no-print,.frow,details:not([open])').forEach(e=>e.remove());
-  const tit=apTituloCuentas();
+  const tit=titulo||apTituloCuentas();
   return'<!DOCTYPE html><html lang="es" data-theme="light"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(tit)+'</title><style>'+css+
-    '\nbody{display:block}#content{max-width:1100px;margin:0 auto}.print-tit{display:block;font-size:20px;font-weight:700;margin-bottom:14px}.cat-row{cursor:default}</style></head><body><div id="content">'+c.innerHTML+
+    '\nbody{display:block}#content{max-width:1100px;margin:0 auto}.print-tit{display:block;font-size:20px;font-weight:700;margin-bottom:14px}.cat-row{cursor:default}.pz-in{border:none;background:none}.acts-c{display:none}</style></head><body><div id="content">'+c.innerHTML+
     '</div><script>setTimeout(function(){window.print();},500)<\/script></body></html>';
 }
-async function apImprimir(){
+async function apImprimir(titulo){
   let enVisor=false;try{enVisor=window.self!==window.top;}catch(_){enVisor=true;}
   if(!enVisor){window.print();return;}
-  const nombre=('Cuentas '+(S.org||'APLO')+' '+(RF.m?RF.y+'-'+RF.m:RF.y||'todo el historial')+'.html').replace(/[\\/:*?"<>|]+/g,'');
+  const nombre=((titulo||('Cuentas '+(S.org||'APLO')+' '+(RF.m?RF.y+'-'+RF.m:RF.y||'todo el historial'))).replace(/ · /g,' ')+'.html').replace(/[\\/:*?"<>|]+/g,'');
   let dl=null;try{dl=window.claude&&typeof window.claude.use==='function'?await window.claude.use('downloads'):null;}catch(_){}
   if(!dl){toast('Desde aquí no se puede imprimir: descarga la app (contabilidad_aplo.html), ábrela en el navegador y pulsa 🖨️',false,7000);return;}
-  try{await dl.save({filename:nombre,data:apHtmlImprimir()});toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);}
+  try{await dl.save({filename:nombre,data:apHtmlImprimir(titulo)});toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);}
   catch(e){toast('No se descargó el resumen para imprimir',false);}
 }

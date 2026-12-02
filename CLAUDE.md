@@ -57,6 +57,20 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    con la capacidad `downloads`, la misma que usa 💾 Guardar).
 4. **Extraordinarios** (⚡, campo `ext`): suman en todos los totales y en el resultado, pero no en las medias al
    mes, en el gráfico mes a mes ni en la comparación entre años.
+5. **🎯 Presupuesto** (`src/pestanas/presupuesto.js`): lo que aprueba la asamblea para cada año, por partida
+   (`S.presu = {'2026': {idPartida: euros}}`), comparado con lo real: ejecutado, lo que queda y una barra con una
+   rayita en la parte del año que ha pasado (dorado si un gasto va por delante; rojo si se pasa). «📋 Copiar el de
+   AAAA» y «✨ Rellenar con lo real de AAAA» (redondeado a 10 €). Viendo un año entero con presupuesto, el Resumen
+   añade las columnas «Presupuesto» y «Ejecutado» en las filas de partida y lo dice en las tarjetas.
+6. **🧾 Modelo 347** (`src/nucleo/terceros.js` + `src/pestanas/modelo347.js`): por año, lo pagado (clave A) y lo
+   cobrado (clave B) a cada tercero, por trimestres; marca a quien pasa de **3.005,06 €** (`AP_UMBRAL_347`). El banco
+   no da el NIF: cada movimiento tiene un identificador automático (`apTerceroAuto`: el IBAN si lo trae, o el nombre
+   que da el banco sin «ADEUDO DIRECTO SEPA», «TARJETA DBTO SERVIRED … COMPRA», etc.; comisiones e intereses → «el
+   banco»). Las fichas `S.terceros = [{id,n,nif,claves,no,mot}]` le ponen nombre y NIF, juntan varios
+   identificadores en un tercero y marcan los que no se declaran. Cada partida tiene `n347` (1 = no cuenta; de
+   entrada no cuentan cuotas, subvenciones y donativos, impuestos e internos: `AP_NO347`), editable en Ajustes.
+   «📋 Copiar la lista para la gestoría» (texto con tabuladores). En Movimientos, `MF.ter` filtra por tercero.
+   Qué va o no en el 347 lo decide la gestoría: la app solo hace la cuenta.
 
 Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para los meses; `fv` es la
 «Valoración» (en compras con tarjeta suele ser el día de la compra).
@@ -68,8 +82,9 @@ src/orden.txt      orden de montaje de las piezas (¡importa!)
 src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
 src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
-                   filtros, navegación, gráfico de columnas, datos de ejemplo, arranque
-src/pestanas/      resumen, movimientos, importar/ (leer archivo, entender el extracto, PDF, pestaña), filtros, ajustes
+                   filtros, terceros (Modelo 347), navegación, gráfico de columnas, datos de ejemplo, arranque
+src/pestanas/      resumen, movimientos, presupuesto, modelo347, importar/ (leer archivo, entender el extracto, PDF,
+                   pestaña), filtros, ajustes
 dist/contabilidad_aplo.html  la app montada (no editar a mano)
 build.py           monta la app
 mapa.py            regenera MAPA.md (qué hay en cada archivo y sus funciones)
@@ -106,7 +121,9 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   partida; `t` se copia de la partida con `apSyncTipos()`: llámala tras cambiar partidas). `m.cat` es el id del
   concepto. En los filtros de la lista de Movimientos, `'p:ID'` es toda una partida y `'_'` sin clasificar.
   `apNorm()` completa datos antiguos. Si cambias la forma de guardar algo, añade la migración en `apMigraciones()`
-  (se anota en `S.mig`); se ejecuta al cargar y al abrir una copia. Migraciones hechas: ninguna (rev1).
+  (se anota en `S.mig`); se ejecuta al cargar y al abrir una copia. Los campos de `apNuevo` van en el mismo orden
+  que los de `apNorm` (si no, una copia abierta no sería idéntica a la guardada). Migraciones hechas: **rev2**
+  (`S.mig.rev2`): `n347` en cada partida (según `AP_NO347`), `S.presu` y `S.terceros`.
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s26`, el último es s26): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -127,8 +144,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
    app, comprueba la sintaxis y la recorre en Chromium con la fecha fijada y sin internet: perfil vacío, datos de
    ejemplo y un extracto INVENTADO con el formato del PDF de Caja Almendralejo (lo imprime Chromium), con
    comprobaciones concretas de cifras por partida y concepto, cuadre, repetidos, filtros por IBAN, notas del PDF,
-   apuntes a mano, extraordinarios, copia, deshacer y Ajustes; y compara el texto de cada pestaña con las «fotos» de
-   `pruebas/referencias/`.
+   apuntes a mano, extraordinarios, copia, deshacer, Ajustes, presupuesto y Modelo 347; la actualización desde la
+   rev. 1; y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`.
    - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
      `node pruebas/probar.js --actualizar`; cualquier otra es un fallo que hay que arreglar.
    - Para cambios con cálculos, añade comprobaciones concretas en `probar.js` (siempre con datos inventados).
@@ -143,8 +160,9 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
 
 `pruebas/privado/` no se sube a GitHub. Si existe `pruebas/privado/extracto_aplo.pdf` (el extracto de Caja
 Almendralejo de toda la historia), las pruebas lo importan, comprueban que el saldo encaja y comparan sus cifras con
-`pruebas/privado/referencias/`; con `pruebas/privado/esperado.json` (`{"n":…, "ini":…, "fin":…, "notas":…}`)
-comprueban además el número de movimientos, los saldos inicial y final y cuántas notas se añaden desde los
+`pruebas/privado/referencias/`; con `pruebas/privado/esperado.json` (`{"n":…, "ini":…, "fin":…, "notas":…,
+"m347":{"AAAA":n}}`) comprueban además el número de movimientos, los saldos inicial y final, cuántos terceros hay que
+declarar en el 347 cada año y cuántas notas se añaden desde los
 extractos anuales anotados de `pruebas/privado/anuales/movimientos_AAAA.pdf`. En una sesión nueva no estarán:
 están en el Google Drive del usuario (el extracto completo y los extractos de cada año); si la sesión no tiene
 acceso a Drive, pídeselos. La primera ejecución con datos

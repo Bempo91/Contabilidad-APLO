@@ -27,7 +27,7 @@ const fs=require('fs'),path=require('path'),{execFileSync}=require('child_proces
 const RAIZ=path.resolve(__dirname,'..'),PR=__dirname,TMP=path.join(PR,'tmp'),PRIV=path.join(PR,'privado');
 const ACTUALIZAR=process.argv.includes('--actualizar');
 const FECHA_FIJA='2026-12-02T12:00:00+01:00';
-const TABS=['resumen','movs','importar','filtros','ajustes'];
+const TABS=['resumen','movs','presu','m347','importar','filtros','ajustes'];
 const LIBS=path.join(PR,'librerias'),XLSX_JS=path.join(LIBS,'node_modules/xlsx/dist/xlsx.full.min.js');
 const PDF_JS=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.min.js'),PDF_WK=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.worker.min.js');
 let FALLOS=0;
@@ -318,6 +318,40 @@ async function main(){
     ok(!bor.cat&&bor.movs.every(c=>c==='com_otr'),'al borrar «Comisiones por transferencia», sus movimientos los recoge el filtro general de comisiones');
     await pag.evaluate(()=>{apUndoDo();});
     ok(await pag.evaluate(a=>JSON.stringify(S)===a,antes),'y Deshacer lo devuelve todo a como estaba');
+    // Presupuesto por partida
+    const pz=await pag.evaluate(()=>{PF.y='2025';goTab('presu');apPresuSet('2025','cuotas','20.000');apPresuSet('2025','asam','500,50');apPresuSet('2025','viaj','abc');
+      return{pz:S.presu['2025'],ti:apPresuTot('2025','i'),tg:apPresuTot('2025','g')};});
+    ok(JSON.stringify(pz.pz)===JSON.stringify({cuotas:20000,asam:500.5})&&pz.ti===2000000&&pz.tg===50050,'presupuesto 2025: cuotas 20.000 € y asambleas 500,50 € (una cantidad que no se entiende no se guarda)');
+    await pag.waitForTimeout(50);
+    const cuo25=suma(MOVS_PRUEBA,r=>r[5]==='cuo_nom'&&r[0].endsWith('2025'));
+    const tp=await pag.evaluate(()=>document.getElementById('content').innerText);
+    ok(tp.includes('de 20.000,00 € presupuestados')&&tp.includes(Math.round(cuo25/20000)+' %'),'la pestaña Presupuesto compara: cuotas reales '+cuo25/100+' € de 20.000 € presupuestados');
+    await pag.evaluate(()=>{RF={y:'2025',m:'',ma:'t',det:true};goTab('resumen');});
+    ok(await pag.evaluate(()=>{const t=document.getElementById('content').innerText;return /PRESUPUESTO/i.test(t)&&t.includes('20.000,00 €')&&t.includes('de 20.000,00 € presupuestados');}),'el Resumen de 2025 enseña el presupuesto y lo ejecutado de cada partida');
+    await pag.evaluate(()=>{RF={y:'2025',m:'03',ma:'t',det:true};renderResumen();});
+    ok(await pag.evaluate(()=>!/PRESUPUESTO/i.test([...document.querySelectorAll('#content th')].map(x=>x.innerText).join(' '))),'viendo un solo mes, el Resumen no mezcla el presupuesto del año');
+    const pr=await pag.evaluate(()=>{PF.y='2026';apPresuProponer('2025');const a=S.presu['2026'];PF.y='2027';apPresuCopiar('2026');return{a,b:S.presu['2027']};});
+    ok(pr.a.cuotas===Math.round(cuo25/1000)*10&&pr.a.asam===Math.round(-suma(MOVS_PRUEBA,r=>r[5]==='asam_com'&&r[0].endsWith('2025'))/1000)*10&&JSON.stringify(pr.b)===JSON.stringify(pr.a),'«Rellenar con lo real de 2025» (redondeado a 10 €) y «Copiar el de 2026» para 2027');
+    // Modelo 347
+    const m1=await pag.evaluate(ib=>{const fs=ap347('2025');return{dec:fs.filter(f=>f.tot>300506).map(f=>[f.t.id,f.cl,f.tot,f.q]),km:(fs.find(f=>f.t.id==='k:'+ib)||{}).tot,b:fs.filter(f=>f.cl==='B'&&f.tot>300506).length,b500:(fs.find(f=>f.cl==='B')||{}).tot};},IBAN_KM);
+    const km25=-suma(MOVS_PRUEBA,r=>r[3].includes(IBAN_KM)&&r[0].endsWith('2025'));
+    ok(JSON.stringify(m1.dec)===JSON.stringify([['k:'+IBAN_POL,'A',1500000,[0,0,0,1500000]]])&&m1.km===km25&&m1.b===0&&m1.b500===50000,'347 de 2025: solo la transferencia de 15.000 € (4.º trimestre) pasa de 3.005,06 €; las cuotas no cuentan, y ni los reembolsos ('+km25/100+' €) ni el abono de la federación (500 €, clave B) llegan');
+    await pag.evaluate(()=>{M347.y='2025';goTab('m347');apTerModal('k:ES2222222222222222222222');});
+    await pag.fill('#ter-n','Proveedor de prueba SL');await pag.fill('#ter-nif','b-12.345.678');await pag.click('#ter-ok');
+    const m2=await pag.evaluate(()=>({ter:S.terceros,txt:apTexto347('2025'),dec:document.getElementById('content').innerText}));
+    ok(m2.ter.length===1&&m2.ter[0].nif==='B12345678'&&m2.txt.split('\n')[2]==='B12345678\tProveedor de prueba SL\tA (pagos)\t0,00\t0,00\t0,00\t15.000,00\t15.000,00','nombre y NIF del tercero (el NIF se limpia) y la lista para la gestoría: '+JSON.stringify(m2.txt.split('\n')[2]));
+    await pag.evaluate(id=>apTerModal(id),m2.ter[0].id);await pag.selectOption('#ter-unir','k:'+IBAN_KM);await pag.click('#ter-ok');
+    const m3=await pag.evaluate(()=>{const f=ap347('2025')[0];return{n:f.t.n,tot:f.tot,claves:S.terceros[0].claves.length};});
+    ok(m3.n==='Proveedor de prueba SL'&&m3.tot===1500000+km25&&m3.claves===2,'juntar dos formas del mismo tercero suma lo de las dos');
+    await pag.evaluate(o=>{closeModal();apTerSeparar(o.id,o.ib);closeModal();},{id:m2.ter[0].id,ib:IBAN_KM});
+    ok(await pag.evaluate(()=>ap347('2025')[0].tot===1500000&&S.terceros[0].claves.length===1),'y separarlas lo deja como estaba');
+    await pag.evaluate(()=>goMovs({ter:S.terceros[0].id,y:'2025'}));
+    ok(await pag.evaluate(()=>apMovsFiltrados().length===1&&!!document.getElementById('mv-ter')),'desde el 347 se ven los movimientos de ese tercero');
+    await pag.evaluate(()=>{apParSet('cuotas','n347',0);});
+    ok(await pag.evaluate(()=>ap347('2025').some(f=>f.cl==='B'&&/CENTRALES NUCLEARES/.test(f.t.n)&&f.tot>300506)),'si «Cuotas de afiliados» cuenta para el 347 (Ajustes), aparece lo cobrado de Centrales Nucleares (clave B)');
+    await pag.evaluate(()=>{apParSet('cuotas','n347',1);apTerModal(S.terceros[0].id);});await pag.check('#ter-no');await pag.fill('#ter-mot','de prueba');await pag.click('#ter-ok');
+    ok(await pag.evaluate(()=>ap347('2025').every(f=>f.tot<=300506||f.t.no)&&apTexto347('2025').split('\n').length===2),'marcado «no se declara», sale de la lista para la gestoría');
+    await pag.evaluate(()=>{apTerModal(S.terceros[0].id);});await pag.uncheck('#ter-no');await pag.fill('#ter-mot','');await pag.click('#ter-ok');
     // El mismo extracto en Excel da lo mismo que el PDF
     {const p2=await abrir(chromium);await importar(p2.pag,fXls);
       const x=await p2.pag.evaluate(()=>({n:IMP.movs.length,saltos:IMP.saltos.length,con:IMP.movs.map(m=>m.con),imp:IMP.movs.map(m=>m.imp),f:IMP.movs.map(m=>m.f)}));
@@ -335,9 +369,22 @@ async function main(){
     await pag.evaluate(()=>{RF={y:'2026',m:'',ma:'t',det:true};MF={...MF_DEF};});
     comparar('prueba',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
 
+  console.log('6) Actualización desde la rev. 1 (migración rev2: presupuesto y Modelo 347)');
+  {const{nav,pag,errores}=await abrir(chromium);
+    await pag.evaluate(()=>{
+      const v=apNuevo();v.partidas.forEach(p=>{delete p.n347;});delete v.presu;delete v.terceros;v.mig={};
+      v.movs=[{id:'m1',f:'2026-10-28',fv:'2026-10-28',con:'ABONO TRANSFERENCIAS CENTRALES NUCLEARES ALMARAZ TR',mov:'',obs:'',imp:1600,sal:5000,div:'EUR',cat:'cuo_nom',man:0,reg:'s1',nota:'',src:'banco',k:'x',lote:'i1',sq:0}];
+      const s=JSON.stringify(v);localStorage.setItem('ap_d1',s);localStorage.setItem('ap_saved',s);});
+    await pag.reload();await pag.waitForFunction('typeof goTab==="function"&&!!document.getElementById("nav").children.length');await pag.waitForTimeout(600);
+    const mg=await pag.evaluate(()=>({no:S.partidas.filter(p=>p.n347).map(p=>p.id).join(),todas:S.partidas.every(p=>p.n347===0||p.n347===1),presu:JSON.stringify(S.presu),ter:JSON.stringify(S.terceros),mig:S.mig.rev2,sucio:apDirty(),toast:document.getElementById('toast').innerText}));
+    ok(mg.no==='cuotas,subv,impu,mint'&&mg.todas&&mg.presu==='{}'&&mg.ter==='[]'&&mg.mig===1,'rev2: cada partida dice si cuenta para el 347 (no cuentan cuotas, subvenciones, impuestos e internos) y llegan el presupuesto y los terceros vacíos');
+    ok(!mg.sucio,'tras la actualización no aparece «Sin guardar»');
+    ok(/Presupuesto/.test(mg.toast)&&/Modelo 347/.test(mg.toast),'avisa de las novedades');
+    errTodos.push(...errores);await nav.close();}
+
   const real=path.join(PRIV,'extracto_aplo.pdf');
   if(fs.existsSync(real)){
-    console.log('6) Escenario «datos» (el extracto real, pruebas/privado/extracto_aplo.pdf)');
+    console.log('7) Escenario «datos» (el extracto real, pruebas/privado/extracto_aplo.pdf)');
     const{nav,pag,errores}=await abrir(chromium);
     await importar(pag,real);await pag.click('#imp-ok');
     const r=await pag.evaluate(()=>{const cu=apCuadre({y:'',m:''});return{n:S.movs.length,sin:S.movs.filter(m=>!m.cat).length,saltos:cu?cu.saltos.length:-1,ini:cu&&cu.ini,fin:cu&&cu.fin};});
@@ -354,9 +401,11 @@ async function main(){
       ok(q.n===r.n&&q.saltos===0,'los extractos anuales no duplican nada ('+q.n+' movimientos) y el saldo sigue encajando');
       if(e&&e.notas!=null)ok(q.obs===e.notas,'se añaden las '+e.notas+' notas escritas a mano en los extractos anuales');
     }
+    if(e&&e.m347){const m=await pag.evaluate(ys=>{const o={};ys.forEach(y=>{o[y]=ap347(y).filter(f=>f.tot>300506&&!f.t.no).length;});return o;},Object.keys(e.m347));
+      ok(JSON.stringify(m)===JSON.stringify(e.m347),'Modelo 347 del extracto real: terceros a declarar por año '+JSON.stringify(m));}
     await pag.evaluate(()=>{RF={y:'2026',m:'',ma:'t',det:true};});
     comparar('datos',await fotos(pag),path.join(PRIV,'referencias'));errTodos.push(...errores);await nav.close();
-  }else console.log('6) Escenario «datos»: omitido (no hay pruebas/privado/extracto_aplo.pdf)');
+  }else console.log('7) Escenario «datos»: omitido (no hay pruebas/privado/extracto_aplo.pdf)');
 
   if(errTodos.length){FALLOS++;console.log('  ✗ errores de JavaScript:\n      '+errTodos.slice(0,10).join('\n      '));}
   console.log('\nRESULTADO: '+(FALLOS?'✗ HAY DIFERENCIAS O FALLOS ('+FALLOS+') (revisar arriba)':'✓ TODO CORRECTO'));
