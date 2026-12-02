@@ -27,7 +27,7 @@ const fs=require('fs'),path=require('path'),{execFileSync}=require('child_proces
 const RAIZ=path.resolve(__dirname,'..'),PR=__dirname,TMP=path.join(PR,'tmp'),PRIV=path.join(PR,'privado');
 const ACTUALIZAR=process.argv.includes('--actualizar');
 const FECHA_FIJA='2026-12-02T12:00:00+01:00';
-const TABS=['resumen','movs','presu','m347','importar','filtros','ajustes'];
+const TABS=['resumen','movs','docs','presu','m347','importar','filtros','ajustes'];
 const LIBS=path.join(PR,'librerias'),XLSX_JS=path.join(LIBS,'node_modules/xlsx/dist/xlsx.full.min.js');
 const PDF_JS=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.min.js'),PDF_WK=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.worker.min.js');
 let FALLOS=0;
@@ -85,6 +85,12 @@ function htmlCaja(lista,desdeFila=0){
 async function escribirPdf(chromium,html,archivo){
   const nav=await chromium.launch(),pag=await nav.newPage();
   await pag.setContent(html);await pag.pdf({path:archivo,format:'A4',printBackground:true});await nav.close();
+}
+/* Facturas INVENTADAS para la pestaña 📎 Facturas: un PDF con el importe y la fecha de un pago del extracto de prueba */
+function htmlFactura(empresa,cif,fecha,concepto,total){
+  return`<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial;font-size:12px;margin:40px}td{padding:4px 12px}</style></head><body>
+    <h1>${empresa}</h1><p>CIF ${cif} · Calle Inventada 1</p><p>Factura nº F-0001 · Fecha: ${fecha}</p>
+    <table><tr><td>${concepto}</td><td>${total}</td></tr><tr><td><b>TOTAL</b></td><td><b>${total}</b></td></tr></table></body></html>`;
 }
 /* El mismo extracto en Excel, con columnas parecidas a las de otros bancos (Fecha · Concepto · Importe · Saldo) */
 function escribirExcel(lista,archivo){
@@ -352,6 +358,49 @@ async function main(){
     await pag.evaluate(()=>{apParSet('cuotas','n347',1);apTerModal(S.terceros[0].id);});await pag.check('#ter-no');await pag.fill('#ter-mot','de prueba');await pag.click('#ter-ok');
     ok(await pag.evaluate(()=>ap347('2025').every(f=>f.tot<=300506||f.t.no)&&apTexto347('2025').split('\n').length===2),'marcado «no se declara», sale de la lista para la gestoría');
     await pag.evaluate(()=>{apTerModal(S.terceros[0].id);});await pag.uncheck('#ter-no');await pag.fill('#ter-mot','');await pag.click('#ter-ok');
+    // 📎 Facturas: añadir PDF, pago propuesto por el importe y la fecha, adjuntar desde un pago, ver, ZIP y recuperar
+    const fHot=path.join(TMP,'factura_hotel.pdf'),fGes=path.join(TMP,'factura_gestoria.pdf'),fTic=path.join(TMP,'tique_parking.png');
+    await escribirPdf(chromium,htmlFactura('HOTEL PRUEBA SL','B11111111','16/04/2026','Habitación doble','140,00 €'),fHot);
+    await escribirPdf(chromium,htmlFactura('GESTORÍA PRUEBA SL','B22222222','08/03/2025','Presentación del modelo 347','36,30 €'),fGes);
+    {const nv=await chromium.launch(),pp=await nv.newPage({viewport:{width:300,height:200}});await pp.setContent('<p style="font:20px Arial">PARKING CENTRO · 12,30 €</p>');await pp.screenshot({path:fTic});await nv.close();}
+    const sj0=await pag.evaluate(()=>{MF={...MF_DEF,t:'sj'};return apMovsFiltrados().length;});
+    await pag.evaluate(()=>{FF={y:'',e:'',q:''};goTab('docs');});
+    await pag.setInputFiles('#doc-file',[fHot,fGes]);await pag.waitForFunction('S.docs.length===2',null,{timeout:30000});await pag.waitForTimeout(200);
+    const dc=await pag.evaluate(()=>S.docs.map(d=>({num:d.num,f:d.f,imp:d.imps,nif:d.nifs,loc:d.loc,sug:apDocSugerencia(d)&&[apDocSugerencia(d).f,apDocSugerencia(d).imp]})));
+    ok(dc[0].num==='2026-001'&&dc[1].num==='2025-001'&&dc[0].f==='2026-04-16'&&dc[0].loc===1,'cada PDF recibe su nº de justificante por el año de su fecha (2026-001, 2025-001) y se guarda en el navegador');
+    ok(dc[0].imp.includes(14000)&&dc[1].imp.includes(3630)&&dc[0].nif.includes('B11111111'),'lee en el PDF el importe, la fecha y el NIF');
+    ok(JSON.stringify(dc[0].sug)===JSON.stringify(['2026-04-17',-140])&&JSON.stringify(dc[1].sug)===JSON.stringify(['2025-03-08',-36.3]),'propone el pago correcto: el hotel (140 €) y la gestoría de 2025 (36,30 €, no la de 2026)');
+    await pag.click('#doc-sug-ok');
+    ok(await pag.evaluate(()=>S.docs.every(d=>d.movs.length===1)&&apMov(S.docs[0].movs[0]).con.includes('HOTEL PRUEBA')),'«✅ Aceptar los pagos propuestos» asocia cada factura a su pago');
+    await pag.setInputFiles('#doc-file',fHot);await pag.waitForTimeout(800);
+    ok(await pag.evaluate(()=>S.docs.length===2),'el mismo PDF otra vez no se guarda dos veces');
+    await pag.evaluate(()=>apDocVer(S.docs[0].id));await pag.waitForSelector('#doc-vista canvas',{timeout:20000});
+    ok(await pag.evaluate(()=>document.querySelectorAll('#doc-vista canvas').length===1),'👁 dibuja el PDF dentro de la app');
+    await pag.evaluate(()=>closeModal());
+    const idPk=await pag.evaluate(()=>{goMovs({});return S.movs.find(m=>/PARKING CENTRO/.test(m.con)).id;});
+    await pag.evaluate(id=>apDocAdjuntar(id),idPk);await pag.setInputFiles('#doc-file-mov',fTic);await pag.waitForFunction('S.docs.length===3',null,{timeout:20000});
+    const tk=await pag.evaluate(id=>{const d=S.docs[2];return[d.num,d.tipo,d.movs.join(),document.querySelector('#mv-'+id+' .doc-on')?1:0];},idPk);
+    ok(JSON.stringify(tk)===JSON.stringify(['2026-002','image/png',idPk,1]),'📎 en un pago: la foto del tique se guarda como 2026-002, asociada a ese pago, y el pago enseña su 📎');
+    const idBz=await pag.evaluate(()=>S.movs.find(m=>/BIZUM/.test(m.con)).id);
+    await pag.evaluate(id=>apEditMov(id),idBz);await pag.check('#em-nj');await pag.click('#em-ok');
+    const sj1=await pag.evaluate(()=>{MF={...MF_DEF,t:'sj'};return apMovsFiltrados().length;});
+    ok(sj1===sj0-4,'«📎 Pagos sin justificante»: '+sj0+' → '+sj1+' (3 con documento y 1 marcado «no lleva justificante»)');
+    const[dlz]=await Promise.all([pag.waitForEvent('download'),pag.evaluate(()=>apDocsZipDescargar())]);
+    const zip=path.join(TMP,'facturas.zip');await dlz.saveAs(zip);
+    const zl=JSON.parse(execFileSync('python3',['-c','import zipfile,sys,json;z=zipfile.ZipFile(sys.argv[1]);print(json.dumps({"err":z.testzip(),"n":z.namelist(),"m":len(json.loads(z.read("facturas_aplo.json"))["docs"])}))',zip],{encoding:'utf8'}));
+    ok(zl.err===null&&zl.m===3&&JSON.stringify(zl.n)===JSON.stringify(['2025/2025-001 MACONSA TGN SLU 36,30 €.pdf','2026/2026-001 HOTEL PRUEBA 140,00 €.pdf','2026/2026-002 PARKING CENTRO 12,30 €.png','facturas_aplo.json']),'📦 el ZIP está bien hecho y ordenado por año y número: '+zl.n.join(' · '));
+    const[dlc]=await Promise.all([pag.waitForEvent('download'),pag.click('#save-btn')]);
+    const copiaD=path.join(TMP,'copia_docs.json');await dlc.saveAs(copiaD);
+    {const p2=await abrir(chromium);
+      await p2.pag.setInputFiles('#imp-file',copiaD);await p2.pag.waitForTimeout(500);
+      const a=await p2.pag.evaluate(async()=>{const r=[];for(const d of S.docs)r.push(!!(await apDocArchivo(d)));return{n:S.docs.length,hay:r};});
+      ok(a.n===3&&a.hay.every(x=>!x),'en otro navegador, la copia 💾 trae la lista de facturas, pero no sus PDF');
+      await p2.pag.evaluate(()=>goTab('docs'));await p2.pag.setInputFiles('#doc-zip',zip);await p2.pag.waitForFunction('document.getElementById("doc-res").innerText.includes("recuperados")',null,{timeout:20000});
+      const b=await p2.pag.evaluate(async()=>{const r=[];for(const d of S.docs)r.push(!!(await apDocArchivo(d)));return{n:S.docs.length,hay:r};});
+      ok(b.n===3&&b.hay.every(x=>x),'«📂 Recuperar de un ZIP» devuelve los 3 archivos a sus facturas, sin duplicarlas');
+      await p2.pag.evaluate(()=>{S.docs.pop();stor();apDocsLimpiar();});await p2.pag.click('#ap-confirm-ok');await p2.pag.waitForTimeout(400);
+      ok(await p2.pag.evaluate(async()=>(await apIdb('readonly',st=>st.getAllKeys())).length===2),'🧹 «Liberar espacio» borra el archivo de la factura quitada');
+      errTodos.push(...p2.errores);await p2.nav.close();}
     // El mismo extracto en Excel da lo mismo que el PDF
     {const p2=await abrir(chromium);await importar(p2.pag,fXls);
       const x=await p2.pag.evaluate(()=>({n:IMP.movs.length,saltos:IMP.saltos.length,con:IMP.movs.map(m=>m.con),imp:IMP.movs.map(m=>m.imp),f:IMP.movs.map(m=>m.f)}));
@@ -369,7 +418,7 @@ async function main(){
     await pag.evaluate(()=>{RF={y:'2026',m:'',ma:'t',det:true};MF={...MF_DEF};});
     comparar('prueba',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
 
-  console.log('6) Actualización desde la rev. 1 (migración rev2: presupuesto y Modelo 347)');
+  console.log('6) Actualización desde la rev. 1 (migraciones rev2 y rev3: presupuesto, Modelo 347 y facturas)');
   {const{nav,pag,errores}=await abrir(chromium);
     await pag.evaluate(()=>{
       const v=apNuevo();v.partidas.forEach(p=>{delete p.n347;});delete v.presu;delete v.terceros;v.mig={};
@@ -379,7 +428,8 @@ async function main(){
     const mg=await pag.evaluate(()=>({no:S.partidas.filter(p=>p.n347).map(p=>p.id).join(),todas:S.partidas.every(p=>p.n347===0||p.n347===1),presu:JSON.stringify(S.presu),ter:JSON.stringify(S.terceros),mig:S.mig.rev2,sucio:apDirty(),toast:document.getElementById('toast').innerText}));
     ok(mg.no==='cuotas,subv,impu,mint'&&mg.todas&&mg.presu==='{}'&&mg.ter==='[]'&&mg.mig===1,'rev2: cada partida dice si cuenta para el 347 (no cuentan cuotas, subvenciones, impuestos e internos) y llegan el presupuesto y los terceros vacíos');
     ok(!mg.sucio,'tras la actualización no aparece «Sin guardar»');
-    ok(/Presupuesto/.test(mg.toast)&&/Modelo 347/.test(mg.toast),'avisa de las novedades');
+    ok(/Presupuesto/.test(mg.toast)&&/Modelo 347/.test(mg.toast)&&/Facturas/.test(mg.toast),'avisa de las novedades');
+    ok(await pag.evaluate(()=>Array.isArray(S.docs)&&!S.docs.length&&S.mig.rev3===1),'rev3: llega la lista de facturas vacía');
     errTodos.push(...errores);await nav.close();}
 
   const real=path.join(PRIV,'extracto_aplo.pdf');

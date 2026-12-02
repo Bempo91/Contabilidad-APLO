@@ -132,6 +132,30 @@ tr.off td{opacity:.5}
 ul.ter-claves{list-style:none;display:grid;gap:6px;margin-bottom:14px}
 ul.ter-claves li{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13px;overflow-wrap:anywhere}
 
+/* Facturas */
+.doc-tbl td{vertical-align:top}
+.doc-tbl .con{max-width:360px;min-width:180px}
+.doc-tbl .con small{display:block;font-size:11.5px;overflow-wrap:anywhere}
+.doc-tbl .con .nota{color:var(--info)}
+.doc-nom{text-align:left;color:var(--tx);text-decoration:none;font-weight:500;overflow-wrap:anywhere}
+.doc-nom:hover{text-decoration:underline}
+.doc-pago{min-width:260px;font-size:12.5px}
+.doc-mov{line-height:1.6}
+.doc-mov.sug{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;background:color-mix(in srgb,var(--gold) 10%,transparent);border-radius:6px;padding:4px 8px}
+ul.doc-movs{list-style:none;display:grid;gap:6px;margin-bottom:8px}
+ul.doc-movs li{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13px}
+.doc-cab{display:flex;gap:16px;align-items:flex-start;margin-bottom:6px}
+.doc-mini{width:200px;min-height:120px;flex-shrink:0;border:1px solid var(--bdr);border-radius:8px;background:#fff;cursor:zoom-in;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#666;font-size:12px}
+.doc-mini canvas,.doc-mini img{width:100%;height:auto;display:block}
+.doc-vista{display:grid;gap:12px}
+.doc-pag,.doc-img{width:100%;height:auto;border:1px solid var(--bdr);border-radius:6px;background:#fff}
+.modal.lg{max-width:980px}
+.ico-btn.doc-btn{opacity:.25;filter:grayscale(1)}
+.ico-btn.doc-btn.falta{opacity:.55}
+.ico-btn.doc-btn:hover{opacity:1;filter:none}
+.ico-btn.doc-on sup{font-size:9px;margin-left:1px}
+@media(max-width:720px){.doc-cab{flex-direction:column}.doc-mini{width:100%}}
+
 /* Ajustes */
 .cat-tbl td.c347{text-align:center}
 .cat-tbl td.c347 input{width:16px;height:16px;accent-color:var(--gold)}

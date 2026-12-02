@@ -71,6 +71,24 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    entrada no cuentan cuotas, subvenciones y donativos, impuestos e internos: `AP_NO347`), editable en Ajustes.
    «📋 Copiar la lista para la gestoría» (texto con tabuladores). En Movimientos, `MF.ter` filtra por tercero.
    Qué va o no en el 347 lo decide la gestoría: la app solo hace la cuenta.
+7. **📎 Facturas** (`src/nucleo/documentos.js` + `src/pestanas/facturas.js`): PDF o fotos de facturas y
+   justificantes, numerados por año («2026-001», por la fecha leída en el PDF o la del pago) y asociados a uno o
+   varios pagos (`S.docs[].movs`). Al añadir, pdf.js lee el texto: importes, fechas y NIF; con eso se propone el pago
+   (💡: el importe coincide y la fecha está cerca, sin otro candidato parecido) y se ofrece poner el NIF al tercero
+   del 347. El mismo archivo (misma huella SHA-256) no se guarda dos veces. 👁 dibuja el PDF con pdf.js dentro de la
+   app (el visor de artefactos no deja abrir PDF). En Movimientos: botón 📎 en cada pago, filtro «📎 Pagos sin
+   justificante» (`apNecesitaJust`: cargos de partidas de gasto salvo «Gastos bancarios», y no marcados `m.nj`) y,
+   en ✏️, «Este pago no lleva justificante».
+   - **Dónde va el archivo** (nunca dentro de `S` ni de la copia 💾): en claude.ai, en el almacén del artefacto
+     (capacidad `assets`, `d.a` = id, se lee con `fetch('/_blob/'+id)`); abriendo el HTML suelto o si eso falla, en
+     el IndexedDB `ap_docs` del navegador (`d.loc=1`).
+   - **📦 ZIP** (escrito y leído por la propia app, sin comprimir): «AAAA/AAAA-NNN Tercero importe.pdf» y
+     `facturas_aplo.json` (id, nº, archivo), que sirve para devolver cada archivo a su factura con «📂 Recuperar de un
+     ZIP» (también lee ZIP comprimidos si el navegador tiene `DecompressionStream`).
+   - Nunca se borra un archivo guardado sin que el usuario lo pida: «Quitar» solo saca la factura de la lista (así
+     ↩️ Deshacer funciona) y «🧹 Liberar espacio» borra los archivos del navegador que ya no son de ninguna factura
+     y, de claude.ai, solo los de facturas quitadas en ese mismo navegador (`ap_docs_quitados`), porque en otro
+     ordenador puede haber otra lista.
 
 Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para los meses; `fv` es la
 «Valoración» (en compras con tarjeta suele ser el día de la compra).
@@ -82,9 +100,10 @@ src/orden.txt      orden de montaje de las piezas (¡importa!)
 src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
 src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
-                   filtros, terceros (Modelo 347), navegación, gráfico de columnas, datos de ejemplo, arranque
-src/pestanas/      resumen, movimientos, presupuesto, modelo347, importar/ (leer archivo, entender el extracto, PDF,
-                   pestaña), filtros, ajustes
+                   filtros, terceros (Modelo 347), documentos (facturas: almacén, lectura del PDF, ZIP), navegación,
+                   gráfico de columnas, datos de ejemplo, arranque
+src/pestanas/      resumen, movimientos, facturas, presupuesto, modelo347, importar/ (leer archivo, entender el
+                   extracto, PDF, pestaña), filtros, ajustes
 dist/contabilidad_aplo.html  la app montada (no editar a mano)
 build.py           monta la app
 mapa.py            regenera MAPA.md (qué hay en cada archivo y sus funciones)
@@ -123,7 +142,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   `apNorm()` completa datos antiguos. Si cambias la forma de guardar algo, añade la migración en `apMigraciones()`
   (se anota en `S.mig`); se ejecuta al cargar y al abrir una copia. Los campos de `apNuevo` van en el mismo orden
   que los de `apNorm` (si no, una copia abierta no sería idéntica a la guardada). Migraciones hechas: **rev2**
-  (`S.mig.rev2`): `n347` en cada partida (según `AP_NO347`), `S.presu` y `S.terceros`.
+  (`S.mig.rev2`): `n347` en cada partida (según `AP_NO347`), `S.presu` y `S.terceros`. **rev3** (`S.mig.rev3`):
+  `S.docs` (facturas).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s26`, el último es s26): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -144,16 +164,18 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
    app, comprueba la sintaxis y la recorre en Chromium con la fecha fijada y sin internet: perfil vacío, datos de
    ejemplo y un extracto INVENTADO con el formato del PDF de Caja Almendralejo (lo imprime Chromium), con
    comprobaciones concretas de cifras por partida y concepto, cuadre, repetidos, filtros por IBAN, notas del PDF,
-   apuntes a mano, extraordinarios, copia, deshacer, Ajustes, presupuesto y Modelo 347; la actualización desde la
-   rev. 1; y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`.
+   apuntes a mano, extraordinarios, copia, deshacer, Ajustes, presupuesto, Modelo 347 y facturas (PDF inventados:
+   pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); la actualización desde la
+   rev. 1; y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
+   «HTML suelto» (IndexedDB): el almacén de claude.ai (`assets`) no se puede probar aquí.
    - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
      `node pruebas/probar.js --actualizar`; cualquier otra es un fallo que hay que arreglar.
    - Para cambios con cálculos, añade comprobaciones concretas en `probar.js` (siempre con datos inventados).
 5. `python3 mapa.py`
 6. Commit con un mensaje en español que diga qué cambia para el usuario, y push.
 7. Entrega: `dist/contabilidad_aplo.html`. Si la sesión puede publicar artefactos, actualiza el artefacto del usuario
-   «Contabilidad APLO» (slug `1faa3525-31d5-4f5c-b891-66741e3fc9a7`, con la capacidad `downloads` declarada para que
-   funcionen 💾 Guardar y 🖨️ Imprimir) con ese archivo, sin crear uno nuevo, y cambia su título a
+   «Contabilidad APLO» (slug `1faa3525-31d5-4f5c-b891-66741e3fc9a7`, con las capacidades `downloads` (💾 Guardar,
+   🖨️ Imprimir, ⬇️ y 📦 de las facturas) y `assets` (los PDF de las facturas) declaradas) con ese archivo, sin crear uno nuevo, y cambia su título a
    «Contabilidad APLO · Rev. N». El artefacto es privado del usuario: no lo compartas tú.
 
 ## Datos del usuario para las pruebas

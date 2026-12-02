@@ -22,7 +22,7 @@ function renderAjustes(){
       <p class="mut" style="font-size:12.5px;line-height:1.5">Cada movimiento se clasifica en un <b>concepto</b>, y cada concepto pertenece a una <b>partida</b>. El tipo (ingreso, gasto o «no cuenta») se elige en la partida. Abajo puedes cambiar los nombres, crear partidas y conceptos nuevos o mover un concepto a otra partida.</p>
     </div></div>
     <div class="card"><div class="tbl-hd"><h3>💾 Los datos</h3></div><div class="card-bd">
-      <p class="mtext" style="margin-bottom:12px">Se guardan solo en este navegador. Pulsa <b>💾 Guardar</b> de vez en cuando: descarga una copia (contabilidad_aplo_datos.json) que puedes abrir con 📂 en otro ordenador o si borras el navegador. Así también se la puedes pasar a quien te releve en la tesorería.</p>
+      <p class="mtext" style="margin-bottom:12px">Se guardan solo en este navegador. Pulsa <b>💾 Guardar</b> de vez en cuando: descarga una copia (contabilidad_aplo_datos.json) que puedes abrir con 📂 en otro ordenador o si borras el navegador. Así también se la puedes pasar a quien te releve en la tesorería. Los PDF de las facturas no van en esta copia: descárgalos en un ZIP desde 📎 Facturas.</p>
       <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn" onclick="apSave()">💾 Guardar copia</button><button class="btn" onclick="document.getElementById('imp-file').click()">📂 Abrir una copia</button></div>
       <div class="stitle">Más opciones</div>
       <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn btn-sm" onclick="apRestaurarSerie()">🔄 Recuperar los filtros de serie</button>

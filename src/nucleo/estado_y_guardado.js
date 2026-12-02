@@ -2,16 +2,17 @@
    S = { v, org (nombre de la asociación), partidas:[{id,e,n,t,n347}] (n347: 1 = no cuenta para el Modelo 347),
      cats:[{id,p,n,t}] (los conceptos; t se copia de su partida), reglas:[…], movs:[…], lotes:[…],
      presu:{'2026':{idPartida:euros}} (presupuesto de cada año por partida),
-     terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js), nid, mig:{} }
+     terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js),
+     docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      obs (observaciones), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
      div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
-     ext (1 = extraordinario; si no lo es, el campo no existe),
+     ext (1 = extraordinario; si no lo es, el campo no existe), nj (1 = no lleva justificante; si no, no existe),
      cta (nombre de la cuenta; si no existe = «Cuenta principal»),
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev2';const AP_DATE='02-12-2026';
+const AP_VER='rev3';const AP_DATE='02-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -28,7 +29,7 @@ function apNuevo(){
   /* mismo orden de campos que apNorm (si no, la copia guardada y la abierta no serían idénticas) */
   const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
-    movs:[],lotes:[],presu:{},terceros:[],nid:100,mig:{}};
+    movs:[],lotes:[],presu:{},terceros:[],docs:[],nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -50,7 +51,9 @@ function apNorm(d){
     movs:Array.isArray(d.movs)?d.movs:[],lotes:Array.isArray(d.lotes)?d.lotes:[],
     presu:d.presu&&typeof d.presu==='object'&&!Array.isArray(d.presu)?d.presu:{},
     terceros:Array.isArray(d.terceros)?d.terceros:[],
+    docs:Array.isArray(d.docs)?d.docs:[],
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
+  o.docs.forEach(x=>{x.movs=Array.isArray(x.movs)?x.movs:[];x.nota=x.nota||'';x.num=String(x.num||'');x.imps=Array.isArray(x.imps)?x.imps:[];x.fechas=Array.isArray(x.fechas)?x.fechas:[];x.nifs=Array.isArray(x.nifs)?x.nifs:[];});
   o.terceros.forEach(x=>{x.claves=Array.isArray(x.claves)?x.claves:[];x.n=x.n||'';x.nif=x.nif||'';x.no=x.no?1:0;x.mot=x.mot||'';});
   o.movs.forEach(m=>{
     m.imp=r2(m.imp);if(m.sal!=null&&m.sal!=='')m.sal=r2(m.sal);else m.sal=null;
@@ -90,6 +93,12 @@ function apMigraciones(){
     if(!S.presu)S.presu={};if(!S.terceros)S.terceros=[];
     S.mig.rev2=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD='🎯 Novedades: pestañas «Presupuesto» (por partida, comparado con lo real) y «Modelo 347» (proveedores que pasan de 3.005,06 € al año)';
+  }
+  /* rev3 · Facturas y justificantes: lista de documentos (el PDF se guarda aparte, en claude.ai o en el navegador) */
+  if(!S.mig.rev3){
+    if(!Array.isArray(S.docs))S.docs=[];
+    S.mig.rev3=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'📎 Novedad: pestaña «Facturas» para guardar los PDF de las facturas y asociarlos a sus pagos';
   }
   return hubo;
 }
@@ -210,6 +219,7 @@ function apUndoAsk(){
     if(sv.org!==S.org)li.push('El nombre de la asociación vuelve a como estaba');
     if(JSON.stringify(sv.presu||{})!==JSON.stringify(S.presu))li.push('El presupuesto vuelve a como estaba');
     if(JSON.stringify(sv.terceros||[])!==JSON.stringify(S.terceros))li.push('Los nombres y NIF del Modelo 347 vuelven a como estaban');
+    if(JSON.stringify(sv.docs||[])!==JSON.stringify(S.docs))li.push('La lista de facturas vuelve a como estaba (los PDF siguen guardados)');
   }
   if(!li.length)li.push('Cambios menores en los datos');
   openModal(`<div class="mtitle">↩️ Deshacer cambios<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>

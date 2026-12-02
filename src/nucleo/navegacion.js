@@ -2,6 +2,7 @@
 const AP_TABS=[
   {id:'resumen',ico:'📊',n:'Resumen',fn:()=>renderResumen()},
   {id:'movs',ico:'📋',n:'Movimientos',fn:()=>renderMovs()},
+  {id:'docs',ico:'📎',n:'Facturas',fn:()=>renderFacturas()},
   {id:'presu',ico:'🎯',n:'Presupuesto',fn:()=>renderPresupuesto()},
   {id:'m347',ico:'🧾',n:'Modelo 347',fn:()=>render347()},
   {id:'importar',ico:'📥',n:'Importar extracto',fn:()=>renderImportar()},
@@ -12,7 +13,8 @@ function renderNav(){
   const nav=document.getElementById('nav');if(!nav||!S)return;
   const sin=S.movs.filter(m=>!m.cat).length,nf=S.reglas.filter(r=>!r.serie).length;
   const chip={movs:S.movs.length?(sin?'<span class="chip warn" title="Movimientos sin clasificar">'+N(sin)+' ❓</span>':'<span class="chip">'+N(S.movs.length)+'</span>'):'',
-    filtros:'<span class="chip" title="Tus filtros (además de los de serie)">'+N(nf)+'</span>'};
+    filtros:'<span class="chip" title="Tus filtros (además de los de serie)">'+N(nf)+'</span>',
+    docs:S.docs.length?(S.docs.some(d=>!d.movs.length)?'<span class="chip warn" title="Facturas sin asociar a un pago">'+N(S.docs.filter(d=>!d.movs.length).length)+' ❓</span>':'<span class="chip">'+N(S.docs.length)+'</span>'):''};
   nav.innerHTML=AP_TABS.map(t=>`<div class="ni${TAB===t.id?' active':''}" onclick="goTab('${t.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')goTab('${t.id}')"><span class="ico">${t.ico}</span><span>${t.n}</span>${chip[t.id]||''}</div>`).join('');
 }
 function goTab(id){
