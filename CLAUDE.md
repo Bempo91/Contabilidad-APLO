@@ -135,8 +135,9 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
 5. `python3 mapa.py`
 6. Commit con un mensaje en español que diga qué cambia para el usuario, y push.
 7. Entrega: `dist/contabilidad_aplo.html`. Si la sesión puede publicar artefactos, actualiza el artefacto del usuario
-   «Contabilidad APLO» (ver abajo) con ese archivo, sin crear uno nuevo, y cambia su título a
-   «Contabilidad APLO · Rev. N».
+   «Contabilidad APLO» (slug `1faa3525-31d5-4f5c-b891-66741e3fc9a7`, con la capacidad `downloads` declarada para que
+   funcionen 💾 Guardar y 🖨️ Imprimir) con ese archivo, sin crear uno nuevo, y cambia su título a
+   «Contabilidad APLO · Rev. N». El artefacto es privado del usuario: no lo compartas tú.
 
 ## Datos del usuario para las pruebas
 
