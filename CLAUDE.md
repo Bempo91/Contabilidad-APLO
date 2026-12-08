@@ -190,9 +190,10 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
 7. Entrega: `dist/contabilidad_aplo.html`.
    - **Siempre, en cada revisión**, súbela al Google Drive del usuario, carpeta **APLO › 02. Tesorería y contabilidad**
      (búscala por su nombre con el conector de Drive), como **«Contabilidad APLO · Rev. N.html»** (`build.py` dice el
-     nombre; en la app, `apNombreApp()`), sin convertirla a documento de Google (`disableConversionToGoogleType`). La
-     revisión anterior se mueve a la subcarpeta «Versiones anteriores» de esa misma carpeta (créala si no existe), para
-     que arriba solo quede la actual. Ojo: la carpeta APLO la comparte otra persona con el usuario: ahí solo va la app
+     nombre; en la app, `apNombreApp()`), sin convertirla a documento de Google (`disableConversionToGoogleType`).
+     Después **borra la revisión anterior** («Contabilidad APLO · Rev. N-1.html» y cualquier otra «Contabilidad APLO ·
+     Rev. …» que quede en esa carpeta) con `trash_file`: va a la papelera de Drive. El usuario no quiere guardar las
+     versiones antiguas: en la carpeta solo queda la actual. Ojo: la carpeta APLO la comparte otra persona con el usuario: ahí solo va la app
      (sin datos).
    - Si la sesión puede publicar artefactos, actualiza el artefacto del usuario
    «Contabilidad APLO» (slug `1faa3525-31d5-4f5c-b891-66741e3fc9a7`, con las capacidades `downloads` (💾 Guardar,
