@@ -277,7 +277,7 @@ async function apImprimir(titulo){
   if(!enVisor){window.print();return;}
   const nombre=((titulo||('Cuentas '+(S.org||'APLO')+' '+(RF.m?RF.y+'-'+RF.m:RF.y||'todo el historial'))).replace(/ · /g,' ')+'.html').replace(/[\\/:*?"<>|]+/g,'');
   let dl=null;try{dl=window.claude&&typeof window.claude.use==='function'?await window.claude.use('downloads'):null;}catch(_){}
-  if(!dl){toast('Desde aquí no se puede imprimir: descarga la app (contabilidad_aplo.html), ábrela en el navegador y pulsa 🖨️',false,7000);return;}
+  if(!dl){toast('Desde aquí no se puede imprimir: abre la app desde tu ordenador («'+apNombreApp()+'», con Chrome o Edge) y pulsa 🖨️',false,7000);return;}
   try{await dl.save({filename:nombre,data:apHtmlImprimir(titulo)});toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);}
   catch(e){toast('No se descargó el resumen para imprimir',false);}
 }

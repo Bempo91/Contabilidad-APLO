@@ -85,7 +85,8 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    - **📦 ZIP** (escrito y leído por la propia app, sin comprimir): «AAAA/AAAA-NNN Tercero importe.pdf» y
      `facturas_aplo.json` (id, nº, archivo), que sirve para devolver cada archivo a su factura con «📂 Recuperar de un
      ZIP» (también lee ZIP comprimidos si el navegador tiene `DecompressionStream`).
-   - **📁 Carpeta de la tesorería** (`src/nucleo/carpeta.js`): una carpeta del ordenador o de OneDrive que el usuario
+   - **📁 Carpeta de la tesorería** (`src/nucleo/carpeta.js`): una carpeta del ordenador o de Google Drive (con «Google
+     Drive para ordenador», que la muestra como una unidad más; el usuario prefiere Google Drive, no OneDrive) que el usuario
      elige con «📁 Elegir la carpeta de la tesorería» (Ajustes o Facturas). Solo con Chrome o Edge y la app abierta
      como archivo desde el ordenador (`showDirectoryPicker`; dentro de claude.ai no se puede). La app guarda allí
      `contabilidad_aplo_datos.json` (💾 Guardar) y cada factura en `Facturas/AAAA/Partida/AAAA-NNN Tercero importe.pdf`
@@ -95,7 +96,7 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
      la lista y quita las subcarpetas vacías; nunca borra nada que no haya movido. El navegador guarda también su copia
      (IndexedDB) y la carpeta es el último recurso para leer (`apDocArchivo`). El acceso se recuerda (IndexedDB
      `ap_carpeta`) pero el navegador pide permiso en cada sesión: aviso «Conectar» arriba (`apBannerCarpeta`). Si la
-     copia de datos de la carpeta es más nueva que el último guardado de este navegador (otro ordenador con OneDrive),
+     copia de datos de la carpeta es más nueva que el último guardado de este navegador (otro ordenador con Drive),
      ofrece abrirla. Las pruebas la simulan con el almacén privado del navegador (OPFS), sirviendo la app por http.
    - Nunca se borra un archivo guardado sin que el usuario lo pida: «Quitar» solo saca la factura de la lista (así
      ↩️ Deshacer funciona) y «🧹 Liberar espacio» borra los archivos del navegador que ya no son de ninguna factura
@@ -186,7 +187,14 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
    - Para cambios con cálculos, añade comprobaciones concretas en `probar.js` (siempre con datos inventados).
 5. `python3 mapa.py`
 6. Commit con un mensaje en español que diga qué cambia para el usuario, y push.
-7. Entrega: `dist/contabilidad_aplo.html`. Si la sesión puede publicar artefactos, actualiza el artefacto del usuario
+7. Entrega: `dist/contabilidad_aplo.html`.
+   - **Siempre, en cada revisión**, súbela al Google Drive del usuario, carpeta **APLO › 02. Tesorería y contabilidad**
+     (búscala por su nombre con el conector de Drive), como **«Contabilidad APLO · Rev. N.html»** (`build.py` dice el
+     nombre; en la app, `apNombreApp()`), sin convertirla a documento de Google (`disableConversionToGoogleType`). La
+     revisión anterior se mueve a la subcarpeta «Versiones anteriores» de esa misma carpeta (créala si no existe), para
+     que arriba solo quede la actual. Ojo: la carpeta APLO la comparte otra persona con el usuario: ahí solo va la app
+     (sin datos).
+   - Si la sesión puede publicar artefactos, actualiza el artefacto del usuario
    «Contabilidad APLO» (slug `1faa3525-31d5-4f5c-b891-66741e3fc9a7`, con las capacidades `downloads` (💾 Guardar,
    🖨️ Imprimir, ⬇️ y 📦 de las facturas) y `assets` (los PDF de las facturas) declaradas) con ese archivo, sin crear uno nuevo, y cambia su título a
    «Contabilidad APLO · Rev. N». El artefacto es privado del usuario: no lo compartas tú.

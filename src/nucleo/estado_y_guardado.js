@@ -13,13 +13,16 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev4';const AP_DATE='08-12-2026';
+const AP_VER='rev5';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
 
 /* La revisión va en el nombre de la app («Contabilidad APLO · Rev. N»), en el título de la pestaña y en la
    etiqueta con la fecha; siempre sale de AP_VER / AP_DATE para que no se desfase */
+/* Nombre del archivo de la app con su revisión: «Contabilidad APLO · Rev. 5.html» (así se guarda en el Drive del
+   usuario cada vez que se revisa) */
+function apNombreApp(){return'Contabilidad APLO · Rev. '+String(AP_VER).replace(/^rev/i,'')+'.html';}
 function apVerChip(){
   const n=String(AP_VER).replace(/^rev/i,''),tit='Revisión '+n+' de Contabilidad APLO ('+AP_DATE+'). El número sube con cada actualización de la aplicación.';
   try{document.title='Contabilidad APLO · Rev. '+n;}catch(_){}
@@ -105,7 +108,7 @@ function apMigraciones(){
   if(!S.mig.rev4){
     if(S.carOrden!=='a')S.carOrden='ap';
     S.mig.rev4=1;hubo=true;
-    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'📁 Novedad: elige una carpeta de tu ordenador u OneDrive (en ⚙️ Ajustes o 📎 Facturas) y la app guardará allí los datos y las facturas ordenadas';
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'📁 Novedad: elige una carpeta de tu ordenador o de Google Drive (en ⚙️ Ajustes o 📎 Facturas) y la app guardará allí los datos y las facturas ordenadas';
   }
   return hubo;
 }

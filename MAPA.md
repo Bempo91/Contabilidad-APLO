@@ -10,12 +10,12 @@ Generado con `python3 mapa.py`. Orden = orden de montaje (`src/orden.txt`).
 | `src/plantilla/2_cuerpo.html` | 42 |  |  |
 | `src/nucleo/formato.js` | 73 | FORMATO: números y fechas en es-ES («1.234,56 €», dd/mm/aaaa), textos seguros, avisos y ventanas | N, E, ES, EK, P, cents, r2, FD … (+12) |
 | `src/nucleo/datos_iniciales.js` | 107 | DATOS INICIALES: partidas, conceptos y filtros de serie de APLO | datos: AP_PARTIDAS, AP_NO347, AP_CONCEPTOS, AP_REGLAS_SERIE |
-| `src/nucleo/estado_y_guardado.js` | 251 | ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia | apVerChip, apNuevo, apSyncTipos, apNorm, load, apMigraciones, apState, stor … (+13) |
+| `src/nucleo/estado_y_guardado.js` | 254 | ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia | apNombreApp, apVerChip, apNuevo, apSyncTipos, apNorm, load, apMigraciones, apState … (+14) |
 | `src/nucleo/copia.js` | 15 | COPIA COMPLETA: lo que descarga 💾 Guardar y lo que abre 📂 | apBackupPayload, importData |
 | `src/nucleo/filtros_motor.js` | 91 | MOTOR DE FILTROS: decide el concepto (y con él la partida) de cada movimiento | apReEsc, apOpciones, apCompila, apCumple, apTextos, apEncaja, apReglasActivas, apClasifica … (+3) |
 | `src/nucleo/terceros.js` | 99 | TERCEROS (para el Modelo 347): con quién es cada movimiento. | apIbanFmt, apTerLbl, apTerceroAuto, apTerMapa, apTercero, apTercerosTodos, ap347, apTerFicha … (+3) |
 | `src/nucleo/documentos.js` | 198 | DOCUMENTOS (facturas y justificantes): dónde se guardan los PDF, qué se lee de ellos y cómo se empaquetan. | apDocTipo, apDocExt, apAssets, apIdbDocs, apIdb, apDocGuardarArchivo, apDocArchivo, apDocArchivoGuardado … (+16) |
-| `src/nucleo/carpeta.js` | 195 | CARPETA DE LA TESORERÍA: una carpeta del ordenador o de OneDrive que elige el usuario (con Chrome o Edge y la  | apCarPosible, apCarIdb, apCarGuardarH, apCarLeerH, apNomArchivo, apCarpetaIniciar, apCarpetaUsar, apCarpetaElegir … (+21) |
+| `src/nucleo/carpeta.js` | 195 | CARPETA DE LA TESORERÍA: una carpeta del ordenador o de Google Drive (con «Google Drive para ordenador», que l | apCarPosible, apCarIdb, apCarGuardarH, apCarLeerH, apNomArchivo, apCarpetaIniciar, apCarpetaUsar, apCarpetaElegir … (+21) |
 | `src/nucleo/navegacion.js` | 67 | NAVEGACIÓN: menú lateral, cambio de pestaña y utilidades comunes a las pestañas | renderNav, goTab, apCat, apPar, apParDe, apCatLbl, apParLbl, apCatOpts … (+4) |
 | `src/nucleo/graficos.js` | 57 | GRÁFICO DE COLUMNAS: SVG dibujado a tamaño real (se redibuja al cambiar el ancho), con globo al pasar | apNice, apColumnas, apColumnasDibuja, apTipShow, apTipHide |
 | `src/pestanas/resumen.js` | 284 | RESUMEN: las cuentas de la asociación por partida y concepto (ingresos, gastos y resultado), el estado de | apEnPer, apTipoMov, apClaves, apStats, apMesesEntre, apCuadre, apResumenFiltros, apPeriodoTxt … (+18) |

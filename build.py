@@ -33,6 +33,13 @@ def montar():
     return datos, len(nombres)
 
 
+def revision():
+    import re
+    t = (SRC / 'nucleo' / 'estado_y_guardado.js').read_text(encoding='utf-8')
+    return re.search(r"AP_VER='rev(\d+)'", t).group(1)
+
+
 if __name__ == '__main__':
     datos, n = montar()
     print(f'dist/{SALIDA.name} montado con {n} piezas · {len(datos):,} bytes · sha256 {hashlib.sha256(datos).hexdigest()[:16]}')
+    print(f'Nombre para entregarlo (Drive del usuario): «Contabilidad APLO · Rev. {revision()}.html»')

@@ -1,4 +1,4 @@
-/* CARPETA DE LA TESORERÍA: una carpeta del ordenador o de OneDrive que elige el usuario (con Chrome o Edge y la app
+/* CARPETA DE LA TESORERÍA: una carpeta del ordenador o de Google Drive (con «Google Drive para ordenador», que la muestra como una unidad más) que elige el usuario (con Chrome o Edge y la app
    abierta como archivo desde el ordenador; dentro de claude.ai el navegador no lo permite). La app guarda en ella:
      contabilidad_aplo_datos.json                                            los datos, al pulsar 💾 Guardar
      Facturas/2026/Viajes y representación/2026-003 HOTEL ATOCHA 142,50 €.pdf  cada factura, ordenada
@@ -20,7 +20,7 @@ async function apCarGuardarH(h){
 async function apCarLeerH(){
   try{const db=await apCarIdb();return await new Promise(r=>{const q=db.transaction('h').objectStore('h').get('car');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null);});}catch(_){return null;}
 }
-/* Nombres válidos en Windows y OneDrive */
+/* Nombres válidos en Windows y en Google Drive */
 function apNomArchivo(s){return String(s).replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'').slice(0,120)||'_';}
 /* ── Conectar ── */
 async function apCarpetaIniciar(){
@@ -143,7 +143,7 @@ async function apCarLimpiarVacias(){
 }
 /* ── Los datos en la carpeta ──
    💾 Guardar escribe contabilidad_aplo_datos.json en la carpeta. Si al conectar la carpeta su copia es más nueva que
-   el último guardado de este navegador (p. ej. se guardó desde otro ordenador con OneDrive), se ofrece abrirla. */
+   el último guardado de este navegador (p. ej. se guardó desde otro ordenador con Google Drive), se ofrece abrirla. */
 async function apCarGuardarDatos(json){
   await apCarEscribir(AP_CAR_DATOS,json);
   try{const f=await apCarLeer(AP_CAR_DATOS);localStorage.setItem('ap_car_ms',String(f.lastModified));}catch(_){}
@@ -172,14 +172,14 @@ function apBannerCarpeta(){
 }
 /* Recuadro de la carpeta (en 📎 Facturas y en ⚙️ Ajustes) */
 function apCarpetaHTML(){
-  const ej=`<pre class="car-arbol">📁 ${esc(AP_CAR.h?AP_CAR.h.name:'APLO Tesorería')}
- ├ 📄 contabilidad_aplo.html   (la app)
+  const ej=`<pre class="car-arbol">📁 ${esc(AP_CAR.h?AP_CAR.h.name:'02. Tesorería y contabilidad')}
+ ├ 📄 ${apNombreApp()}   (la app)
  ├ 📄 ${AP_CAR_DATOS}   (💾 Guardar)
  └ 📁 ${AP_CAR_FACT}
     └ 📁 2026${S.carOrden==='a'?'':'\n       └ 📁 Viajes y representación'}
 ${S.carOrden==='a'?'       ':'          '}└ 📄 2026-003 HOTEL ATOCHA 142,50 €.pdf</pre>`;
-  if(!apCarPosible())return`<p class="mtext">📁 <b>Carpeta de la tesorería</b>: para tener la app, los datos y las facturas ordenadas en subcarpetas en tu ordenador o en OneDrive, descarga la app (<b>contabilidad_aplo.html</b>), guárdala en esa carpeta y ábrela con <b>Chrome o Edge</b>. Desde ahí podrás elegir la carpeta${window.self!==window.top?' (aquí, dentro de claude.ai, el navegador no lo permite)':' (este navegador no lo permite)'}. Mientras tanto, «📦 Descargar todas (ZIP)» te da las facturas con el mismo orden.</p>`;
-  if(!AP_CAR.h)return`<p class="mtext" style="margin-bottom:8px">📁 <b>Carpeta de la tesorería</b>: elige una carpeta de tu ordenador o de OneDrive (por ejemplo, «OneDrive\\APLO Tesorería») y la app guardará en ella los datos y cada factura, ordenada en subcarpetas:</p>${ej}
+  if(!apCarPosible())return`<p class="mtext">📁 <b>Carpeta de la tesorería</b>: para tener la app, los datos y las facturas ordenadas en subcarpetas en tu ordenador o en Google Drive, guarda la app (<b>${esc(apNombreApp())}</b>) en esa carpeta y ábrela desde el ordenador con <b>Chrome o Edge</b>. Desde ahí podrás elegir la carpeta${window.self!==window.top?' (aquí, dentro de claude.ai, el navegador no lo permite)':' (este navegador no lo permite)'}. Mientras tanto, «📦 Descargar todas (ZIP)» te da las facturas con el mismo orden.</p>`;
+  if(!AP_CAR.h)return`<p class="mtext" style="margin-bottom:8px">📁 <b>Carpeta de la tesorería</b>: elige una carpeta de tu ordenador o de Google Drive (con «Google Drive para ordenador» aparece como una unidad más, por ejemplo «G:\\Mi unidad\\APLO\\02. Tesorería y contabilidad») y la app guardará en ella los datos y cada factura, ordenada en subcarpetas:</p>${ej}
     <div class="factions" style="justify-content:flex-start;margin-top:8px"><button class="btn bp-btn" id="car-elegir" onclick="apCarpetaElegir()">📁 Elegir la carpeta de la tesorería</button></div>`;
   if(!AP_CAR.ok)return`<p class="mtext">📁 Carpeta de la tesorería: <b>«${esc(AP_CAR.h.name)}»</b> (desconectada: el navegador pide permiso cada vez que abres la app).</p>
     <div class="factions" style="justify-content:flex-start;margin-top:8px"><button class="btn bp-btn" onclick="apCarpetaConectar()">Conectar</button><button class="btn btn-sm" onclick="apCarpetaElegir()">Elegir otra</button><button class="btn btn-sm" onclick="apCarpetaOlvidar()">Dejar de usarla</button></div>`;
