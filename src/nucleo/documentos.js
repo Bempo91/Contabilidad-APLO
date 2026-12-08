@@ -70,7 +70,7 @@ function apDocNum(y){
   return y+'-'+String((nn.length?Math.max(...nn):0)+1).padStart(3,'0');
 }
 async function apDocsAnadir(files,movId){
-  const r={nuevos:[],repetidos:0,recuperados:0,errores:[],nube:0,local:0,auto:[],res:{},porque:{},nifPropio:''};
+  const r={nuevos:[],repetidos:0,recuperados:0,errores:[],nube:0,local:0,auto:[],res:{},porque:{},nifPropio:'',ocrNo:''};
   for(const f of[...files]){
     const tipo=apDocTipo(f);
     if(!tipo){r.errores.push(f.name+': solo PDF o fotos (JPG, PNG)');continue;}
@@ -81,11 +81,12 @@ async function apDocsAnadir(files,movId){
         if(movId&&!ya.movs.includes(movId)){ya.movs.push(movId);r.res[ya.id]=apDocTrasAsociar(ya);}
         continue;
       }
-      const info=tipo==='application/pdf'?await apDocLeerPdf(buf):apDocAnalizar(''),m=movId?apMov(movId):null;
+      const info=await apDocLeer(buf,tipo),m=movId?apMov(movId):null;
+      if(info.ocrNo)r.ocrNo=info.ocrNo;
       if(!S.nif&&info.prop){S.nif=info.prop;r.nifPropio=info.prop;}
       const fd=info.ff||(m?m.f:apHoy());
       const d={id:apId('d'),nom:String(f.name||'documento').slice(0,120),tipo,tam:buf.byteLength,num:apDocNum(fd.slice(0,4)),f:fd,movs:m?[m.id]:[],nota:'',h,
-        imps:info.imps,fechas:info.fechas,nifs:info.nifs,lei:info.lei,cl:info.cl,hg:info.hg,emi:info.emi,nif:info.nif,tot:info.tot,nfac:info.nfac,iban:info.iban,con:info.con,alta:apAhora()};
+        imps:info.imps,fechas:info.fechas,nifs:info.nifs,lei:info.ocrNo?0:info.lei,esc:info.esc,ocr:info.ocr,cl:info.cl,hg:info.hg,emi:info.emi,nif:info.nif,tot:info.tot,nfac:info.nfac,iban:info.iban,con:info.con,alta:apAhora()};
       /* sin pago elegido: si uno encaja seguro (mismo total y misma cuenta, NIF o nombre, y no hay otro igual), se asocia solo */
       if(!m){const s=apDocSeguro(d);if(s){d.movs.push(s.m.id);r.auto.push(d.id);r.porque[d.id]=apDocRazones(s,d);}}
       S.docs.push(d);   // ya en la lista: al clasificar el pago se lee lo que dice la factura
@@ -94,8 +95,23 @@ async function apDocsAnadir(files,movId){
       r.nuevos.push(d);
     }catch(e){r.errores.push(f.name+': '+(e&&e.message||'no se pudo guardar'));}
   }
+  if(!movId)apDocsJuntas(r);
   if(r.nuevos.length||r.recuperados||movId)stor();
   return r;
+}
+/* Varias facturas del MISMO proveedor (mismo NIF o cuenta) pagadas de una vez: si entre las que acabas de añadir sin
+   pago suman justo un pago de ese proveedor (y solo uno), se asocian todas a él */
+function apDocsJuntas(r){
+  const sin=r.nuevos.filter(d=>!d.movs.length&&d.tot&&!d.hg&&(d.nif||d.iban)),grupos=new Map();
+  sin.forEach(d=>{const k=d.nif||d.iban;if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(d);});
+  grupos.forEach(ds=>{
+    if(ds.length<2)return;
+    const f=ds.map(d=>d.f).filter(Boolean).sort().pop()||'',todo={...ds[0],id:'§',movs:[],tot:ds.reduce((a,d)=>a+d.tot,0),imps:[],f,fechas:ds.map(d=>d.f).filter(Boolean)};
+    const c=apDocCandidatos(todo,6).filter(x=>x.tot&&(x.cuenta||x.ter||x.nom)&&x.dias<=120&&!apDocsPorMov().has(x.m.id));
+    if(c.length!==1)return;
+    const porque='entre las '+ds.length+' facturas suman lo pagado · '+apDocRazones(c[0],todo);
+    ds.forEach(d=>{d.movs.push(c[0].m.id);r.auto.push(d.id);r.porque[d.id]=porque;r.res[d.id]=apDocTrasAsociar(d);});
+  });
 }
 /* Después de asociar una factura a su pago (o de cambiar sus datos): el proveedor y su NIF van a la ficha del tercero
    del Modelo 347 y el pago se vuelve a clasificar con lo que dice la factura (proveedor, concepto y nota).
@@ -137,19 +153,26 @@ function apDocA347(d){
   });
   return res;
 }
-/* 🔎 Volver a leer facturas (las leídas con una versión anterior del lector, o las que se pidan) */
+/* 🔎 Volver a leer facturas (las leídas con una versión anterior del lector, o las que se pidan). Si son todas, en las
+   que ya revisaste en ✏️ (d.man) solo se rellena lo que estaba vacío; si pides una, se lee entera otra vez */
+/* Por leer (otra vez): las leídas con un lector anterior. Un escaneo que no se pudo leer no vuelve a salir si en esta
+   sesión el lector de imágenes no carga, ni si ya escribiste tú sus datos (✏️) */
+function apDocsPorLeer(){return S.docs.filter(d=>(d.lei||0)<AP_LEI&&!(d.esc&&!d.ocr&&(AP_OCR_NO||d.man)));}
 async function apDocsReleer(ids){
-  const ds=S.docs.filter(d=>d.tipo==='application/pdf'&&(ids?ids.includes(d.id):(d.lei||0)<AP_LEI));
-  const r={n:0,falta:0};
+  const ds=ids?S.docs.filter(d=>ids.includes(d.id)):apDocsPorLeer();
+  const r={n:0,falta:0,ocrNo:''};
   for(const d of ds){
     const b=await apDocArchivo(d);if(!b){r.falta++;continue;}
-    const info=await apDocLeerPdf(await b.arrayBuffer());
+    const info=await apDocLeer(await b.arrayBuffer(),d.tipo);
+    if(info.ocrNo){r.ocrNo=info.ocrNo;d.esc=1;continue;}
     if(!S.nif&&info.prop)S.nif=info.prop;
-    ['imps','fechas','nifs','lei','cl','hg','emi','nif','tot','nfac','iban','con'].forEach(k=>{d[k]=info[k];});
+    const todo=!!ids||!d.man;
+    ['imps','fechas','nifs','lei','esc','ocr'].forEach(k=>{d[k]=info[k];});
+    ['cl','hg','emi','nif','tot','nfac','iban','con'].forEach(k=>{if(todo||!d[k])d[k]=info[k];});
     if(d.movs.length)apDocTrasAsociar(d);
     r.n++;
   }
-  if(r.n)stor();
+  if(r.n||r.ocrNo)stor();
   return r;
 }
 /* ── Documentos y pagos ── */
@@ -171,26 +194,35 @@ function apDocAnio(d){
 const AP_DOC_GENERICAS=new Set(('SLU SLL SCOOP COOP SOCIEDAD LIMITADA ANONIMA LTD LTDA INC GMBH CIA HNOS HERMANOS GRUPO HOTEL HOSTAL RESTAURANTE RTE BAR '+
   'CAFETERIA CAFE GASOLINERA ESTACION SERVICIO SERVICIOS FARMACIA TALLER GESTORIA ASESORIA CONSULTORIA TIENDA SUPERMERCADO VIAJES AGENCIA '+
   'IMPRENTA PAPELERIA LIBRERIA ASOCIACION FEDERACION SINDICATO').split(' '));
+const AP_DOC_TEMA_NO=new Set(['HOJA','HOJAS','GASTOS','GASTO','VIAJE','VIAJES','FACTURA','FACTURAS','JUSTIFICANTE','TOTAL','IMPORTE','PAGOS','EUROS']);
 function apDocPalabras(t){return[...new Set(norm(t).split(' ').filter(w=>w.length>=3&&!/\d/.test(w)&&!AP_VACIAS.has(w)&&!AP_DOC_GENERICAS.has(w)&&!AP_ARTICULOS.has(w)))];}
 function apDocCandidatos(d,max){
   const usados=apDocsPorMov(),dia=x=>Date.parse(x+'T12:00:00Z');
   const refs=[...new Set([d.f,...(d.fechas||[]).slice(0,4)].filter(Boolean))].map(dia),t0=d.f?dia(d.f):null;
   const imps=new Set(d.imps||[]),tot=d.tot||0,pal=apDocPalabras(d.emi||'');
+  /* de qué trata (el objeto de una hoja de gastos, el concepto, la nota que le pone el usuario): si la nota del pago lo
+     dice («Asamblea + …»), encaja */
+  const temas=apDocPalabras((d.con||'')+' '+(d.nota||'')).filter(w=>w.length>=5&&!AP_DOC_TEMA_NO.has(w));
   /* la ficha del 347 del proveedor: por su NIF o, sin NIF (hojas de gastos), por su nombre */
   const ficha=d.nif?S.terceros.find(e=>e.nif===d.nif):d.emi?S.terceros.find(e=>e.n&&norm(e.n)===norm(d.emi)):null;
   return S.movs.filter(m=>!d.movs.includes(m.id)).map(m=>{
-    const v=Math.abs(cents(m.imp)),esTot=!!tot&&v===tot,imp=esTot||imps.has(v);
     const t=dia(m.f),dias=refs.length?Math.min(...refs.map(x=>Math.abs(t-x)/864e5)):999;
+    /* otro importe del PDF (una línea, el agua de un tique) solo cuenta cerca de la fecha: si no, es casualidad */
+    const v=Math.abs(cents(m.imp)),esTot=!!tot&&v===tot,imp=esTot||(imps.has(v)&&dias<=120);
     const txt=[m.con,m.mov,m.obs].join(' '),cuenta=!!d.iban&&apCuentasEnTexto(txt).includes(d.iban);
     let ter=false;if(ficha){const a=apTerceroAuto(m);ter=!!a&&ficha.claves.includes(a.k);}
     let nom=false;if(pal.length){const ws=new Set(norm(txt).split(' ')),n=pal.filter(w=>ws.has(w)).length;nom=n>=2||(n===1&&pal.length<=2);}
     const despues=t0!=null&&t>=t0&&t-t0<=60*864e5;
-    return{m,imp,tot:esTot,cuenta,ter,nom,dias,sc:(esTot?100:imp?60:0)+(cuenta?80:0)+(ter?70:0)+(nom?40:0)+Math.max(0,60-dias)/2+(despues?5:0)+(m.imp<0?5:0)-(usados.has(m.id)?15:0)};
-  }).filter(x=>x.imp||x.cuenta||x.ter||x.nom||x.dias<=31).sort((a,b)=>b.sc-a.sc||(a.m.f<b.m.f?1:-1)).slice(0,max||8);
+    const nota=' '+norm([m.obs,m.des||'',m.nota].join(' '))+' ',tema=temas.find(w=>nota.includes(' '+w+' '))||'';
+    /* un pago MAYOR de la misma persona (o que habla de lo mismo), poco después: puede reembolsar varias hojas a la vez */
+    const parte=!!tot&&m.imp<0&&v>tot&&!imp&&(ter||nom||!!tema)&&t0!=null&&t>=t0-3*864e5&&t-t0<=60*864e5;
+    return{m,imp,tot:esTot,cuenta,ter,nom,tema,parte,dias,sc:(esTot?100:imp?60:0)+(cuenta?80:0)+(ter?70:0)+(nom?40:0)+(tema?30:0)+(parte?15:0)+Math.max(0,60-dias)/2+(despues?5:0)+(m.imp<0?5:0)-(usados.has(m.id)?15:0)};
+  }).filter(x=>x.imp||x.cuenta||x.ter||x.nom||x.tema||x.dias<=31).sort((a,b)=>b.sc-a.sc||(a.m.f<b.m.f?1:-1)).slice(0,max||8);
 }
 /* Por qué se propone un pago: «mismo importe · misma cuenta · 13 días después» */
 function apDocRazones(x,d){
-  const r=[x.tot?(x.uni?'el único pago con ese importe':'mismo total'):x.imp?'un importe de la factura':'',x.cuenta?'misma cuenta (IBAN)':'',x.ter?(d&&d.nif?'mismo NIF':'la cuenta de «'+d.emi+'»'):'',x.nom?'mismo nombre':''].filter(Boolean);
+  const r=[x.tot?(x.uni?'el único pago con ese importe':'mismo total'):x.imp?'un importe de la factura':'',x.cuenta?'misma cuenta (IBAN)':'',x.ter?(d&&d.nif?'mismo NIF':'la cuenta de «'+d.emi+'»'):'',x.nom?'mismo nombre':'',
+    x.tema?'la nota del pago habla de «'+x.tema.charAt(0)+x.tema.slice(1).toLowerCase()+'»':'',x.parte?'el pago es mayor: puede incluir esta y otras':''].filter(Boolean);
   if(x.dias<999){const dd=Math.round(x.dias);r.push(dd===0?'mismo día':dd+(dd===1?' día':' días')+(d&&d.f?(x.m.f>=d.f?' después':' antes'):''));}
   return r.join(' · ');
 }

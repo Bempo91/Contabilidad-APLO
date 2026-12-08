@@ -9,8 +9,12 @@
      no cuenta como proveedor.
    - Cuentas: un IBAN («ES12 3001 …») o un número de cuenta de 20 dígitos con sus dígitos de control bien (Caja
      Almendralejo da así algunas transferencias: «TRANSFERENCIA INT / A 3001…», sin «ES» delante) → IBAN.
-   Las fotos no se leen (no hay reconocimiento de texto): se rellenan a mano en ✏️. */
-const AP_LEI=7;   // versión del lector: las facturas leídas con una anterior se pueden volver a leer (🔎)
+   - ESCANEOS Y FOTOS (rev11): un PDF casi sin texto (un escaneo; a veces solo trae el texto de la firma digital) o una
+     foto se leen con un lector de imágenes (OCR, Tesseract.js con el diccionario de español, de cdn.jsdelivr.net: unos
+     6 MB que se descargan la primera vez y el navegador guarda). Cada palabra que reconoce, con su posición, entra en
+     las mismas filas que el texto de un PDF. Dentro de claude.ai no se puede (no deja descargar el diccionario): se
+     avisa y los datos se rellenan a mano en ✏️, donde la app propone el pago mientras se escribe. */
+const AP_LEI=8;   // versión del lector: las facturas leídas con una anterior se pueden volver a leer (🔎)
 const AP_DNI_LETRAS='TRWAGMYFPDXBNJZSQVHLCKE';
 /* NIF, NIE o CIF válido y limpio («01234567L», «X1234567L», «B10123453»), o '' si no lo es */
 function apNifValido(s){
@@ -57,16 +61,103 @@ function apNormCuentas(s){
 /* Las cuentas de la propia asociación (las de los extractos importados) */
 function apCuentasPropias(){return new Set((S.lotes||[]).map(l=>l.iban).filter(Boolean));}
 
-/* ── Leer el PDF: primeras 3 páginas → filas ── */
+/* ── Leer un documento: PDF (su texto o, si es un escaneo, la imagen) o foto ── */
+async function apDocLeer(buf,tipo){return tipo==='application/pdf'?apDocLeerPdf(buf):apDocLeerFoto(new Blob([buf],{type:tipo}));}
+/* PDF: primeras 3 páginas → filas. Si es un escaneo (casi sin texto, o sin ningún importe), se lee la imagen de sus 2
+   primeras páginas */
 async function apDocLeerPdf(buf){
+  let doc;
   try{
-    const lib=await apCargarPdf(),doc=await lib.getDocument({data:new Uint8Array(buf.slice(0))}).promise,pags=[];
+    const lib=await apCargarPdf(),pags=[];doc=await lib.getDocument({data:new Uint8Array(buf.slice(0))}).promise;
     for(let i=1;i<=Math.min(doc.numPages,3);i++){
       const pg=await doc.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
       pags.push({h:vp.height,items:tc.items.filter(t=>t.str&&t.str.trim()).map(t=>({s:t.str,x:t.transform[4],y:vp.height-t.transform[5],w:t.width||0,fs:Math.abs(t.transform[3])||Math.abs(t.transform[0])||8}))});
     }
-    return apDocAnalizar(apDocFilas(pags));
-  }catch(e){return apDocAnalizar('');}
+    /* escaneo: casi sin texto, o con algo de texto (la firma digital, un sello) pero ningún importe */
+    const txt=pags.map(p=>p.items.map(t=>t.s).join(' ')).join(' '),letras=txt.replace(/\s/g,'').length;
+    if(letras>=30&&(apDocImportes(txt).length||letras>=300))return apDocAnalizar(apDocFilas(pags));
+  }catch(e){if(!doc)return apDocAnalizar('');}
+  /* escaneo */
+  try{
+    const cvs=[];
+    for(let i=1;i<=Math.min(doc.numPages,2);i++){
+      const pg=await doc.getPage(i),v1=pg.getViewport({scale:1}),k=Math.min(300/72,3600/Math.max(v1.width,v1.height)),vp=pg.getViewport({scale:k});
+      const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+      const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:cx,viewport:vp}).promise;
+      cvs.push({cv,k,h:v1.height});
+    }
+    return await apDocOcr(cvs);
+  }catch(e){return apDocSinOcr(e);}
+}
+/* Foto (JPG, PNG…): se lee con el lector de imágenes, a como mucho 3.000 píxeles de lado; las posiciones se pasan a la
+   escala de una hoja A4 (595 puntos de ancho), la misma que usa el resto del lector */
+async function apDocLeerFoto(blob){
+  try{
+    const bm=await createImageBitmap(blob),r=Math.min(1,3000/Math.max(bm.width,bm.height));
+    const cv=document.createElement('canvas');cv.width=Math.round(bm.width*r);cv.height=Math.round(bm.height*r);
+    const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(bm,0,0,cv.width,cv.height);
+    const k=cv.width/595;
+    return await apDocOcr([{cv,k,h:cv.height/k}]);
+  }catch(e){return apDocSinOcr(e);}
+}
+function apDocSinOcr(e){const info=apDocAnalizar('');info.esc=1;info.ocrNo=String(e&&e.message||e||'no se ha podido leer');return info;}
+
+/* ── Lector de imágenes (OCR) ── */
+const AP_OCR_V='5.1.1',AP_OCR_JS='https://cdn.jsdelivr.net/npm/tesseract.js@'+AP_OCR_V+'/dist/',AP_OCR_CORE='https://cdn.jsdelivr.net/npm/tesseract.js-core@'+AP_OCR_V,
+  AP_OCR_LANG='https://cdn.jsdelivr.net/npm/@tesseract.js-data/spa@1.0.0/4.0.0_best_int';
+let AP_OCR_P=null,AP_OCR_W=null,AP_OCR_T=0,AP_OCR_NO='';   // AP_OCR_NO: por qué no se ha podido (en esta sesión)
+const apConPlazo=(p,ms,msg)=>Promise.race([p,new Promise((_,ko)=>setTimeout(()=>ko(new Error(msg)),ms))]);
+function apOcrCargar(){
+  if(typeof Tesseract!=='undefined')return Promise.resolve(Tesseract);
+  if(!AP_OCR_P)AP_OCR_P=apConPlazo(new Promise((ok,ko)=>{
+    const sc=document.createElement('script');sc.src=AP_OCR_JS+'tesseract.min.js';
+    sc.onload=()=>typeof Tesseract!=='undefined'?ok(Tesseract):ko(new Error('sin lector'));sc.onerror=()=>ko(new Error('sin internet'));
+    document.head.appendChild(sc);
+  }),45000,'no responde').catch(e=>{AP_OCR_P=null;throw e;});
+  return AP_OCR_P;
+}
+async function apOcrTrabajador(){
+  clearTimeout(AP_OCR_T);
+  if(!AP_OCR_W){
+    const T=await apOcrCargar();
+    AP_OCR_W=apConPlazo(T.createWorker('spa',1,{workerPath:AP_OCR_JS+'worker.min.js',corePath:AP_OCR_CORE,langPath:AP_OCR_LANG}),120000,'no responde').catch(e=>{AP_OCR_W=null;throw e;});
+  }
+  return AP_OCR_W;
+}
+/* se cierra solo tras 2 minutos sin usarse (libera memoria) */
+function apOcrDescansar(){clearTimeout(AP_OCR_T);AP_OCR_T=setTimeout(async()=>{const w=AP_OCR_W;AP_OCR_W=null;try{(await w).terminate();}catch(_){}},120000);}
+/* Imágenes de las páginas [{cv, k (píxeles por punto), h (alto en puntos)}] → lo que se sabe del documento */
+async function apDocOcr(cvs){
+  toast('🔎 Es un escaneo: leyéndolo como imagen…'+(AP_OCR_W?'':' (la primera vez se descarga el lector, unos 6 MB)'),true,120000);
+  let w;
+  try{w=await apOcrTrabajador();}
+  catch(e){AP_OCR_NO='no se ha podido cargar el lector de imágenes ('+(e&&e.message||e)+'): hace falta internet la primera vez y, dentro de claude.ai, no se puede; abre la app desde tu ordenador';throw new Error(AP_OCR_NO);}
+  const pags=[];
+  try{
+    for(const p of cvs){
+      const res=await apConPlazo(w.recognize(p.cv),120000,'tarda demasiado');
+      pags.push({h:p.h,items:apOcrTrozos(res.data,p.k)});
+    }
+  }finally{apOcrDescansar();}
+  const info=apDocAnalizar(apDocFilas(pags));info.esc=1;info.ocr=1;
+  return info;
+}
+/* Palabras reconocidas → trozos como los de pdf.js: x e y (la línea base de su renglón) en puntos, ancho y tamaño de
+   letra. Se quitan las rayas de las casillas («|», «[», «]») y lo que el lector no ve claro (confianza < 30) */
+function apOcrTrozos(data,k){
+  const out=[];
+  (data.lines||[]).forEach(l=>{
+    const bl=l.baseline||{},lb=l.bbox||{},fs=Math.max(4,Math.min(40,((lb.y1-lb.y0)||12)/k));
+    (l.words||[]).forEach(wd=>{
+      if((wd.confidence||0)<30)return;
+      const t=String(wd.text||'').replace(/^[|\[\]{}_~—–=«»“”"']+|[|\[\]{}_~—–=«»“”"']+$/g,'').trim();
+      if(!t||!/[0-9A-Za-zÁÉÍÓÚÑáéíóúñü€%]/.test(t))return;
+      const b=wd.bbox,cx=(b.x0+b.x1)/2,y=bl.has_baseline&&bl.x1>bl.x0?bl.y0+(bl.y1-bl.y0)*(cx-bl.x0)/(bl.x1-bl.x0):b.y1;
+      out.push({s:t,x:b.x0/k,y:y/k,w:(b.x1-b.x0)/k,fs});
+    });
+  });
+  return out;
 }
 /* Trozos de texto con su posición → filas [{pg, y, fs, s (texto de la fila, con «   » entre trozos), segs:[{s,x0,x1,fs}]}] */
 function apDocFilas(pags){
@@ -130,7 +221,7 @@ const AP_DOC_TITULO=/^(FACTURA|FACTURAS|FRA|INVOICE|TICKET|TIQUE|ALBARAN|PRESUPU
 function apDocAnalizar(entrada){
   const filas=Array.isArray(entrada)?entrada:String(entrada||'').split('\n').filter(s=>s.trim()).map((s,i)=>({pg:0,y:i*12,fs:10,segs:[{s:s.trim(),x0:0,x1:500,fs:10}],s:s.trim()}));
   const todo=filas.map(f=>f.s).join('\n'),N0=norm(todo);
-  const info={lei:AP_LEI,cl:'',hg:0,emi:'',nif:'',prop:'',tot:0,ff:'',nfac:'',iban:'',con:'',imps:[],fechas:[],nifs:[]};
+  const info={lei:AP_LEI,esc:0,ocr:0,cl:'',hg:0,emi:'',nif:'',prop:'',tot:0,ff:'',nfac:'',iban:'',con:'',imps:[],fechas:[],nifs:[]};
   if(!filas.length)return info;
   /* importes y fechas */
   const imps=new Set();filas.forEach(f=>apDocImportes(f.s).forEach(x=>imps.add(x.v)));
@@ -142,7 +233,8 @@ function apDocAnalizar(entrada){
   info.cl=jus?'jus':/\b(FACTURA|FRA|INVOICE)\b/.test(N0)?'fac':/\b(JUSTIFICANTE|COMPROBANTE|RECIBO|TICKET|TIQUE|ORDEN DE TRANSFERENCIA)\b/.test(N0)?'jus':'';
   /* HOJA DE GASTOS (la que rellena un miembro para que le devuelvan lo que adelantó: kilómetros, comidas, hotel…): es un
      justificante (no va al 347); quien la firma va en «D.:» o «Nombre:» y para qué, en «Objeto del gasto» o «Motivo» */
-  if(/\b(HOJA|NOTA|LIQUIDACION|RELACION|PARTE)( DE)?( JUSTIFICACION| LIQUIDACION)?( DE)? GASTOS\b/.test(N0)){info.cl='jus';info.hg=1;}
+  const casillas=[/DESGLOSE DE GASTOS/,/TOTAL GASTOS/,/OBJETO DEL? (VIAJE|GASTO|DESPLAZAMIENTO)/,/LOCOMOCION/,/MANUTENCION/,/KILOMETRAJE|\bKMS?\b.*\bKM\b|€ ?KM\b/,/(FDO|FIRMA)( DEL?)? SOLICITANTE/,/FECHA DE (SALIDA|LLEGADA|REGRESO)/,/\bDIETAS?\b/].filter(re=>re.test(N0)).length;
+  if(/\b(HOJA|NOTA|LIQUIDACION|RELACION|PARTE)( DE)?( JUSTIFICACION| LIQUIDACION)?( DE)? GASTOS\b|\bJUSTIFICANTE DE GASTOS\b/.test(N0)||casillas>=3){info.cl='jus';info.hg=1;}
   /* el valor de una etiqueta: en el trozo de la etiqueta (detrás de ella) y los de su derecha; si no hay, en la fila
      de debajo, en el trozo que cae bajo la etiqueta */
   const valor=(i,re,saca)=>{
@@ -200,7 +292,8 @@ function apDocAnalizar(entrada){
   const otro=nifFila.find(x=>!propias.has(x.n));
   if(info.cl!=='jus'&&otro){info.nif=otro.n;info.emi=apDocNombreJunto(filas,otro.i,otro.n);}
   if(info.hg){
-    const lb=/^(D|DA|DNA|DON|DONA|NOMBRE|SOLICITANTE|INTERESADO|PERCEPTOR|BENEFICIARIO|EMPLEADO|TRABAJADOR)\b/;
+    /* primero «D.:», «Don», «Solicitante»…; «Nombre» después y nunca «Nombre cliente» (el de un tique grapado a la hoja) */
+    for(const lb of [/^(D|DA|DNA|DON|DONA|SOLICITANTE|INTERESADO|PERCEPTOR|BENEFICIARIO|EMPLEADO|TRABAJADOR)\b/,/^NOMBRE\b(?! (DEL )?CLIENTE)/])
     for(let i=0;i<filas.length&&!info.emi;i++)if(lb.test(norm(filas[i].s))){const v=valor(i,lb,t=>{const x=t.split('   ').map(apDocLimpiaNombre).find(Boolean);return x&&!apDocEsPropia(x)?[x]:[];});if(v.length)info.emi=v[0];}   // el nombre puede ir en otra casilla
     const lo=/\b(OBJETO|MOTIVO|FINALIDAD)( DEL (GASTO|VIAJE|DESPLAZAMIENTO))?\b/;let obj='';
     for(let i=0;i<filas.length&&!obj;i++)if(lo.test(norm(filas[i].s))){const v=valor(i,lo,t=>{const x=t.split('   ').map(apDocLimpiaCon).find(x=>/[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(x));return x?[x]:[];});if(v.length)obj=v[0];}

@@ -30,14 +30,16 @@ const FECHA_FIJA='2026-12-02T12:00:00+01:00';
 const TABS=['resumen','movs','docs','presu','m347','importar','filtros','ajustes'];
 const LIBS=path.join(PR,'librerias'),XLSX_JS=path.join(LIBS,'node_modules/xlsx/dist/xlsx.full.min.js');
 const PDF_JS=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.min.js'),PDF_WK=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.worker.min.js');
+/* lector de imágenes (OCR) de los escaneos: copia local de lo que la app descarga de cdn.jsdelivr.net */
+const OCR_DIR=path.join(LIBS,'node_modules'),OCR_ARCH=[[/\/npm\/tesseract\.js@[\d.]+\/dist\/(.+)$/,'tesseract.js/dist/'],[/\/npm\/tesseract\.js-core@[\d.]+\/(.+)$/,'tesseract.js-core/'],[/\/npm\/@tesseract\.js-data\/spa@[\d.]+\/(.+)$/,'@tesseract.js-data/spa/']];
 let FALLOS=0;
 const ok=(cond,msg)=>{if(cond)console.log('    ✓ '+msg);else{FALLOS++;console.log('    ✗ '+msg);}};
 
 function preparar(){
-  if(fs.existsSync(XLSX_JS)&&fs.existsSync(PDF_JS))return;
-  console.log('Instalando las copias locales del lector de Excel y del de PDF (solo la primera vez)…');
+  if(fs.existsSync(XLSX_JS)&&fs.existsSync(PDF_JS)&&fs.existsSync(path.join(OCR_DIR,'@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz')))return;
+  console.log('Instalando las copias locales del lector de Excel, del de PDF y del de imágenes (solo la primera vez)…');
   if(!fs.existsSync(path.join(LIBS,'package.json')))fs.writeFileSync(path.join(LIBS,'package.json'),'{"name":"librerias-pruebas","private":true}\n');
-  execFileSync('npm',['install','--silent','xlsx@0.18.5','pdfjs-dist@3.11.174'],{cwd:LIBS,stdio:'inherit'});
+  execFileSync('npm',['install','--silent','xlsx@0.18.5','pdfjs-dist@3.11.174','tesseract.js@5.1.1','tesseract.js-core@5.1.1','@tesseract.js-data/spa@1.0.0'],{cwd:LIBS,stdio:'inherit'});
 }
 /* ── Extracto INVENTADO con el formato del «Extracto de movimientos» en PDF de Caja Almendralejo ──
    Todo es de mentira: la cuenta, los IBAN y las cantidades. [fecha, valoración, línea 1, línea 2, importe, concepto esperado] */
@@ -86,6 +88,13 @@ async function escribirPdf(chromium,html,archivo){
   const nav=await chromium.launch(),pag=await nav.newPage();
   await pag.setContent(html);await pag.pdf({path:archivo,format:'A4',printBackground:true});await nav.close();
 }
+/* Un ESCANEO inventado: la página se convierte en una foto y el PDF solo lleva esa imagen (sin texto) */
+async function escribirEscaneo(chromium,html,archivo){
+  const nav=await chromium.launch(),pag=await nav.newPage({viewport:{width:794,height:1123},deviceScaleFactor:3});
+  await pag.setContent(html);const png=(await pag.screenshot()).toString('base64');
+  await pag.setContent(`<!DOCTYPE html><html><head><style>@page{margin:0}body{margin:0}img{width:210mm;display:block}</style></head><body><img src="data:image/png;base64,${png}"></body></html>`);
+  await pag.pdf({path:archivo,format:'A4',printBackground:true});await nav.close();
+}
 /* Facturas INVENTADAS para la pestaña 📎 Facturas: un PDF con el importe y la fecha de un pago del extracto de prueba */
 function htmlFactura(empresa,cif,fecha,concepto,total){
   return`<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial;font-size:12px;margin:40px}td{padding:4px 12px}</style></head><body>
@@ -121,7 +130,7 @@ function htmlFacturaColumnas(o){   // datos del proveedor a la izquierda y de la
 /* Hoja de gastos INVENTADA con la maqueta de la de la asociación (etiquetas y valores en celdas separadas) */
 function htmlHojaGastos(o){
   return`<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial;font-size:12px;margin:40px}td{padding:4px 10px}h2{text-align:center;font-size:15px}</style></head><body>
-    <h2>HOJA DE JUSTIFICACIÓN DE GASTOS</h2><p style="text-align:center">Asociación Profesional de Personal con Licencia de<br>Operación de Centrales Nucleares</p>
+    <h2>${o.titulo||'HOJA DE JUSTIFICACIÓN DE GASTOS'}</h2><p style="text-align:center">Asociación Profesional de Personal con Licencia de<br>Operación de Centrales Nucleares</p>
     <table><tr><td>D.:</td><td>${o.quien}</td></tr><tr><td>Viaje de</td><td>Navalmoral de la Mata</td><td>a</td><td>${o.destino}</td></tr>
     <tr><td>Fecha de salida</td><td>${o.fecha}</td><td>Fecha de llegada</td><td>${o.fecha}</td></tr><tr><td>Objeto del gasto</td><td>${o.objeto}</td></tr></table>
     <p>Desglose de gastos</p><table><tr><td>Locomoción por medios propios</td><td>${o.km} kms x 0,51 €/km =</td><td>${o.tot} €</td></tr><tr><td>Hospedaje</td><td>-</td><td>€</td></tr>
@@ -149,6 +158,7 @@ async function abrir(chromium,archivo='contabilidad_aplo.html'){
     if(u.includes('xlsx.full.min.js'))return r.fulfill({path:XLSX_JS,contentType:'application/javascript'});
     if(u.endsWith('/pdf.min.js'))return r.fulfill({path:PDF_JS,contentType:'application/javascript'});
     if(u.endsWith('/pdf.worker.min.js'))return r.fulfill({path:PDF_WK,contentType:'application/javascript'});
+    if(u.startsWith('https://cdn.jsdelivr.net/'))for(const[re,dir]of OCR_ARCH){const m=u.match(re);if(m)return r.fulfill({path:path.join(OCR_DIR,dir+m[1])});}
     return r.abort();});
   const pag=await ctx.newPage(),errores=[];
   pag.on('pageerror',e=>errores.push('pageerror: '+e.message));
@@ -586,6 +596,68 @@ async function main(){
     ok(await pag.evaluate(()=>!S.docs[1].movs.length&&apMov('h2').cat===''&&apMov('h3').cat===''),'con dos pagos del mismo importe no elige ninguno: hay que decirle cuál');
     errTodos.push(...errores);await nav.close();}
 
+  console.log('6c) Rev. 11 (INVENTADO): escaneos (OCR), propuestas mientras escribes, varias facturas en un pago y 🗑 Eliminar');
+  {const fE1=path.join(TMP,'escaneo_1.pdf'),fE2=path.join(TMP,'escaneo_2.pdf'),fJ1=path.join(TMP,'imprenta_1.pdf'),fJ2=path.join(TMP,'imprenta_2.pdf');
+    const IB=n=>'ES77000000000000000000'+n;
+    await escribirEscaneo(chromium,htmlHojaGastos({titulo:'JUSTIFICANTE DE GASTOS',quien:'PERSONA INVENTADA TRES',destino:'Almaraz',fecha:'10/09/2026',objeto:'ASAMBLEA DE PRUEBA',km:'242',tot:'123,40',firma:'14 de septiembre de 2026'}),fE1);
+    await escribirEscaneo(chromium,htmlHojaGastos({titulo:'JUSTIFICANTE DE GASTOS',quien:'PERSONA INVENTADA CUATRO',destino:'Cáceres',fecha:'01/10/2026',objeto:'REUNIÓN DE PRUEBA',km:'147',tot:'75,00',firma:'02 de octubre de 2026'}),fE2);
+    await escribirPdf(chromium,htmlFactura('IMPRENTA INVENTADA SL','B22222228','12/10/2026','Carteles','40,00 €'),fJ1);
+    await escribirPdf(chromium,htmlFactura('IMPRENTA INVENTADA SL','B22222228','14/10/2026','Sobres impresos','60,00 €'),fJ2);
+    const{nav,pag,errores}=await abrir(chromium);
+    await pag.evaluate(ib=>{
+      const mv=(id,f,con,imp,obs)=>({id,f,fv:f,con,mov:'',obs:obs||'',imp,sal:null,div:'EUR',cat:'',man:0,reg:'',nota:'',src:'banco',k:id,lote:'',sq:0});
+      S=apNuevo();apMigraciones();
+      S.movs=[mv('n1','2026-01-02','TARJETA DBTO SERVIRED 0000 COMPRA KIOSCO',-9.99),mv('e1','2026-09-15','TRANS BANCA VIRTUAL A '+ib[0],-123.4),
+        mv('e2','2026-09-28','TRANS BANCA VIRTUAL A '+ib[1],-480,'Asamblea + varios'),mv('e3','2026-10-05','TRANS BANCA VIRTUAL A '+ib[2],-75),mv('j1','2026-10-20','TRANS BANCA VIRTUAL A '+ib[3],-100)];
+      S.terceros=[{id:'tj',n:'IMPRENTA INVENTADA SL',nif:'B22222228',claves:[apTerceroAuto(apMov('j1')).k],no:0,mot:''}];
+      apAplicar();stor();goTab('docs');},['01','02','03','04'].map(IB));
+    /* 1. hoja de gastos escaneada: se lee como imagen y se asocia sola al único pago con su total */
+    await pag.setInputFiles('#doc-file',fE1);await pag.waitForFunction('S.docs.length===1&&!!document.querySelector("#doc-res .doc-car")',null,{timeout:120000});
+    const e1=await pag.evaluate(()=>{const d=S.docs[0];return{d:[d.esc,d.ocr,d.hg,d.cl,d.emi,d.f,d.tot,d.lei===AP_LEI?1:0],movs:d.movs.join(),res:document.getElementById('doc-res').innerText};});
+    ok(JSON.stringify(e1.d)===JSON.stringify([1,1,1,'jus','PERSONA INVENTADA TRES','2026-09-10',12340,1]),'un escaneo (PDF sin texto) se lee como imagen: hoja de gastos, quién la firma, la fecha y el total '+JSON.stringify(e1.d));
+    ok(e1.movs==='e1'&&e1.res.includes('Era un escaneo'),'se asocia sola al único pago con ese importe y avisa de que era un escaneo (revisar los datos)');
+    /* 2. si el lector de imágenes no se puede cargar (dentro de claude.ai o sin internet): se dice y se escriben los datos a mano */
+    await pag.evaluate(()=>{window._ocrW=apOcrTrabajador;apOcrTrabajador=async()=>{throw new Error('sin internet (prueba)');};});
+    await pag.setInputFiles('#doc-file',fE2);await pag.waitForFunction('S.docs.length===2',null,{timeout:60000});await pag.waitForTimeout(400);
+    const e2=await pag.evaluate(()=>{const d=S.docs[1];return{d:[d.esc,d.ocr,d.tot,d.movs.length,d.lei],res:document.getElementById('doc-res').innerText,id:d.id};});
+    ok(JSON.stringify(e2.d)==='[1,0,0,0,0]'&&e2.res.includes('no se ha podido leer'),'si no se puede leer el escaneo, queda sin datos y lo dice (escribe tú los datos) '+JSON.stringify(e2.d));
+    ok(await pag.evaluate(()=>!apDocsPorLeer().length),'en esta sesión no vuelve a salir en «facturas por leer»');
+    /* 3. mientras escribes el total (y la nota) en ✏️, abajo salen los pagos que encajan */
+    await pag.evaluate(id=>apDocModal(id),e2.id);
+    ok((await pag.innerText('#dc-cand')).includes('Escribe el total'),'sin datos, pide el total y la fecha');
+    await pag.fill('#dc-tot','75,00');await pag.waitForTimeout(150);
+    const c1=await pag.innerText('#dc-cand');
+    ok(c1.includes('05/10/2026')&&c1.includes('mismo total'),'al escribir el total, propone el pago de ese importe sin guardar antes');
+    await pag.fill('#dc-nota','Asamblea');await pag.waitForTimeout(150);
+    ok((await pag.innerText('#dc-cand')).includes('habla de «Asamblea»'),'y al escribir la nota, también el pago cuya nota del banco habla de lo mismo');
+    await pag.click('#dc-cand tr:has-text("05/10/2026") button');await pag.waitForTimeout(300);
+    const c2=await pag.evaluate(id=>({movs:apDoc(id).movs.join(),tot:document.getElementById('dc-tot').value,nota:document.getElementById('dc-nota').value}),e2.id);
+    ok(c2.movs==='e3'&&c2.tot==='75,00'&&c2.nota==='Asamblea','«Asociar» lo asocia y no se pierde lo que habías escrito '+JSON.stringify(c2));
+    await pag.evaluate(id=>apDocGuardar(id),e2.id);
+    ok(await pag.evaluate(id=>{const d=apDoc(id);return d.tot===7500&&d.man===1&&d.nota==='Asamblea';},e2.id),'al guardar quedan el total y la nota (y se marca como revisada a mano)');
+    await pag.evaluate(()=>{apOcrTrabajador=window._ocrW;AP_OCR_NO='';});
+    ok(await pag.evaluate(()=>!apDocsPorLeer().length),'con los datos escritos a mano ya no cuenta como «por leer» (tampoco otro día)');
+    /* 4. un pago mayor cuya nota habla de lo mismo: puede reembolsar varias hojas; un importe suelto lejano no cuenta */
+    const c3=await pag.evaluate(()=>apDocCandidatos({id:'z',movs:[],f:'2026-09-20',tot:5000,imps:[5000,999],emi:'',nif:'',con:'Hoja de gastos · ASAMBLEA',nota:''},8).map(x=>[x.m.id,apDocRazones(x,{})]));
+    ok(c3.length&&c3[0][0]==='e2'&&c3[0][1].includes('habla de «Asamblea»')&&c3[0][1].includes('el pago es mayor'),'propone primero el pago mayor cuya nota habla de «Asamblea» '+JSON.stringify(c3[0]));
+    ok(!c3.some(x=>x[0]==='n1'),'un importe de una línea de la factura (9,99) no propone un pago de 8 meses antes');
+    /* 5. dos facturas del mismo proveedor que suman un pago: se asocian las dos solas */
+    await pag.evaluate(()=>goTab('docs'));
+    await pag.setInputFiles('#doc-file',[fJ1,fJ2]);await pag.waitForFunction('S.docs.length===4&&!!document.querySelector("#doc-res .doc-car")',null,{timeout:30000});
+    const j=await pag.evaluate(()=>({movs:S.docs.slice(2).map(d=>d.movs.join()).join('|'),res:document.getElementById('doc-res').innerText}));
+    ok(j.movs==='j1|j1'&&j.res.includes('entre las 2 facturas suman lo pagado'),'dos facturas del mismo NIF que entre las dos suman el pago se asocian solas a él '+j.movs);
+    await pag.evaluate(()=>apDocsDeMov('j1'));
+    const jm=await pag.innerText('#modal-body');
+    ok(jm.includes('Entre las 2 suman 100,00 €: lo mismo que el pago')&&jm.includes('Adjuntar otra'),'el 📎 del pago enseña sus 2 facturas, lo que suman y «Adjuntar otra»');
+    await pag.evaluate(()=>{closeModal();goTab('docs');});
+    /* 6. 🗑 Eliminar una factura (con confirmación): el pago se queda sin ella */
+    const id1=await pag.evaluate(()=>S.docs[0].id);
+    await pag.click(`button[onclick="apDocBorrar('${id1}')"]`);
+    ok((await pag.innerText('#modal-body')).includes('se queda sin este justificante'),'antes de eliminarla pregunta y dice qué pago se queda sin ella');
+    await pag.click('#ap-confirm-ok');await pag.waitForTimeout(300);
+    ok(await pag.evaluate(id=>S.docs.length===3&&!apDoc(id)&&!apDocsPorMov().has('e1')&&apDirty(),id1),'🗑 la quita de la lista (↩️ Deshacer la recupera hasta guardar)');
+    errTodos.push(...errores);await nav.close();}
+
   console.log('7) Actualización desde la rev. 1 (migraciones rev2 y rev3: presupuesto, Modelo 347 y facturas)');
   {const{nav,pag,errores}=await abrir(chromium);
     await pag.evaluate(()=>{
@@ -731,9 +803,14 @@ async function main(){
       let k=await pag.evaluate(()=>S.docs.length);
       for(const fa of e.mas.facturas||[]){
         await pag.evaluate(()=>goTab('docs'));await pag.setInputFiles('#doc-file',path.join(PRIV,fa.archivo));
-        k++;await pag.waitForFunction(n=>S.docs.length===n,k,{timeout:30000});await pag.waitForTimeout(200);
+        k++;await pag.waitForFunction(n=>S.docs.length===n,k,{timeout:120000});await pag.waitForTimeout(200);   // un escaneo tarda (OCR)
         const d=await pag.evaluate(()=>{const d=S.docs[S.docs.length-1],m=apMov(d.movs[0]),t=m&&apTercero(m);return{emi:d.emi,nif:d.nif,f:d.f,nfac:d.nfac,tot:d.tot,pago:m?[m.f,m.imp]:null,cat:m&&m.cat,ter:t?[t.n,t.nif]:null};});
         ok(d.emi===fa.emi&&d.nif===fa.nif&&d.f===fa.f&&d.nfac===fa.nfac&&d.tot===fa.tot,'factura real «'+fa.archivo+'»: lee el proveedor, su NIF, la fecha, el nº y el total');
+        if(fa.pago===null){   // no se puede asociar sola (p. ej. va dentro de un pago mayor): con la nota que diga el usuario, se propone
+          ok(d.pago===null,'y no se asocia sola a ningún pago');
+          if(fa.cand){const c=await pag.evaluate(nota=>{const d=S.docs[S.docs.length-1];return apDocCandidatos({...d,nota},1).map(x=>[x.m.f,x.m.imp])[0]||null;},fa.cand.nota);
+            ok(JSON.stringify(c)===JSON.stringify(fa.cand.pago),'con la nota «'+fa.cand.nota+'», propone primero su pago '+JSON.stringify(c));}
+          continue;}
         ok(JSON.stringify(d.pago)===JSON.stringify(fa.pago),'y se asocia sola a su pago');
         ok(d.ter&&d.ter[1]===fa.nif,'y queda en el Modelo 347 con su NIF');
         if(fa.cat)ok(d.cat===fa.cat,'y el pago se clasifica por lo que dice la factura');

@@ -21,7 +21,10 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
 - **Facturas**: guarda los PDF (o fotos) de facturas y justificantes y los numera por año. Lee en el PDF el proveedor,
   su NIF, la fecha, el nº, el total y la cuenta donde se paga (y las hojas de gastos: quién la firma, para qué y el total); con eso la asocia sola a su pago (o te lo propone), apunta
   el proveedor y su NIF en el Modelo 347 y clasifica el pago por lo que dice la factura. Dice qué pagos no tienen
-  justificante y los descarga todos en un ZIP ordenado.
+  justificante y los descarga todos en un ZIP ordenado. Los **escaneos y fotos** se leen como imagen (abriendo la app
+  desde el ordenador; dentro de claude.ai se escriben los datos a mano). Mientras escribes el total o la fecha de una
+  factura, te propone su pago. Un pago puede llevar **varias facturas** (dice si entre todas suman lo pagado), y
+  cada factura se puede **eliminar** (🗑).
 - **Modelo 347**: quién pasa de 3.005,06 € al año (pagos y cobros, por trimestres), con nombre y NIF de cada tercero
   y la lista preparada para copiarla y enviarla a la gestoría.
 

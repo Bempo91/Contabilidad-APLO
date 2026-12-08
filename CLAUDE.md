@@ -105,11 +105,36 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
      (`apDocSeguro`, razón «el único pago con ese importe»). Al asociarla, la ficha del 347 de esa cuenta toma el nombre de
      quien firma (si no tenía), y con eso su próxima hoja también encaja por la cuenta (`apDocCandidatos`: ficha por NIF
      o, sin NIF, por nombre).
+   - **Escaneos y fotos** (rev11, `AP_LEI` 8, `apDocLeer`): un PDF casi sin texto (menos de 30 letras, o sin ningún
+     importe y menos de 300: a veces solo trae el texto de la firma digital) o una foto se lee con **OCR** (Tesseract.js
+     5.1.1 y el idioma español, de cdn.jsdelivr.net, cargados solo al hacer falta; `apOcrCargar`, `apOcrTrabajador`,
+     `apDocOcr`): cada página a 300 ppp, palabras → trozos con posición, y luego el mismo `apDocAnalizar`. El documento
+     guarda `esc` (era un escaneo) y `ocr` (se pudo leer). **Dentro de claude.ai no funciona** (el visor no deja cargar
+     nada de otros sitios): `AP_OCR_NO` guarda el motivo, el documento queda con `lei` 0 y sin datos, y la app pide
+     escribirlos en ✏️. No vuelve a salir «por leer» en esa sesión ni si ya tiene datos escritos a mano (`d.man`, que
+     pone 💾 Guardar de ✏️): `apDocsPorLeer`. Al releer las revisadas a mano solo se rellena lo vacío. Una hoja de gastos se
+     reconoce también por sus casillas (DESGLOSE DE GASTOS, TOTAL GASTOS, OBJETO DEL VIAJE, LOCOMOCIÓN…; a menudo el
+     título queda tapado por el tique grapado). Quien firma: primero «D.:», «Don», «Solicitante»…; «Nombre» después y
+     nunca «Nombre cliente» (el del tique). Las pruebas sirven los archivos de Tesseract desde
+     `pruebas/librerias/node_modules` y hacen un escaneo inventado (una foto de la página metida en un PDF).
    - **Casar con el pago** (`apDocCandidatos`): mismo total, misma cuenta (un número de cuenta de 20 dígitos sin IBAN,
      como «TRANSFERENCIA INT / A 3001…», cuenta como su IBAN: `apCccIban`, `apCuentasEnTexto`), mismo NIF (ficha del
      tercero), mismo nombre (sin palabras genéricas como HOTEL o RESTAURANTE) y cercanía de fechas. Si uno encaja
      seguro (`apDocSeguro`: mismo total + cuenta, NIF o nombre, ≤120 días, sin otro igual) se asocia solo al añadirla;
      si no, se propone (💡).
+     Rev11: otro importe del PDF (una línea) solo cuenta a ≤120 días; **tema** (+30): una palabra del concepto o de la
+     nota de la factura (≥5 letras, sin HOJA, GASTOS…: `AP_DOC_TEMA_NO`) en la nota o la descripción del pago
+     («Asamblea + …»); **parte** (+15): un cargo MAYOR, de la misma persona o del mismo tema, de 3 días antes a 60
+     después (puede reembolsar varias hojas a la vez).
+   - **Mientras se escribe** (rev11, `DOC_BORR`, `apDocFormLeer`, `apDocBorrador`, `apDocFormCambia`): en ✏️, al
+     escribir el total, la fecha, el proveedor, el NIF o la nota, la lista de pagos propuestos (`#dc-cand`) se rehace con
+     lo escrito sin guardar; «Asociar» no pierde lo escrito.
+   - **Varias facturas en un pago** (rev11): `apDocDescuadre` mira el grupo (los documentos que comparten pago cuadran
+     si entre todos suman lo pagado; `apDocDescuadreTxt`). Al añadir varias a la vez sin pago, `apDocsJuntas` las junta
+     por NIF (o IBAN) y, si entre todas suman UN pago (mismo total y cuenta, NIF o nombre, ≤120 días, libre), las asocia.
+     El 📎 de un pago abre siempre `apDocVerVarios`: sus documentos, lo que suman frente al pago y «📎 Adjuntar otra».
+   - **🗑 Eliminar** (rev11, `apDocBorrar`): en cada fila y en ✏️, con confirmación (dice qué pagos se quedan sin ella).
+     Es lo mismo que «Quitar» (ver abajo): ↩️ Deshacer la recupera.
    - **Al asociarla** (`apDocTrasAsociar`): el proveedor y su NIF se apuntan en la ficha del tercero del 347
      (`apDocA347`: nunca cambia un nombre o NIF ya puestos, avisa si no coinciden; si otra ficha ya tiene ese NIF, junta
      el pago con ella) y el pago se vuelve a clasificar leyendo también la factura (`apTextos`: proveedor, concepto y
@@ -143,7 +168,7 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
      `ap_carpeta`) pero el navegador pide permiso en cada sesión: aviso «Conectar» arriba (`apBannerCarpeta`). Si la
      copia de datos de la carpeta es más nueva que el último guardado de este navegador (otro ordenador con Drive),
      ofrece abrirla. Las pruebas la simulan con el almacén privado del navegador (OPFS), sirviendo la app por http.
-   - Nunca se borra un archivo guardado sin que el usuario lo pida: «Quitar» solo saca la factura de la lista (así
+   - Nunca se borra un archivo guardado sin que el usuario lo pida: «Quitar» / 🗑 Eliminar solo saca la factura de la lista (así
      ↩️ Deshacer funciona) y «🧹 Liberar espacio» borra los archivos del navegador que ya no son de ninguna factura
      y, de claude.ai, solo los de facturas quitadas en ese mismo navegador (`ap_docs_quitados`), porque en otro
      ordenador puede haber otra lista.
@@ -211,7 +236,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   las reuniones con la empresa en distintos sitios) con su filtro de serie `s27` (detrás de s26), palabras nuevas en s25
   (`AP_PALABRAS_REV9`: «COMIDA FELO»…; los gastos de las reuniones con FELO, la Federación Española de Licencias de
   Operación, van a Federación › Reuniones y jornadas) y se vuelven a aplicar los filtros. `apAnadirPalabras(id,lista)`
-  añade opciones a un filtro de serie.
+  añade opciones a un filtro de serie. **rev10**: sin migración (la misma descripción para los demás movimientos del filtro). **rev11**: sin
+  migración; los documentos ganan `esc`, `ocr` y `man` (y `AP_LEI` 8 vuelve a leer las facturas antiguas).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
