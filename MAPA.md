@@ -9,8 +9,8 @@ Generado con `python3 mapa.py`. Orden = orden de montaje (`src/orden.txt`).
 | `src/estilos/pestanas.css` | 219 |  |  |
 | `src/plantilla/2_cuerpo.html` | 42 |  |  |
 | `src/nucleo/formato.js` | 73 | FORMATO: números y fechas en es-ES («1.234,56 €», dd/mm/aaaa), textos seguros, avisos y ventanas | N, E, ES, EK, P, cents, r2, FD … (+12) |
-| `src/nucleo/datos_iniciales.js` | 110 | DATOS INICIALES: partidas, conceptos y filtros de serie de APLO | datos: AP_PARTIDAS, AP_NO347, AP_CONCEPTOS, AP_PALABRAS_REV6, AP_REGLAS_SERIE |
-| `src/nucleo/estado_y_guardado.js` | 281 | ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia | apNombreApp, apVerChip, apNuevo, apSyncTipos, apNorm, load, apMigraciones, apState … (+14) |
+| `src/nucleo/datos_iniciales.js` | 115 | DATOS INICIALES: partidas, conceptos y filtros de serie de APLO | datos: AP_PARTIDAS, AP_NO347, AP_CONCEPTOS, AP_PALABRAS_REV6, AP_PALABRAS_REV9, AP_REGLAS_SERIE |
+| `src/nucleo/estado_y_guardado.js` | 304 | ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia | apNombreApp, apVerChip, apNuevo, apSyncTipos, apNorm, load, apMigraciones, apAnadirPalabras … (+15) |
 | `src/nucleo/copia.js` | 15 | COPIA COMPLETA: lo que descarga 💾 Guardar y lo que abre 📂 | apBackupPayload, importData |
 | `src/nucleo/filtros_motor.js` | 126 | MOTOR DE FILTROS: decide el concepto (y con él la partida) de cada movimiento | apReEsc, apOpciones, apCompila, apCumple, apDocsTexto, apTextos, apEncaja, apReglasActivas … (+5) |
 | `src/nucleo/terceros.js` | 107 | TERCEROS (para el Modelo 347): con quién es cada movimiento. | apIbanFmt, apTerLbl, apTerceroAuto, apTerMapa, apTercero, apTercerosTodos, apFechasFactura, ap347 … (+4) |

@@ -14,7 +14,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev8';const AP_DATE='08-12-2026';
+const AP_VER='rev9';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -117,8 +117,7 @@ function apMigraciones(){
      cuenta de 20 dígitos («A 3001…») se identifica ahora por su IBAN, la ficha del 347 que tenía su nombre lo recibe */
   if(!S.mig.rev6){
     if(typeof S.nif!=='string')S.nif='';
-    const r22=S.reglas.find(r=>r.id==='s22'&&r.serie);
-    if(r22){const ya=new Set(apOpciones(r22.txt).map(ws=>ws.join(' ')));const nuevas=AP_PALABRAS_REV6.filter(o=>!ya.has(apOpciones(o)[0].join(' ')));if(nuevas.length)r22.txt=r22.txt+', '+nuevas.join(', ');}
+    apAnadirPalabras('s22',AP_PALABRAS_REV6);
     S.movs.forEach(m=>{
       const a=apTerceroAuto(m),b=apTerceroAuto(m,true);if(!a||!b||a.k===b.k)return;
       const e=S.terceros.find(t=>t.claves.includes(b.k));if(e&&!e.claves.includes(a.k)&&!S.terceros.some(t=>t.claves.includes(a.k)))e.claves.push(a.k);
@@ -137,7 +136,31 @@ function apMigraciones(){
     S.mig.rev8=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo')&&apPropuestas().length)AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'💡 Novedad: la app aprende de lo ya clasificado (y de las notas del PDF) y propone cómo clasificar lo que falta: míralo en Movimientos › Sin clasificar';
   }
+  /* rev9 · Concepto «Reuniones con la empresa (MPT)» (en Viajes y representación) con su filtro de serie s27, y palabras
+     nuevas en el filtro s25 (Reuniones FELO: «comida FELO»…). Los dos leen las notas del PDF, así que se vuelven a aplicar
+     los filtros (lo puesto a mano no cambia) */
+  if(!S.mig.rev9){
+    const b=apNuevo();
+    if(!S.cats.some(c=>c.id==='mpt')){
+      const i=S.cats.map(c=>c.p).lastIndexOf('viaj');
+      S.cats.splice(i<0?S.cats.length:i+1,0,{...b.cats.find(c=>c.id==='mpt')});apSyncTipos();
+    }
+    if(!S.reglas.some(r=>r.id==='s27')){
+      let i=-1;for(const id of['s26','s25','s24','s23','s22']){i=S.reglas.findIndex(r=>r.id===id);if(i>=0)break;}
+      S.reglas.splice(i<0?S.reglas.length:i+1,0,{...b.reglas.find(r=>r.id==='s27')});
+    }
+    apAnadirPalabras('s25',AP_PALABRAS_REV9);
+    const antes=S.movs.map(m=>m.cat);apAplicar();const n=S.movs.filter((m,i)=>m.cat!==antes[i]).length;
+    S.mig.rev9=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🤝 Novedad: concepto «Reuniones con la empresa (MPT)» en Viajes y representación, y más notas de FELO reconocidas'+(n?' ('+N(n)+(n===1?' movimiento clasificado':' movimientos clasificados')+')':'');
+  }
   return hubo;
+}
+/* Añade a un filtro de serie las opciones que aún no tiene (si el usuario lo borró, no hace nada) */
+function apAnadirPalabras(id,lista){
+  const r=S.reglas.find(r=>r.id===id&&r.serie);if(!r)return;
+  const ya=new Set(apOpciones(r.txt).map(ws=>ws.join(' '))),nuevas=lista.filter(o=>!ya.has(apOpciones(o)[0].join(' ')));
+  if(nuevas.length)r.txt=r.txt+', '+nuevas.join(', ');
 }
 function apState(){return JSON.stringify(S);}
 function stor(){

@@ -202,9 +202,14 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   cuenta de 20 dígitos (antes se identificaban por su nombre: `apTerceroAuto(m,true)`). **rev7** (`S.mig.rev7`): solo
   el aviso de la novedad (descripción propia `m.des` y columna «Notas»; `des` solo existe si el usuario la escribe).
   **rev8** (`S.mig.rev8`): solo el aviso de las propuestas aprendidas (si hay alguna). Los documentos ganan `hg`.
+  **rev9** (`S.mig.rev9`): concepto `mpt` «Reuniones con la empresa (MPT)» (partida Viajes y representación; la MPT son
+  las reuniones con la empresa en distintos sitios) con su filtro de serie `s27` (detrás de s26), palabras nuevas en s25
+  (`AP_PALABRAS_REV9`: «COMIDA FELO»…; los gastos de las reuniones con FELO, la Federación Española de Licencias de
+  Operación, van a Federación › Reuniones y jornadas) y se vuelven a aplicar los filtros. `apAnadirPalabras(id,lista)`
+  añade opciones a un filtro de serie.
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
-  (`s1`…`s26`, el último es s26): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
+  (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
   a los perfiles que ya existen, se añade con una migración. Los ids NO siguen el orden de la lista (la posición es
   la prioridad: las comisiones van antes que los filtros que leen las notas del PDF, porque la comisión de una
   transferencia lleva su misma nota).

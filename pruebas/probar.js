@@ -572,6 +572,24 @@ async function main(){
     ok(await pag.evaluate(()=>S.mig.rev6===1&&S.nif===''&&S.reglas.find(r=>r.id==='s22').txt===apNuevo().reglas.find(r=>r.id==='s22').txt),'rev6: llega el NIF de la asociación (vacío) y el filtro de Lotes de Navidad con las palabras nuevas («OBSEQUIO NAVIDENO»…)');
     ok(await pag.evaluate(()=>S.mig.rev7===1&&!('des' in S.movs[0])),'rev7: los movimientos siguen con la descripción del banco');
     ok(await pag.evaluate(()=>S.mig.rev8===1),'rev8: llegan las propuestas aprendidas (sin cambiar los datos)');
+    ok(await pag.evaluate(()=>S.mig.rev9===1&&apCat('mpt').p==='viaj'&&S.reglas.findIndex(r=>r.id==='s27')===S.reglas.findIndex(r=>r.id==='s26')+1&&S.reglas.find(r=>r.id==='s25').txt===apNuevo().reglas.find(r=>r.id==='s25').txt&&apMov('m1').cat==='cuo_nom'),'rev9: llegan el concepto «Reuniones con la empresa (MPT)», su filtro (detrás del de hojas de gastos) y las palabras nuevas de FELO');
+    errTodos.push(...errores);await nav.close();}
+
+  console.log('7c) Actualización desde la rev. 8: notas «MPT…» y «comida FELO» (datos INVENTADOS)');
+  {const{nav,pag,errores}=await abrir(chromium);
+    await pag.evaluate(()=>{
+      const mv=(id,f,obs,imp,cat,man)=>({id,f,fv:f,con:'TRANS BANCA VIRTUAL A ES7700000000000000000009',mov:'',obs,imp,sal:null,div:'EUR',cat:cat||'',man:man||0,reg:'',nota:'',src:'banco',k:id,lote:'',sq:0});
+      const v=apNuevo();v.cats=v.cats.filter(c=>c.id!=='mpt');v.reglas=v.reglas.filter(r=>r.id!=='s27');
+      v.reglas.find(r=>r.id==='s25').txt='REUNION FELO, REPRESENTACION FELO, GASTOS FELO, PAGOS FELO';
+      v.mig={rev2:1,rev3:1,rev4:1,rev6:1,rev7:1,rev8:1};
+      v.movs=[mv('t1','2023-01-03','MPT en Toledo',-50),mv('t2','2023-11-20','Comida de prueba MPT',-25),mv('t3','2024-03-21','Asamblea + varios + comida FELO',-900),
+        mv('t4','2024-04-01','Reunión de la permanente de trabajo',-40),mv('t5','2024-05-01','Cena FELO',-60,'manu',1),mv('t6','2024-06-01','Reunión FELO Madrid',-300,'fed_reu')];
+      const s=JSON.stringify(v);localStorage.setItem('ap_d1',s);localStorage.setItem('ap_saved',s);});
+    await pag.reload();await pag.waitForFunction('typeof goTab==="function"&&!!document.getElementById("nav").children.length');await pag.waitForTimeout(600);
+    const r=await pag.evaluate(()=>({cats:S.movs.map(m=>m.cat).join(),orden:S.cats.filter(c=>c.p==='viaj').map(c=>c.id).join(),toast:document.getElementById('toast').innerText,sucio:apDirty()}));
+    ok(r.cats==='mpt,mpt,fed_reu,mpt,manu,fed_reu','las notas «MPT…» y «… permanente de trabajo» pasan a «Reuniones con la empresa (MPT)» y la de «comida FELO» a Federación › Reuniones y jornadas; lo puesto a mano no cambia '+r.cats);
+    ok(r.orden==='km,aloj,manu,park,mpt','el concepto nuevo queda en Viajes y representación, detrás de los que había '+r.orden);
+    ok(r.toast.includes('Reuniones con la empresa (MPT)')&&r.toast.includes('4 movimientos clasificados')&&!r.sucio,'avisa de la novedad y de cuántos movimientos ha clasificado (sin «Sin guardar») · '+r.toast);
     errTodos.push(...errores);await nav.close();}
 
   console.log('7b) Propuestas aprendidas de lo ya clasificado (datos INVENTADOS: notas del PDF en unos años, sin notas en otros)');

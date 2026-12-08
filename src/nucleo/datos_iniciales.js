@@ -47,6 +47,7 @@ const AP_CONCEPTOS=[
   ['aloj','viaj','Alojamiento'],
   ['manu','viaj','Manutención (comidas y dietas)'],
   ['park','viaj','Aparcamiento, peajes y transporte'],
+  ['mpt','viaj','Reuniones con la empresa (MPT)'],
   ['fed_cuo','fed','Cuota de la federación'],
   ['fed_reu','fed','Reuniones y jornadas'],
   ['abog','prof','Asesoría jurídica y abogados'],
@@ -72,13 +73,16 @@ const AP_CONCEPTOS=[
    dónde buscar ('con' = solo la descripción)]. En cada opción el movimiento debe contener todas sus palabras (en
    cualquier orden; artículos y preposiciones no cuentan). Gana el primero que encaja, así que el orden importa
    («COMISION TRANSFERENCIAS» va antes que «COMISION»; «HUERTA EXTREM», el restaurante de las asambleas, antes
-   que los restaurantes en general). El id es fijo: uno nuevo lleva el siguiente número libre (el último es s26).
-   Los filtros s22-s26 leen las notas que la tesorería anterior escribió sobre los extractos en PDF de 2022-2024
-   («Jamones 2023», «Calendarios 2024», «Cuotas FELO 2021/2», «Reunión FELO…», «Hojas de gastos…»), que llegan como
+   que los restaurantes en general). El id es fijo: uno nuevo lleva el siguiente número libre (el último es s27).
+   Los filtros s22-s27 leen las notas que la tesorería anterior escribió sobre los extractos en PDF de 2022-2024
+   («Jamones 2023», «Calendarios 2024», «Cuotas FELO 2021/2», «Reunión FELO…», «Hojas de gastos…», «MPT…»), que llegan como
    observaciones. Van detrás de los de comisiones, porque la comisión de una transferencia lleva su misma nota. */
 /* Palabras que la rev. 6 añadió al filtro s22 (Lotes de Navidad), sobre todo para lo que dice la factura asociada */
 const AP_PALABRAS_REV6=['OBSEQUIO NAVIDENO','OBSEQUIOS NAVIDENOS','REGALO NAVIDAD','REGALOS NAVIDAD','REGALO NAVIDENO','REGALOS NAVIDENOS',
   'LOTE NAVIDENO','LOTES NAVIDENOS','CESTA NAVIDAD','CESTA NAVIDENA','CESTAS NAVIDENAS'];
+/* Palabras que la rev. 9 añadió al filtro s25 (Reuniones FELO): los gastos de las reuniones con la federación que las
+   notas llaman de otra forma («Asamblea + … + comida FELO») */
+const AP_PALABRAS_REV9=['COMIDA FELO','CENA FELO','VIAJE FELO','VIAJES FELO','JORNADA FELO','JORNADAS FELO','ASAMBLEA FELO'];
 const AP_REGLAS_SERIE=[
   ['s1','cuo_nom','CENTRALES NUCLEARES, CNAT','i'],
   ['s2','fed_ing','FEDERACION ESPANOLA ASOCIAC, FEDERACION ESPANOLA ASOCIACIONES','i'],
@@ -90,8 +94,9 @@ const AP_REGLAS_SERIE=[
   ['s22','navidad','JAMONES, JAMON, LOTES NAVIDAD, LOTE NAVIDAD, CESTAS NAVIDAD, '+AP_PALABRAS_REV6.join(', '),'g'],
   ['s23','cal','CALENDARIOS, CALENDARIO, AGENDAS, AGENDA','g'],
   ['s24','fed_cuo','CUOTAS FELO, CUOTA FELO','g'],
-  ['s25','fed_reu','REUNION FELO, REPRESENTACION FELO, GASTOS FELO, PAGOS FELO','g'],
+  ['s25','fed_reu','REUNION FELO, REPRESENTACION FELO, GASTOS FELO, PAGOS FELO, '+AP_PALABRAS_REV9.join(', '),'g'],
   ['s26','km','HOJA GASTOS, HOJAS GASTOS','g'],
+  ['s27','mpt','MPT, PERMANENTE TRABAJO','g'],   // MPT: las reuniones con la empresa, en distintos sitios
   ['s6','corr','SOCIEDAD ESTATAL CORREOS, CORREOS, ESTANCO','g'],
   ['s7','gest','MACONSA, GESTORIA, ASESORIA FISCAL, MOD 347, MODELO 347','g'],
   ['s8','abog','ABOGADO, ABOGADOS, BUFETE, PROCURADOR, LETRADO','g'],
