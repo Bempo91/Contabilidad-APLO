@@ -638,6 +638,16 @@ async function main(){
     ok(await pag.evaluate(id=>{const d=apDoc(id);return d.tot===7500&&d.man===1&&d.nota==='Asamblea';},e2.id),'al guardar quedan el total y la nota (y se marca como revisada a mano)');
     await pag.evaluate(()=>{apOcrTrabajador=window._ocrW;AP_OCR_NO='';});
     ok(await pag.evaluate(()=>!apDocsPorLeer().length),'con los datos escritos a mano ya no cuenta como «por leer» (tampoco otro día)');
+    /* 3b. debajo, los 9 movimientos más cercanos a la fecha de la factura, por orden de fecha, con la fecha marcada */
+    const cer=await pag.evaluate(id=>{
+      const mv=(i,f,imp)=>({id:'k'+i,f,fv:f,con:'TARJETA DBTO SERVIRED 0000 COMPRA COMERCIO '+i,mov:'',obs:'',imp,sal:null,div:'EUR',cat:'',man:0,reg:'',nota:'',src:'banco',k:'k'+i,lote:'',sq:0});
+      const extra=[];for(let i=0;i<14;i++)extra.push(mv(i,'2026-11-'+String(10+i).padStart(2,'0'),-(3+i/10)));
+      S.movs.push(...extra);apDocModal(id);document.getElementById('dc-f').value='2026-11-16';apDocFormCambia(id);
+      const el=document.getElementById('dc-cand'),tbs=el.querySelectorAll('.prev-list');const t=tbs[tbs.length-1];
+      const r={txt:el.innerText,filas:[...t.querySelectorAll('tr')].map(tr=>tr.classList.contains('dc-marca')?'|':tr.innerText.match(/\d\d\/\d\d\/\d{4}/)[0].slice(0,2)).join(' ')};
+      S.movs=S.movs.filter(m=>!extra.includes(m));closeModal();DOC_BORR=null;return r;},e2.id);
+    ok(cer.txt.includes('Los 9 pagos más cercanos a la fecha de la factura (16/11/2026)')&&cer.filas==='12 13 14 15 | 16 17 18 19 20','salen los 9 pagos más cercanos a la fecha de la factura, por orden de fecha y con la fecha de la factura marcada: '+cer.filas);
+    ok(cer.txt.includes('el mismo día')&&cer.txt.includes('4 días antes')&&cer.txt.includes('4 días después'),'cada uno dice cuántos días antes o después de la factura es');
     /* 4. un pago mayor cuya nota habla de lo mismo: puede reembolsar varias hojas; un importe suelto lejano no cuenta */
     const c3=await pag.evaluate(()=>apDocCandidatos({id:'z',movs:[],f:'2026-09-20',tot:5000,imps:[5000,999],emi:'',nif:'',con:'Hoja de gastos · ASAMBLEA',nota:''},8).map(x=>[x.m.id,apDocRazones(x,{})]));
     ok(c3.length&&c3[0][0]==='e2'&&c3[0][1].includes('habla de «Asamblea»')&&c3[0][1].includes('el pago es mayor'),'propone primero el pago mayor cuya nota habla de «Asamblea» '+JSON.stringify(c3[0]));

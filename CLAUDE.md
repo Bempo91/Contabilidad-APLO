@@ -129,6 +129,10 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    - **Mientras se escribe** (rev11, `DOC_BORR`, `apDocFormLeer`, `apDocBorrador`, `apDocFormCambia`): en ✏️, al
      escribir el total, la fecha, el proveedor, el NIF o la nota, la lista de pagos propuestos (`#dc-cand`) se rehace con
      lo escrito sin guardar; «Asociar» no pierde lo escrito.
+   - **Pagos cercanos** (rev13, `AP_DOC_CERCA` = 9, `apDocCandHTML`): en ✏️, debajo de los 💡 propuestos (solo los que
+     encajan por importe, cuenta, NIF, nombre o tema), los 9 pagos (cargos) más cercanos a la fecha de la factura, por
+     orden de fecha, con una línea en el día de la factura (`apDocMarcaFecha`), «N días antes/después» y «📎 ya tiene
+     otra factura». Los ingresos, con el buscador.
    - **Varias facturas en un pago** (rev11): `apDocDescuadre` mira el grupo (los documentos que comparten pago cuadran
      si entre todos suman lo pagado; `apDocDescuadreTxt`). Al añadir varias a la vez sin pago, `apDocsJuntas` las junta
      por NIF (o IBAN) y, si entre todas suman UN pago (mismo total y cuenta, NIF o nombre, ≤120 días, libre), las asocia.
@@ -240,7 +244,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   migración; los documentos ganan `esc`, `ocr` y `man` (y `AP_LEI` 8 vuelve a leer las facturas antiguas). **rev12**: sin
   migración; avisos claros de que, sin carpeta elegida, las facturas están solo en el navegador (`#doc-alm` y
   `apDocCarTexto`, con el botón «📁 Elegir la carpeta de la app») y, si el navegador no deja elegir carpetas
-  (`apCarNavegadorNo`: abierta como archivo en Firefox, Safari…), que la abra con Chrome o Edge (`AP_CAR_CHROME`).
+  (`apCarNavegadorNo`: abierta como archivo en Firefox, Safari…), que la abra con Chrome o Edge (`AP_CAR_CHROME`). **rev13**: sin migración
+  (los pagos más cercanos a la fecha de la factura, en ✏️).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue

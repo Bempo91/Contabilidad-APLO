@@ -6,7 +6,7 @@ Generado con `python3 mapa.py`. Orden = orden de montaje (`src/orden.txt`).
 |---|---:|---|---|
 | `src/plantilla/1_cabecera.html` | 11 |  |  |
 | `src/estilos/general.css` | 152 |  |  |
-| `src/estilos/pestanas.css` | 224 |  |  |
+| `src/estilos/pestanas.css` | 226 |  |  |
 | `src/plantilla/2_cuerpo.html` | 42 |  |  |
 | `src/nucleo/formato.js` | 73 | FORMATO: números y fechas en es-ES («1.234,56 €», dd/mm/aaaa), textos seguros, avisos y ventanas | N, E, ES, EK, P, cents, r2, FD … (+12) |
 | `src/nucleo/datos_iniciales.js` | 115 | DATOS INICIALES: partidas, conceptos y filtros de serie de APLO | datos: AP_PARTIDAS, AP_NO347, AP_CONCEPTOS, AP_PALABRAS_REV6, AP_PALABRAS_REV9, AP_REGLAS_SERIE |
@@ -21,7 +21,7 @@ Generado con `python3 mapa.py`. Orden = orden de montaje (`src/orden.txt`).
 | `src/nucleo/graficos.js` | 57 | GRÁFICO DE COLUMNAS: SVG dibujado a tamaño real (se redibuja al cambiar el ancho), con globo al pasar | apNice, apColumnas, apColumnasDibuja, apTipShow, apTipHide |
 | `src/pestanas/resumen.js` | 284 | RESUMEN: las cuentas de la asociación por partida y concepto (ingresos, gastos y resultado), el estado de | apEnPer, apTipoMov, apClaves, apStats, apMesesEntre, apCuadre, apResumenFiltros, apPeriodoTxt … (+18) |
 | `src/pestanas/movimientos.js` | 343 | MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a | goMovs, apMovsFiltrados, renderMovs, apMovsLista, apFiltroDe, apPropHTML, apPropFiltro, apPropAMano … (+33) |
-| `src/pestanas/facturas.js` | 400 | FACTURAS: los PDF (o fotos) de facturas y justificantes, numerados por año («2026-001») y asociados a sus pago | renderFacturas, apDocsFiltrados, apMovCorto, apDocDatos, apDocPagado, apDocDescuadre, apDocDescuadreTxt, apFilaDoc … (+29) |
+| `src/pestanas/facturas.js` | 422 | FACTURAS: los PDF (o fotos) de facturas y justificantes, numerados por año («2026-001») y asociados a sus pago | renderFacturas, apDocsFiltrados, apMovCorto, apDocDatos, apDocPagado, apDocDescuadre, apDocDescuadreTxt, apFilaDoc … (+30) |
 | `src/pestanas/presupuesto.js` | 82 | PRESUPUESTO: lo que la asamblea aprueba para cada año, partida a partida (cuánto se espera ingresar y gastar), | apPresu, apHayPresu, apPresuTot, apAnioPasado, apTituloPresu, renderPresupuesto, apTablaPresu, apPresuSet … (+3) |
 | `src/pestanas/modelo347.js` | 57 | MODELO 347: los terceros (proveedores, entidades…) con los que la asociación ha tenido más de 3.005,06 € de | apTitulo347, render347, apTabla347, apTexto347, apCopiar347 |
 | `src/pestanas/importar/leer_archivo.js` | 68 | IMPORTAR · LEER EL ARCHIVO: Excel (.xlsx / .xls, con SheetJS), PDF (con pdf.js), CSV o tabla HTML → filas de c | apCargarXlsx, apLeerArchivo, apTexto, apFilasHTML, apCSV |

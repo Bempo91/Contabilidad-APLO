@@ -137,6 +137,8 @@ ol.how b{color:var(--tx)}
 tr.off td{opacity:.5}
 .prev-list{max-height:260px;overflow-y:auto;border:1px solid var(--bdr);border-radius:8px;margin-top:6px}
 .prev-list table td{padding:5px 10px;font-size:12px}
+.dc-sub{font-size:12px;font-weight:600;color:var(--tx2);margin:10px 0 0}
+tr.dc-marca td{background:var(--srf2);color:var(--gold);font-size:11.5px;padding:3px 10px;border-top:1px dashed var(--gold);border-bottom:1px dashed var(--gold)}
 .sug{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 
 /* Presupuesto */

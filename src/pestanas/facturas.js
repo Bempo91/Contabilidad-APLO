@@ -245,16 +245,38 @@ function apDocModal(id,seguir){
   apDocCandHTML(id);
   apDocMiniatura(d,document.getElementById('doc-mini'));
 }
+/* Pagos para asociar (✏️ de una factura): los 💡 propuestos (importe, cuenta, NIF, nombre, nota) y, debajo, los
+   AP_DOC_CERCA pagos (cargos) más cercanos a la fecha de la factura, por orden de fecha, con una línea en el día de la
+   factura. Con algo escrito en la búsqueda, solo los que encajan con ella. */
+const AP_DOC_CERCA=9;
 function apDocCandHTML(id){
   const d0=apDoc(id),el=document.getElementById('dc-cand');if(!d0||!el)return;
-  const d=apDocBorrador(d0);   // con el total, la fecha, el proveedor y el NIF que estás escribiendo
+  const d=apDocBorrador(d0);   // con el total, la fecha, el proveedor, el NIF y la nota que estás escribiendo
   const q=norm(DOC_Q),qv=/^[\d.,\s€-]+$/.test(DOC_Q.trim())?apNumero(DOC_Q):null;
-  const lista=q?S.movs.filter(m=>!d.movs.includes(m.id)&&(apNormCuentas(m.con+' '+(m.des||'')+' '+m.obs+' '+m.nota).includes(q)||(qv!=null&&(cents(Math.abs(m.imp))===cents(Math.abs(qv))||String(Math.abs(m.imp)).startsWith(String(Math.abs(qv))))))).sort((a,b)=>-apCrono(a,b)).slice(0,12).map(m=>({m}))
-    :apDocCandidatos(d,8);
-  el.innerHTML=lista.length?`<div class="prev-list"><table><tbody>${lista.map(x=>`<tr><td>${x.imp?'💡':''}</td><td>${apMovCorto(x.m)}${x.m.cat?` <span class="mut">· ${esc(apCatLbl(x.m.cat))}</span>`:''}${x.sc!=null?`<small class="mut" style="display:block">${esc(apDocRazones(x,d))}</small>`:''}</td><td class="acts-c"><button class="btn btn-sm${x.imp?' bp-btn':''}" onclick="apDocFormLeer('${d.id}');apDocAsociar('${d.id}','${x.m.id}');apDocModal('${d.id}',1)">Asociar</button></td></tr>`).join('')}</tbody></table></div>
-    <p class="mut" style="font-size:11.5px;margin-top:4px">${q?'Resultados de la búsqueda.':'💡 = el importe coincide con el de la factura. Ordenados por importe, cuenta (IBAN), NIF, nombre, lo que dice la nota del pago y cercanía de fechas. <b>Se actualiza mientras escribes</b> el total, la fecha, el proveedor, su NIF o la nota.'}</p>`
-    :`<p class="mtext">${q?'Ningún pago encaja con la búsqueda.':d.tot?'No encuentro ningún pago con ese importe ni con fechas cercanas: revisa el total y la fecha, o búscalo arriba.':'Escribe el total y la fecha de la factura y te propongo su pago (o búscalo arriba).'}</p>`;
+  const usados=apDocsPorMov(),dia=x=>Date.parse(x+'T12:00:00Z');
+  const dias=n=>n===0?'el mismo día':N(Math.abs(n))+(Math.abs(n)===1?' día ':' días ')+(n>0?'después':'antes');
+  const otra=m=>{const n=(usados.get(m.id)||[]).filter(o=>o.id!==d.id).length;return n?'📎 ya tiene '+(n===1?'otra factura':N(n)+' facturas'):'';};
+  const fila=(x,txt)=>{const m=x.m,extra=[txt,otra(m)].filter(Boolean).join(' · ');
+    return`<tr><td>${x.imp?'💡':''}</td><td>${apMovCorto(m)}${m.cat?` <span class="mut">· ${esc(apCatLbl(m.cat))}</span>`:''}${extra?`<small class="mut" style="display:block">${esc(extra)}</small>`:''}</td><td class="acts-c"><button class="btn btn-sm${x.imp?' bp-btn':''}" onclick="apDocFormLeer('${d.id}');apDocAsociar('${d.id}','${m.id}');apDocModal('${d.id}',1)">Asociar</button></td></tr>`;};
+  const tabla=(f,todo)=>`<div class="prev-list"${todo?' style="max-height:none"':''}><table><tbody>${f}</tbody></table></div>`;
+  if(q){
+    const lista=S.movs.filter(m=>!d.movs.includes(m.id)&&(apNormCuentas(m.con+' '+(m.des||'')+' '+m.obs+' '+m.nota).includes(q)||(qv!=null&&(cents(Math.abs(m.imp))===cents(Math.abs(qv))||String(Math.abs(m.imp)).startsWith(String(Math.abs(qv))))))).sort((a,b)=>-apCrono(a,b)).slice(0,12).map(m=>({m}));
+    el.innerHTML=lista.length?tabla(lista.map(x=>fila(x,'')).join(''))+'<p class="mut" style="font-size:11.5px;margin-top:4px">Resultados de la búsqueda.</p>':'<p class="mtext">Ningún pago encaja con la búsqueda.</p>';
+    return;
+  }
+  const props=apDocCandidatos(d,8).filter(x=>x.imp||x.cuenta||x.ter||x.nom||x.tema),ya=new Set(props.map(x=>x.m.id));
+  let cerca=[];
+  if(d.f){const t0=dia(d.f);
+    cerca=S.movs.filter(m=>m.imp<0&&!d.movs.includes(m.id)&&!ya.has(m.id)).map(m=>({m,dd:Math.round((dia(m.f)-t0)/864e5)}))
+      .sort((a,b)=>Math.abs(a.dd)-Math.abs(b.dd)||b.dd-a.dd).slice(0,AP_DOC_CERCA).sort((a,b)=>a.dd-b.dd||apCrono(a.m,b.m));}
+  let marca=false;
+  const filasCerca=cerca.map(x=>{let h='';if(!marca&&x.dd>=0){marca=true;h=apDocMarcaFecha(d.f);}return h+fila(x,dias(x.dd));}).join('')+(marca||!cerca.length?'':apDocMarcaFecha(d.f));
+  el.innerHTML=(props.length?`<p class="dc-sub">💡 Pagos propuestos</p>`+tabla(props.map(x=>fila(x,apDocRazones(x,d))).join(''))
+      :`<p class="mtext">${d.tot?'No encuentro ningún pago con ese importe ni que encaje por cuenta, NIF o nombre: mira los movimientos cercanos a la fecha (abajo), revisa el total y la fecha, o búscalo arriba.':'Escribe el total y la fecha de la factura y te propongo su pago (o búscalo arriba).'}</p>`)
+    +(cerca.length?`<p class="dc-sub">📅 Los ${N(cerca.length)} pagos más cercanos a la fecha de la factura (${FD(d.f)}) <span class="mut" style="font-weight:400">· los ingresos, con el buscador de arriba</span></p>`+tabla(filasCerca,1):'')
+    +`<p class="mut" style="font-size:11.5px;margin-top:4px">💡 = el importe coincide con el de la factura. Los propuestos van ordenados por importe, cuenta (IBAN), NIF, nombre, lo que dice la nota del pago y cercanía de fechas. <b>Se actualiza mientras escribes</b> el total, la fecha, el proveedor, su NIF o la nota.</p>`;
 }
+function apDocMarcaFecha(f){return`<tr class="dc-marca"><td colspan="3">📄 <b>${FD(f)}</b> · fecha de la factura</td></tr>`;}
 function apDocGuardar(id){
   const d=apDoc(id),g=x=>document.getElementById(x);if(!d)return;
   const num=g('dc-num').value.trim().slice(0,30),f=g('dc-f').value,nota=g('dc-nota').value.trim().slice(0,200);
