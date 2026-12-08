@@ -615,6 +615,7 @@ async function main(){
     await pag.setInputFiles('#doc-file',fE1);await pag.waitForFunction('S.docs.length===1&&!!document.querySelector("#doc-res .doc-car")',null,{timeout:120000});
     const e1=await pag.evaluate(()=>{const d=S.docs[0];return{d:[d.esc,d.ocr,d.hg,d.cl,d.emi,d.f,d.tot,d.lei===AP_LEI?1:0],movs:d.movs.join(),res:document.getElementById('doc-res').innerText};});
     ok(JSON.stringify(e1.d)===JSON.stringify([1,1,1,'jus','PERSONA INVENTADA TRES','2026-09-10',12340,1]),'un escaneo (PDF sin texto) se lee como imagen: hoja de gastos, quién la firma, la fecha y el total '+JSON.stringify(e1.d));
+    ok(e1.res.includes('solo dentro de este navegador')&&await pag.evaluate(()=>!!document.getElementById('car-elegir-res')&&!!document.getElementById('car-elegir-alm')),'sin carpeta elegida, dice claro que la factura está solo en el navegador y ofrece «📁 Elegir la carpeta de la app» (tras subirla y arriba)');
     ok(e1.movs==='e1'&&e1.res.includes('Era un escaneo'),'se asocia sola al único pago con ese importe y avisa de que era un escaneo (revisar los datos)');
     /* 2. si el lector de imágenes no se puede cargar (dentro de claude.ai o sin internet): se dice y se escriben los datos a mano */
     await pag.evaluate(()=>{window._ocrW=apOcrTrabajador;apOcrTrabajador=async()=>{throw new Error('sin internet (prueba)');};});

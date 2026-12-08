@@ -237,7 +237,10 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   (`AP_PALABRAS_REV9`: «COMIDA FELO»…; los gastos de las reuniones con FELO, la Federación Española de Licencias de
   Operación, van a Federación › Reuniones y jornadas) y se vuelven a aplicar los filtros. `apAnadirPalabras(id,lista)`
   añade opciones a un filtro de serie. **rev10**: sin migración (la misma descripción para los demás movimientos del filtro). **rev11**: sin
-  migración; los documentos ganan `esc`, `ocr` y `man` (y `AP_LEI` 8 vuelve a leer las facturas antiguas).
+  migración; los documentos ganan `esc`, `ocr` y `man` (y `AP_LEI` 8 vuelve a leer las facturas antiguas). **rev12**: sin
+  migración; avisos claros de que, sin carpeta elegida, las facturas están solo en el navegador (`#doc-alm` y
+  `apDocCarTexto`, con el botón «📁 Elegir la carpeta de la app») y, si el navegador no deja elegir carpetas
+  (`apCarNavegadorNo`: abierta como archivo en Firefox, Safari…), que la abra con Chrome o Edge (`AP_CAR_CHROME`).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
