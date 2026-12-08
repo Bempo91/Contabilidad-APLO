@@ -255,6 +255,11 @@ ul.prop-l li{padding:8px 0;border-top:1px solid var(--bdr);line-height:1.5}
 ul.prop-l li small{display:block;color:var(--tx3);font-size:11.5px}
 ul.prop-l .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 ul.prop-l select{max-width:260px}
+ul.dso-l{margin:8px 0;padding:0 4px;list-style:none;max-height:320px;overflow:auto;border:1px solid var(--bdr);border-radius:8px}
+ul.dso-l li{padding:6px 0;border-top:1px solid var(--bdr);line-height:1.45}
+ul.dso-l li:first-child{border-top:0}
+ul.dso-l label,.dso-todos{display:flex;gap:6px;align-items:baseline;cursor:pointer;flex-wrap:wrap}
+.dso-todos{margin-top:10px;font-size:13px}
 .ed-in{width:100%;min-width:150px;box-sizing:border-box;background:var(--srf2);border:1px solid var(--gold);border-radius:6px;color:var(--tx);font-family:var(--ff);font-size:13px;padding:4px 6px}
 .ed-in+small{margin-top:3px}
 .ext-btn{opacity:.3;filter:grayscale(1)}
@@ -620,7 +625,7 @@ const AP_REGLAS_SERIE=[
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev9';const AP_DATE='08-12-2026';
+const AP_VER='rev10';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -2442,19 +2447,69 @@ function apGuardarCelda(id,campo,v){
     if(v===m.nota){apFilaRedibujar(id);return;}
     m.nota=v;stor();apFilaRedibujar(id);toast(v?'📝 Nota guardada':'Nota borrada');return;
   }
-  let msg;
-  if(m.src==='mano'){
-    if(!v){apFilaRedibujar(id);toast('Pon una descripción',false);return;}
-    if(v===m.con){apFilaRedibujar(id);return;}
-    m.con=v;msg='✓ Descripción cambiada';
-  }else{
-    const nv=v&&v!==m.con?v:'';
-    if(nv===(m.des||'')){apFilaRedibujar(id);return;}
-    if(nv)m.des=nv;else delete m.des;
-    msg=nv?'✓ Descripción cambiada (la del banco se sigue viendo debajo)':'✓ Vuelve a verse la descripción del banco';
-  }
+  if(m.src==='mano'&&!v){apFilaRedibujar(id);toast('Pon una descripción',false);return;}
+  const r0=apFiltroDelMov(m),vieja=apDesPropia(m);
+  if(!apPonerDes(m,v)){apFilaRedibujar(id);return;}
+  let msg=m.src==='mano'?'✓ Descripción cambiada':m.des?'✓ Descripción cambiada (la del banco se sigue viendo debajo)':'✓ Vuelve a verse la descripción del banco';
   if(!m.man){const antes=m.cat;apAplicar([m]);if(m.cat!==antes)msg+=m.cat?' · con ella, los filtros lo llevan a '+apCatLbl(m.cat,true):' · ya no lo clasifica ningún filtro';}
   stor();apFilaRedibujar(id);toast(msg);
+  apDesOtrosPreguntar(m,r0,v,vieja);
+}
+/* Pone la descripción v a un movimiento (vacía = la del banco). En uno añadido a mano cambia su descripción (con), que
+   no puede quedar vacía. Devuelve true si ha cambiado algo. */
+function apPonerDes(m,v){
+  v=String(v||'').replace(/\s+/g,' ').trim();
+  if(m.src==='mano'){if(!v||v===m.con)return false;m.con=v;return true;}
+  const nv=v&&v!==m.con?v:'';
+  if(nv===(m.des||''))return false;
+  if(nv)m.des=nv;else delete m.des;
+  return true;
+}
+function apDesPropia(m){return m.src==='mano'?m.con:(m.des||'');}
+/* El filtro «de» un movimiento: el que lo clasificó o, si está puesto a mano, el primero que encaja con él */
+function apFiltroDelMov(m){
+  if(!m.man)return m.reg?apFiltroDe(m.reg)||null:null;
+  return apClasifica(m,apReglasActivas())||null;
+}
+/* ── La misma descripción para los demás movimientos del mismo filtro ──
+   Al cambiar la descripción de un movimiento, si su filtro (de serie o tuyo) clasifica otros, pregunta si se les pone
+   también. Solo salen los que cambiarían; van marcados los que tenían la del banco o la misma que tenía este, y sin
+   marcar los que tienen una descripción propia distinta (para no pisarla sin querer). */
+let AP_DES_OTROS=null;
+function apDesOtrosPreguntar(m,r,v,vieja){
+  if(!r)return;
+  v=String(v||'').replace(/\s+/g,' ').trim();
+  const cambia=x=>x.src==='mano'?!!v&&v!==x.con:(v&&v!==x.con?v:'')!==(x.des||'');
+  const ls=S.movs.filter(x=>x.id!==m.id&&!x.man&&x.reg===r.id&&cambia(x)).sort(apCrono).reverse();
+  if(!ls.length)return;
+  const marc=x=>{const d=apDesPropia(x);return x.src==='mano'?d===vieja:(!d&&!!v)||(!!vieja&&d===vieja);};
+  AP_DES_OTROS={v,ids:ls.map(x=>x.id)};
+  const c=apCat(r.cat),quien=r.serie?'el filtro de serie':'tu filtro';
+  const filas=ls.map((x,i)=>{const d=apDesPropia(x);
+    return`<li><label><input type="checkbox" id="dso-${i}" ${marc(x)?'checked':''} onchange="apDesOtrosCuenta()"> <span class="mut">${FD(x.f)}</span> <b>${ES(x.imp)}</b> · ${esc(apDes(x))}${d&&x.src!=='mano'?' <small class="mut">(descripción tuya)</small>':''}</label></li>`;}).join('');
+  openModal(`<div class="mtitle">✏️ ¿Cambiar también los demás?<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext">Este movimiento lo clasifica ${quien} «<b>${esc(r.txt.length>80?r.txt.slice(0,80)+'…':r.txt)}</b>»${c?' (→ '+esc(apCatLbl(c.id,true))+')':''}. ${ls.length===1?'Hay otro movimiento':'Hay '+N(ls.length)+' movimientos más'} de ese filtro.
+    ${v?`¿Les pones también la descripción «<b>${esc(v)}</b>»?`:'¿Vuelven también a la descripción del banco?'}</p>
+    ${ls.length>1?`<label class="dso-todos"><input type="checkbox" id="dso-todos" onchange="apDesOtrosTodos(this.checked)"> Marcar todos</label>`:''}
+    <ul class="dso-l">${filas}</ul>
+    ${ls.some(x=>!marc(x))?'<p class="hint">Los que ya tienen una descripción tuya distinta van sin marcar, para no cambiarla sin querer.</p>':''}
+    <div class="factions"><button class="btn" id="dso-no" onclick="closeModal()">Solo este</button><button class="btn bp-btn" id="dso-ok" onclick="apDesOtrosOk()"></button></div>`);
+  apDesOtrosCuenta();
+}
+function apDesOtrosMarcados(){return AP_DES_OTROS?AP_DES_OTROS.ids.filter((id,i)=>{const e=document.getElementById('dso-'+i);return e&&e.checked;}):[];}
+function apDesOtrosCuenta(){
+  const n=apDesOtrosMarcados().length,b=document.getElementById('dso-ok'),t=document.getElementById('dso-todos');
+  if(b){b.textContent=n?'Cambiar '+(n===1?'1 más':N(n)+' más'):'Marca alguno';b.disabled=!n;}
+  if(t&&AP_DES_OTROS)t.checked=n===AP_DES_OTROS.ids.length;
+}
+function apDesOtrosTodos(on){if(AP_DES_OTROS)AP_DES_OTROS.ids.forEach((id,i)=>{const e=document.getElementById('dso-'+i);if(e)e.checked=on;});apDesOtrosCuenta();}
+function apDesOtrosOk(){
+  const o=AP_DES_OTROS,ids=apDesOtrosMarcados();if(!o||!ids.length)return;
+  const ls=ids.map(apMov).filter(Boolean).filter(x=>apPonerDes(x,o.v)),antes=new Map(ls.map(x=>[x.id,x.cat]));
+  apAplicar(ls.filter(x=>!x.man));
+  const mov=ls.filter(x=>x.cat!==antes.get(x.id)).length;
+  AP_DES_OTROS=null;closeModal();stor();if(TAB==='movs')apMovsLista();
+  toast('✓ '+(o.v?'Descripción puesta':'Vuelve la del banco')+' en '+(ls.length===1?'1 movimiento más':N(ls.length)+' movimientos más')+(mov?' · '+N(mov)+(mov===1?' cambia':' cambian')+' de concepto con ella':''));
 }
 /* 📎 de cada pago: con documentos, los abre; si le falta el justificante, sirve para adjuntarlo */
 let AP_DOCS_MOV=new Map();
@@ -2541,6 +2596,7 @@ function apEditMov(id){
 }
 function apGuardarMov(id){
   const m=id?apMov(id):null,g=x=>document.getElementById(x);
+  let r0=null,vieja='',vdes=null;   // para preguntar si la descripción nueva va también a los demás de su filtro
   const cat=g('em-cat').value,nota=g('em-nota').value.trim(),ext=g('em-ext').checked,nj=g('em-nj')?g('em-nj').checked:null;
   if(!m||m.src==='mano'){
     const f=g('em-f').value,imp=apNumero(g('em-imp').value),con=g('em-con').value.trim();
@@ -2554,8 +2610,9 @@ function apGuardarMov(id){
     Object.assign(o,{cat,nota,man:1,reg:''});
     if(ext)o.ext=1;else delete o.ext;
   }else{
-    const v=g('em-des')?g('em-des').value.replace(/\s+/g,' ').trim():(m.des||''),des=v&&v!==m.con?v:'',otra=des!==(m.des||'');
-    if(des)m.des=des;else delete m.des;
+    const v=g('em-des')?g('em-des').value.replace(/\s+/g,' ').trim():(m.des||'');
+    r0=apFiltroDelMov(m);vieja=apDesPropia(m);
+    const otra=apPonerDes(m,v);if(otra)vdes=v;
     if(m.cat!==cat){m.man=1;m.reg='';}
     m.cat=cat;m.nota=nota;
     if(otra&&!m.man)apAplicar([m]);   // la descripción nueva también la leen los filtros
@@ -2563,6 +2620,7 @@ function apGuardarMov(id){
   }
   const mm=m||S.movs[S.movs.length-1];if(nj!=null&&mm){if(nj)mm.nj=1;else delete mm.nj;}
   closeModal();stor();if(TAB==='movs')apMovsLista();else goTab(TAB);toast('✓ Movimiento guardado');
+  if(vdes!=null&&m)apDesOtrosPreguntar(m,r0,vdes,vieja);
 }
 function apBorrarMov(id){
   const m=apMov(id);if(!m)return;

@@ -63,6 +63,11 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    filtros leen también `des` (en «todo»): al cambiarla, el movimiento se vuelve a clasificar si no está puesto a mano.
    La columna «Notas» enseña la del extracto (🖍️ `m.obs`, la escrita sobre el PDF, `apObsUtil`) y la del usuario
    (📝 `m.nota`, que se escribe pulsando en la celda; los filtros no la leen). En la fila: Intro guarda, Esc deshace.
+   **La misma descripción para los demás** (rev10, `apDesOtrosPreguntar`): al cambiar la descripción (en la fila o en ✏️),
+   si el filtro de ese movimiento (`apFiltroDelMov`: el que lo clasificó o, si está a mano, el primero que encaja) clasifica
+   otros, pregunta si se les pone también (o, si se vació, si vuelven a la del banco). Solo salen los que cambiarían;
+   marcados los que tenían la del banco o la misma que este, sin marcar los que tienen una propia distinta. «Solo este» o
+   «Cambiar N más»; luego se vuelven a clasificar (`apPonerDes` pone la descripción a uno).
    **💡 Propuestas aprendidas** (rev8, `apPropuestas` en `filtros_motor.js`, se ven en Movimientos): para lo sin
    clasificar, mira a quién va (`apTerceroAuto`: IBAN o comercio, y el signo) y cómo se clasificó lo demás de ese mismo
    tercero (a mano, filtros, facturas o las notas del PDF). Así las notas de 2022-2024 sirven para 2025 en adelante. Si

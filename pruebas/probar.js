@@ -333,6 +333,35 @@ async function main(){
     await pag.evaluate(id=>apEditMov(id),idPol);
     await pag.fill('#em-des','Póliza del seguro colectivo');await pag.click('#em-ok');
     ok(await pag.evaluate(id=>{const m=apMov(id);return m.des==='Póliza del seguro colectivo'&&m.cat==='seg_col'&&m.man===0&&document.getElementById('mvd-'+id).innerText.includes('Póliza del seguro colectivo');},idPol),'✏️ también deja cambiar la descripción de un movimiento del banco');
+    ok(await pag.evaluate(()=>!!document.getElementById('overlay').hidden),'si su filtro no clasifica nada más, no pregunta por los demás');
+    // La misma descripción para los demás del mismo filtro (de serie: comisiones; tuyo: el IBAN de las hojas de gastos)
+    await pag.evaluate(()=>goMovs({}));
+    const com=await pag.evaluate(()=>{const ls=S.movs.filter(m=>m.reg==='s10'&&!m.man);ls[ls.length-1].des='Comisión de la transferencia especial';stor();goMovs({});return{ids:ls.map(m=>m.id),n:ls.length};});
+    await pag.click('#mvd-'+com.ids[0]+' .ed-txt');await pag.fill('#ed-des-'+com.ids[0],'Comisión por transferencia');await pag.press('#ed-des-'+com.ids[0],'Enter');
+    const q1=await pag.evaluate(()=>({abierta:!document.getElementById('overlay').hidden,txt:document.getElementById('modal-body').innerText,n:document.querySelectorAll('ul.dso-l input').length,marc:document.querySelectorAll('ul.dso-l input:checked').length,ok:document.getElementById('dso-ok').textContent}));
+    ok(q1.abierta&&q1.txt.includes('el filtro de serie')&&q1.txt.includes('COMISION TRANSFERENCIAS')&&q1.txt.includes('«Comisión por transferencia»')&&q1.n===com.n-1,'al cambiar la descripción, pregunta si se pone también a los otros '+(com.n-1)+' movimientos de su filtro de serie');
+    ok(q1.marc===com.n-2&&q1.ok==='Cambiar '+(com.n-2)+' más'&&q1.txt.includes('(descripción tuya)'),'van marcados los que tenían la del banco; el que ya tiene una descripción propia va sin marcar · '+q1.ok);
+    await pag.click('#dso-ok');
+    const q2=await pag.evaluate(ids=>({des:ids.map(id=>apMov(id).des||''),cat:ids.map(id=>apMov(id).cat),abierta:!document.getElementById('overlay').hidden,toast:document.getElementById('toast').innerText}),com.ids);
+    ok(q2.des.slice(0,-1).every(d=>d==='Comisión por transferencia')&&q2.des[q2.des.length-1]==='Comisión de la transferencia especial'&&q2.cat.every(c=>c==='com_tr')&&!q2.abierta&&q2.toast.includes((com.n-2)+' movimientos más'),'«Cambiar» pone la descripción a los marcados y respeta la propia del otro · '+q2.toast);
+    await pag.click('#mvd-'+com.ids[1]+' .ed-txt');await pag.fill('#ed-des-'+com.ids[1],'');await pag.press('#ed-des-'+com.ids[1],'Enter');
+    const q3=await pag.evaluate(()=>({txt:document.getElementById('modal-body').innerText,n:document.querySelectorAll('ul.dso-l input').length,marc:document.querySelectorAll('ul.dso-l input:checked').length}));
+    ok(q3.txt.includes('¿Vuelven también a la descripción del banco?')&&q3.n===com.n-1&&q3.marc===com.n-2,'al vaciarla, ofrece que los demás vuelvan también a la del banco (marcados los que tenían la misma)');
+    await pag.click('#dso-no');
+    ok(await pag.evaluate(ids=>!('des' in apMov(ids[1]))&&apMov(ids[0]).des==='Comisión por transferencia'&&document.getElementById('overlay').hidden,com.ids),'«Solo este» cambia solo el movimiento editado');
+    await pag.evaluate(id=>apEditMov(id),com.ids[0]);await pag.fill('#em-des','');await pag.click('#em-ok');
+    await pag.waitForSelector('#dso-ok');await pag.click('#dso-ok');
+    ok(await pag.evaluate(ids=>ids.slice(0,-1).every(id=>!('des' in apMov(id)))&&apMov(ids[ids.length-1]).des==='Comisión de la transferencia especial',com.ids),'desde ✏️ también pregunta: vuelven todos a la del banco menos el de la descripción propia');
+    const km=await pag.evaluate(ib=>S.movs.filter(m=>m.con.includes(ib)&&!m.man).map(m=>m.id),IBAN_KM);
+    await pag.evaluate(id=>apEditMov(id),km[0]);await pag.fill('#em-des','Hoja de gastos de viaje');await pag.click('#em-ok');
+    await pag.waitForSelector('#dso-ok');
+    ok(await pag.evaluate(()=>document.getElementById('modal-body').innerText.includes('tu filtro')),'también con tus filtros (el del IBAN de las hojas de gastos)');
+    await pag.click('#dso-todos');await pag.click('#dso-todos');await pag.uncheck('#dso-todos');
+    ok(await pag.evaluate(()=>document.getElementById('dso-ok').disabled&&document.getElementById('dso-ok').textContent==='Marca alguno'),'«Marcar todos» los marca y desmarca; sin ninguno no se puede aceptar');
+    await pag.check('#dso-1');await pag.click('#dso-ok');
+    ok(await pag.evaluate(ids=>ids.filter(id=>apMov(id).des==='Hoja de gastos de viaje').length===2&&ids.every(id=>apMov(id).cat==='km'),km),'se cambia solo el que marques');
+    ok(await pag.evaluate(id=>{const m=apMov(id),a=[m.man,m.reg,m.cat];m.man=1;m.reg='';const r=apFiltroDelMov(m);[m.man,m.reg,m.cat]=a;return r&&r.id==='s10';},com.ids[2]),'en uno puesto a mano, su filtro es el primero que encaja con él');
+    await pag.evaluate(ids=>{ids.forEach(id=>{delete apMov(id).des;});stor();},[...km,...com.ids]);
     // Cambio a mano: no lo pisa un filtro, y propone crear uno
     await pag.evaluate(()=>goMovs({}));
     const idB=await pag.evaluate(()=>S.movs.find(m=>/BIZUM/.test(m.con)).id);

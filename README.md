@@ -10,7 +10,8 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   puedes crear y ordenar; para las transferencias, por el IBAN de quien cobra. Lo que no sepa clasificar lo pones
   tú a mano.
 - **Movimientos**: la descripción es la del banco, pero puedes cambiarla (pulsando sobre ella) para poner de qué se
-  trata; la del banco se sigue viendo debajo. En la columna **Notas** están las notas escritas sobre el PDF y las tuyas.
+  trata; la del banco se sigue viendo debajo. Si su filtro clasifica otros movimientos, la app pregunta si les pones
+  también esa descripción. En la columna **Notas** están las notas escritas sobre el PDF y las tuyas.
 - **Aprende de lo ya clasificado**: si a una cuenta se le pagó siempre lo mismo (por ejemplo, según las notas del
   tesorero anterior), propone clasificar igual los pagos nuevos a esa cuenta.
 - **Resumen**: ingresos y gastos por partida y concepto, resultado del año, estado de cuentas (saldo inicial →
