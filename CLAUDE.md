@@ -220,14 +220,10 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
 5. `python3 mapa.py`
 6. Commit con un mensaje en español que diga qué cambia para el usuario, y push.
 7. Entrega: `dist/contabilidad_aplo.html`.
-   - **Siempre, en cada revisión**, súbela al Google Drive del usuario, carpeta **APLO › 02. Tesorería y contabilidad**
-     (búscala por su nombre con el conector de Drive), como **«Contabilidad APLO · Rev. N.html»** (`build.py` dice el
-     nombre; en la app, `apNombreApp()`), sin convertirla a documento de Google (`disableConversionToGoogleType`).
-     Después **borra la revisión anterior** («Contabilidad APLO · Rev. N-1.html» y cualquier otra «Contabilidad APLO ·
-     Rev. …» que quede en esa carpeta) con `trash_file`: va a la papelera de Drive. El usuario no quiere guardar las
-     versiones antiguas: en la carpeta solo queda la actual. Drive solo deja borrar al conector los archivos que subió
-     él: si una versión antigua la subió el usuario a mano, díselo con su enlace para que la borre él. Ojo: la carpeta APLO la comparte otra persona con el usuario: ahí solo va la app
-     (sin datos).
+   - **No la subas a Google Drive**: el usuario guarda él mismo cada revisión en su ordenador (C:). Dásela como archivo
+     adjunto en el chat (con el nombre «Contabilidad APLO · Rev. N.html» que dice `build.py`; en la app, `apNombreApp()`).
+     Si algún día pide volver a subirla a Drive (carpeta APLO › 02. Tesorería y contabilidad, que comparte otra persona:
+     ahí solo va la app, sin datos), súbela sin convertirla a documento de Google y manda a la papelera la anterior.
    - Si la sesión puede publicar artefactos, actualiza el artefacto del usuario
    «Contabilidad APLO» (slug `1faa3525-31d5-4f5c-b891-66741e3fc9a7`, con las capacidades `downloads` (💾 Guardar,
    🖨️ Imprimir, ⬇️ y 📦 de las facturas) y `assets` (los PDF de las facturas) declaradas) con ese archivo, sin crear uno nuevo, y cambia su título a
