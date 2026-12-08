@@ -1,5 +1,7 @@
 /* FACTURAS: los PDF (o fotos) de facturas y justificantes, numerados por año («2026-001») y asociados a sus pagos.
-   Añadir (arrastrando o eligiendo varios), sugerencia del pago por el importe y la fecha del PDF, ver el documento
+   Añadir (arrastrando o eligiendo varios): el lector (src/nucleo/lector_facturas.js) saca proveedor, NIF, fecha, total,
+   nº, IBAN y concepto; si un pago encaja seguro se asocia solo, si no se propone (💡); al asociarla, el proveedor y su
+   NIF van al Modelo 347 y el pago se clasifica con lo que dice la factura. Ver el documento
    (pdf.js lo dibuja página a página), editar su número, fecha y nota, asociar o quitar pagos, descargar uno o todos
    (ZIP ordenado) y recuperarlos de un ZIP. El almacén y la lectura del PDF están en src/nucleo/documentos.js. */
 let FF={y:'',e:'',q:''},DOC_RES=null;   // año, estado ('' todas · 'sin' sin asociar · 'sug' con sugerencia · 'con' asociadas), búsqueda
@@ -10,13 +12,15 @@ function renderFacturas(){
   const docs=apDocsFiltrados(),sugs=S.docs.filter(d=>apDocSugerencia(d)),sinA=S.docs.filter(d=>!d.movs.length).length;
   const ySj=FF.y||an[0]||'',sj=S.movs.filter(m=>(!ySj||m.f.startsWith(ySj))&&apNecesitaJust(m)&&!mp.has(m.id)).length;
   const res=DOC_RES;DOC_RES=null;
+  const viejas=S.docs.filter(d=>d.tipo==='application/pdf'&&(d.lei||0)<AP_LEI).length;
   c.innerHTML=apBannerEjemplo()+`
     <label class="drop" id="doc-drop" for="doc-file" tabindex="0" onkeydown="if(event.key==='Enter')document.getElementById('doc-file').click()">
       <span class="big">📎</span><b>Elige o arrastra aquí las facturas y justificantes</b>
-      <span>PDF o fotos (JPG, PNG) · puedes añadir varios a la vez · la app lee el importe y la fecha del PDF y te propone a qué pago corresponde</span></label>
+      <span>PDF o fotos (JPG, PNG) · puedes añadir varios a la vez · la app lee en el PDF el proveedor, su NIF, la fecha y el total, la asocia a su pago y la apunta en el Modelo 347</span></label>
     <input type="file" id="doc-file" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp,image/gif" multiple hidden onchange="apDocsSubir(this.files);this.value=''">
     <input type="file" id="doc-zip" accept=".zip,application/zip" hidden onchange="apDocsZipLeer(this.files[0]);this.value=''">
     <div id="doc-res">${res||''}</div>
+    ${viejas?`<div class="note">🔎 Hay <b>${N(viejas)}</b> factura${viejas===1?'':'s'} guardada${viejas===1?'':'s'} antes de que la app supiera leer el proveedor, su NIF y el total. <button class="btn btn-sm bp-btn" id="doc-releer" onclick="apDocsReleerTodas()">🔎 Leerlas ahora</button></div>`:''}
     <div class="note" id="doc-alm">⏳ Comprobando dónde se guardan las facturas…</div>
     <div class="kpi-grid">
       <div class="kpi"><div class="kpi-label">Facturas guardadas</div><div class="kpi-val">${N(S.docs.length)}</div><div class="kpi-sub">${N(S.docs.filter(d=>d.movs.length).length)} asociadas a un pago</div></div>
@@ -53,58 +57,131 @@ function apDocsFiltrados(){
     if(FF.e==='sin'&&d.movs.length)return false;
     if(FF.e==='con'&&!d.movs.length)return false;
     if(FF.e==='sug'&&!apDocSugerencia(d))return false;
-    if(q&&!norm([d.num,d.nom,d.nota,...d.movs.map(apMov).filter(Boolean).map(m=>m.con+' '+m.obs)].join(' ')).includes(q))return false;
+    if(q&&!norm([d.num,d.nom,d.nota,d.emi,d.nif,d.nfac,d.con,...d.movs.map(apMov).filter(Boolean).map(m=>m.con+' '+m.obs)].join(' ')).includes(q))return false;
     return true;
   }).sort((a,b)=>a.num<b.num?1:a.num>b.num?-1:0);
 }
 function apMovCorto(m){return`<span class="mut">${FD(m.f)}</span> · ${esc(String(m.con).slice(0,60))} · <b class="${m.imp>0?'pos':''}">${ES(m.imp)}</b>`;}
+/* Lo leído de la factura en una línea: «Embutidos Inventados · NIF 01234567L · factura 2026/9 · 3.630,00 €» */
+function apDocDatos(d){
+  return[d.emi?esc(d.emi):'',d.nif?'NIF <span class="mono">'+esc(d.nif)+'</span>':'',d.nfac?(d.cl==='fac'?'factura ':'nº ')+esc(d.nfac):'',d.tot?'<b>'+E(d.tot/100)+'</b>':''].filter(Boolean).join(' · ');
+}
+/* Lo pagado por los pagos de un documento, en céntimos, y si no cuadra con su total */
+function apDocPagado(d){return d.movs.map(apMov).filter(Boolean).reduce((s,m)=>s+Math.abs(cents(m.imp)),0);}
+function apDocDescuadre(d){const p=apDocPagado(d);return d.tot&&d.movs.length&&p&&p!==d.tot?p:0;}
 function apFilaDoc(d){
-  const ms=d.movs.map(apMov).filter(Boolean),sug=ms.length?null:apDocSugerencia(d);
+  const ms=d.movs.map(apMov).filter(Boolean),sug=ms.length?null:apDocSugerencia(d),dat=apDocDatos(d),desc=apDocDescuadre(d);
   const pago=ms.length?ms.map(m=>`<div class="doc-mov">🔗 ${apMovCorto(m)}${m.cat?` <span class="mut">· ${esc(apCatLbl(m.cat))}</span>`:''}</div>`).join('')
     :sug?`<div class="doc-mov sug"><span>💡 ¿Es este? ${apMovCorto(sug)}</span><button class="btn btn-sm bp-btn" onclick="apDocAsociar('${d.id}','${sug.id}')">Asociar</button></div>`
     :`<span class="gold">Sin pago</span> <button class="btn btn-sm" onclick="apDocModal('${d.id}')">Elegir el pago…</button>`;
   return`<tr id="doc-${d.id}"><td class="mono" style="white-space:nowrap"><b>${esc(d.num)}</b></td>
-    <td class="con"><button class="lnk doc-nom" onclick="apDocVer('${d.id}')" title="Ver el documento">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.nom)}</button>${d.nota?`<small class="nota">📝 ${esc(d.nota)}</small>`:''}${d.a||d.loc?'':'<small class="kol">⚠ falta el archivo: recupéralo de un ZIP</small>'}</td>
+    <td class="con"><button class="lnk doc-nom" onclick="apDocVer('${d.id}')" title="Ver el documento">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.nom)}</button>${dat?`<small class="doc-dat">${d.cl==='jus'?'🧾 Justificante · ':''}${dat}</small>`:''}${d.nota?`<small class="nota">📝 ${esc(d.nota)}</small>`:''}${desc?`<small class="kol">⚠ el total de la factura no es lo pagado (${E(desc/100)})</small>`:''}${d.a||d.loc?'':'<small class="kol">⚠ falta el archivo: recupéralo de un ZIP</small>'}</td>
     <td style="white-space:nowrap">${FD(d.f)}</td><td class="doc-pago">${pago}</td>
-    <td class="acts-c"><button class="ico-btn" title="Ver" onclick="apDocVer('${d.id}')">👁</button><button class="ico-btn" title="Número, fecha, nota y pagos" onclick="apDocModal('${d.id}')">✏️</button><button class="ico-btn" title="Descargar" onclick="apDocBajar('${d.id}')">⬇️</button></td></tr>`;
+    <td class="acts-c"><button class="ico-btn" title="Ver" onclick="apDocVer('${d.id}')">👁</button><button class="ico-btn" title="Datos de la factura, nota y pagos" onclick="apDocModal('${d.id}')">✏️</button><button class="ico-btn" title="Descargar" onclick="apDocBajar('${d.id}')">⬇️</button></td></tr>`;
 }
 function apDoc(id){return S.docs.find(d=>d.id===id)||null;}
+/* Resumen de un documento recién añadido: lo leído, su pago (y por qué), lo apuntado en el 347 y el concepto */
+function apDocResumen(d,res,porque){
+  const ms=d.movs.map(apMov).filter(Boolean),r=res||{};
+  const cab=`<b>${esc(d.num)}</b> · ${d.cl==='fac'?'Factura':d.cl==='jus'?'Justificante':'Documento'}${d.emi?' de <b>'+esc(d.emi)+'</b>':''}${d.nif?' (NIF <span class="mono">'+esc(d.nif)+'</span>)':''}${d.nfac?' nº '+esc(d.nfac):''}${d.f?' del '+FD(d.f):''}${d.tot?' · total <b>'+E(d.tot/100)+'</b>':''}`;
+  const l=[cab];
+  if(ms.length)l.push('🔗 '+(porque?'Asociada sola a su pago: ':'Pago: ')+ms.map(apMovCorto).join(' · ')+(porque?' <span class="mut">('+esc(porque)+')</span>':''));
+  else{const s=apDocSugerencia(d);l.push(s?`💡 ¿Es este pago? ${apMovCorto(s)} <button class="btn btn-sm bp-btn" onclick="apDocAsociar('${d.id}','${s.id}')">Asociar</button>`:`Sin pago: <button class="btn btn-sm" onclick="apDocModal('${d.id}')">Elegir el pago…</button>`);}
+  if(r.ter)l.push('🧾 Modelo 347: '+esc(r.ter)+(r.junta?' (junto con lo que ya tenía ese NIF)':''));
+  if(r.aviso)l.push('<span class="kol">⚠ '+esc(r.aviso)+'</span>');
+  if(r.cat)l.push('🏷️ El pago pasa a «'+esc(r.cat)+'» por lo que dice la factura');
+  const desc=apDocDescuadre(d);if(desc)l.push(`<span class="kol">⚠ El total de la factura (${E(d.tot/100)}) no es lo pagado (${E(desc/100)})</span>`);
+  return'<li>'+l.join('<br>')+'</li>';
+}
+/* Dónde ha quedado guardado y, si aún no hay carpeta, ofrecer elegir la de la app (o conectarla) */
+function apDocAvisoCarpeta(ds){
+  if(!ds.length)return'';
+  if(AP_CAR.ok)return`<div class="doc-car">📁 Guardada${ds.length>1?'s':''} en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>»: <span class="mono">${esc(apDocRutaCarpeta(ds[0]).replace(/\//g,' › '))}</span>${ds.length>1?' y '+N(ds.length-1)+' más, cada una en su subcarpeta':''}</div>`;
+  if(!apCarPosible())return`<div class="doc-car mut">📁 Para que se guarden también en carpetas de tu ordenador o de Google Drive, ordenadas por año y partida, abre la app desde el ordenador con Chrome o Edge y elige la carpeta donde la tienes (abajo, «📁 Carpeta de la tesorería»).</div>`;
+  if(AP_CAR.h)return`<div class="doc-car">📁 Tu carpeta «<b>${esc(AP_CAR.h.name)}</b>» está desconectada: <button class="btn btn-sm bp-btn" onclick="apCarpetaConectar()">Conectar</button> y se guardará allí, en su subcarpeta.</div>`;
+  return`<div class="doc-car">📁 ¿Quieres que cada factura se guarde sola, ordenada por año y partida, en la carpeta donde tienes la app? <button class="btn btn-sm bp-btn" id="car-elegir-res" onclick="apCarpetaElegir()">📁 Elegir la carpeta de la app</button> <span class="mut">(solo la primera vez; el navegador no puede saber solo dónde está la app)</span></div>`;
+}
 /* Añadir archivos desde la pestaña (o desde un pago, con movId) */
 async function apDocsSubir(files,movId){
   const n=files.length;if(!n)return;
-  toast('⏳ Guardando '+(n===1?'el documento':N(n)+' documentos')+'…',true,60000);
+  toast('⏳ Leyendo y guardando '+(n===1?'el documento':N(n)+' documentos')+'…',true,60000);
   const r=await apDocsAnadir(files,movId);
-  const partes=[r.nuevos.length?'<b>'+N(r.nuevos.length)+'</b> '+(r.nuevos.length===1?'documento nuevo':'documentos nuevos'):'',r.repetidos?N(r.repetidos)+' ya estaba'+(r.repetidos===1?'':'n')+' guardado'+(r.repetidos===1?'':'s'):'',r.recuperados?N(r.recuperados)+' recuperado'+(r.recuperados===1?'':'s'):''].filter(Boolean);
+  const partes=[r.nuevos.length?'<b>'+N(r.nuevos.length)+'</b> '+(r.nuevos.length===1?'documento nuevo':'documentos nuevos'):'',r.repetidos?N(r.repetidos)+' ya estaba'+(r.repetidos===1?'':'n')+' guardado'+(r.repetidos===1?'':'s'):'',r.recuperados?N(r.recuperados)+' recuperado'+(r.recuperados===1?'':'s'):'',r.auto.length?'<b>'+N(r.auto.length)+'</b> asociado'+(r.auto.length===1?'':'s')+' solo'+(r.auto.length===1?'':'s')+' a su pago':''].filter(Boolean);
+  const ds=[...r.nuevos,...S.docs.filter(d=>r.res[d.id]&&!r.nuevos.includes(d))];
+  const lis=ds.map(d=>apDocResumen(d,r.res[d.id],r.porque[d.id]));
   const sug=r.nuevos.filter(d=>apDocSugerencia(d)).length;
-  DOC_RES=movId?null:`<div class="note ${r.errores.length?'warn':'ok'}">${partes.length?'✓ '+partes.join(' · ')+'.':''}${r.nuevos.length&&!movId?` ${sug?'Para <b>'+N(sug)+'</b> te propongo el pago (💡): compruébalo y pulsa «Asociar» o «✅ Aceptar».':''}${r.nuevos.length-sug?' Los demás, elige su pago con «Elegir el pago…».':''}`:''}${r.errores.length?'<br>⚠ No se han podido guardar: '+r.errores.map(esc).join(' · '):''}</div>`;
+  const html=`<div class="note ${r.errores.length?'warn':'ok'}">${partes.length?'✓ '+partes.join(' · ')+'.':''}${sug>1?' Revisa los pagos propuestos (💡) y pulsa «Asociar» o «✅ Aceptar».':''}
+    ${lis.length?'<ul class="doc-res">'+lis.join('')+'</ul>':''}
+    ${r.nifPropio?'<div>🏛️ NIF de la asociación: <b class="mono">'+esc(r.nifPropio)+'</b> (leído en la factura, junto a su nombre; lo puedes cambiar en ⚙️ Ajustes).</div>':''}
+    ${apDocAvisoCarpeta(r.nuevos)}${r.errores.length?'<br>⚠ No se han podido guardar: '+r.errores.map(esc).join(' · '):''}</div>`;
   toast(r.errores.length&&!partes.length?'⚠ No se ha guardado ningún documento':'📎 '+(partes.join(' · ').replace(/<\/?b>/g,'')||'Hecho')+' · recuerda pulsar 💾 Guardar',!r.errores.length||!!partes.length,4000);
-  if(TAB==='docs')renderFacturas();else goTab(TAB);
+  if(TAB==='docs'){DOC_RES=html;renderFacturas();}
+  else{
+    goTab(TAB);
+    const hay=ds.some(d=>apDocDatos(d)||Object.keys(r.res[d.id]||{}).length);
+    if(!movId)DOC_RES=html;
+    else if(hay)openModal(`<div class="mtitle">📎 Documento adjuntado<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>${html}
+      <div class="factions"><button class="btn izq" onclick="closeModal();goTab('docs')">Ver en 📎 Facturas</button><button class="btn bp-btn" id="doc-res-ok" onclick="closeModal()">Hecho</button></div>`);
+  }
   return r;
 }
-function apDocAsociar(id,movId){const d=apDoc(id);if(!d||d.movs.includes(movId))return;d.movs.push(movId);stor();if(TAB==='docs')renderFacturas();toast('🔗 Asociada al pago');}
-function apDocQuitarMov(id,movId){const d=apDoc(id);if(!d)return;d.movs=d.movs.filter(x=>x!==movId);stor();apDocModal(id);if(TAB==='docs')renderFacturas();}
+function apDocAsociar(id,movId){
+  const d=apDoc(id);if(!d||d.movs.includes(movId))return;
+  d.movs.push(movId);const r=apDocTrasAsociar(d);stor();if(TAB==='docs')renderFacturas();
+  toast('🔗 Asociada al pago'+(r.ter?' · Modelo 347: '+r.ter:'')+(r.cat?' · '+r.cat:''),true,r.ter||r.cat?5000:undefined);
+  if(r.aviso)setTimeout(()=>toast('⚠ '+r.aviso,false,9000),50);
+}
+function apDocQuitarMov(id,movId){
+  const d=apDoc(id);if(!d)return;d.movs=d.movs.filter(x=>x!==movId);
+  const m=apMov(movId);if(m&&!m.man)apAplicar([m]);
+  stor();apDocModal(id);if(TAB==='docs')renderFacturas();
+}
 function apDocsAceptarSug(){
-  let n=0;S.docs.forEach(d=>{const m=apDocSugerencia(d);if(m){d.movs.push(m.id);n++;}});
+  let n=0;S.docs.filter(d=>!d.movs.length).forEach(d=>{const m=apDocSugerencia(d);if(m){d.movs.push(m.id);apDocTrasAsociar(d);n++;}});
   stor();renderFacturas();toast('🔗 '+N(n)+(n===1?' factura asociada':' facturas asociadas')+' a su pago');
 }
-/* Ventana de un documento: miniatura, nº, fecha, nota, sus pagos y los candidatos */
+/* 🔎 Volver a leer: todas las de una versión anterior del lector, o una (desde ✏️) */
+async function apDocsReleerTodas(){
+  toast('⏳ Leyendo las facturas…',true,60000);
+  const r=await apDocsReleer();
+  DOC_RES=`<div class="note ok">🔎 ${r.n?'<b>'+N(r.n)+'</b> factura'+(r.n===1?' leída':'s leídas')+' otra vez: proveedor, NIF, fecha y total (y, si tienen pago, apuntadas en el Modelo 347).':'No había ninguna que leer.'}${r.falta?' ⚠ A '+N(r.falta)+' les falta el archivo en este ordenador: recupéralas de un ZIP.':''}${S.docs.some(d=>!d.movs.length&&apDocSugerencia(d))?' Mira los pagos propuestos (💡).':''}</div>`;
+  toast('🔎 Hecho',true,2000);goTab('docs');
+}
+async function apDocReleerUno(id){
+  const r=await apDocsReleer([id]);
+  if(r.n){toast('🔎 Leída otra vez');apDocModal(id);}else toast('El archivo de esta factura no está aquí: recupéralo de un ZIP',false);
+}
+/* Ventana de un documento: miniatura, nº, datos de la factura, nota, sus pagos y los candidatos */
 let DOC_Q='',DOC_QID='';
 function apDocModal(id){
   const d=apDoc(id);if(!d)return;
   if(DOC_QID!==id){DOC_Q='';DOC_QID=id;}
-  const ms=d.movs.map(x=>[x,apMov(x)]),mp=apTerMapa();
-  const nifs=(d.nifs||[]).map(n=>{
-    const sin=ms.map(([,m])=>m&&apTercero(m,mp)).filter(t=>t&&!t.nif&&t.k!=='§BANCO');
+  const ms=d.movs.map(x=>[x,apMov(x)]),mp=apTerMapa(),pagos=ms.map(([,m])=>m).filter(Boolean);
+  const nifs=(d.nifs||[]).filter(n=>n!==d.nif&&n!==S.nif).map(n=>{
+    const sin=pagos.map(m=>apTercero(m,mp)).filter(t=>t&&!t.nif&&t.k!=='§BANCO');
     return`<span class="badge bz mono">${esc(n)}</span>${sin.length?` <button class="lnk" onclick="apDocNifTercero('${d.id}','${esc(n)}')">ponérselo a «${esc(sin[0].n)}» (Modelo 347)</button>`:''}`;
   }).join(' ');
+  const avisos=[],desc=apDocDescuadre(d);
+  if(desc)avisos.push('El total de la factura ('+E(d.tot/100)+') no coincide con lo pagado ('+E(desc/100)+').');
+  if(d.nif&&!apNifValido(d.nif))avisos.push('El NIF «'+d.nif+'» no parece válido (la letra o el dígito de control no cuadran).');
+  if(d.cl==='fac'&&d.nif)pagos.forEach(m=>{const t=apTercero(m,mp);if(t&&t.nif&&t.nif!==d.nif)avisos.push('En el Modelo 347, «'+t.n+'» tiene el NIF '+t.nif+' y la factura dice '+d.nif+'.');});
+  const leido=[d.con?'concepto «'+esc(d.con)+'»':'',d.iban?'cuenta <span class="mono">'+esc(apIbanFmt(d.iban))+'</span>':'',(d.imps||[]).length?'importes '+d.imps.slice(0,5).map(v=>E(v/100)).join(', '):'',(d.fechas||[]).length?'fechas '+d.fechas.slice(0,3).map(FD).join(', '):''].filter(Boolean).join(' · ');
   openModal(`<div class="mtitle">📎 ${esc(d.num)} · ${esc(d.nom)}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
     <div class="doc-cab"><div class="doc-mini" id="doc-mini" onclick="apDocVer('${d.id}')" title="Ver entero">⏳</div><div style="flex:1;min-width:0">
       <div class="fgrid"><div class="fr"><label for="dc-num">Nº de justificante</label><input id="dc-num" value="${esc(d.num)}"></div>
-      <div class="fr"><label for="dc-f">Fecha</label><input id="dc-f" type="date" value="${esc(d.f)}"></div></div>
-      <div class="fr"><label for="dc-nota">Nota</label><input id="dc-nota" value="${esc(d.nota)}" placeholder="p. ej. Factura de los jamones de Navidad"></div>
-      <p class="mut" style="font-size:12px">${d.tipo==='application/pdf'?'PDF':'Foto'} · ${N((d.tam||0)/1024)} KB · añadido el ${esc(d.alta||'')}${d.a?' · ☁️ guardado en claude.ai':''}${d.loc?' · 💻 guardado en este navegador':''}</p>
-      ${(d.imps||[]).length||(d.fechas||[]).length||nifs?`<p class="mut" style="font-size:12px;margin-top:4px">Leído en el PDF: ${(d.imps||[]).slice(0,6).map(v=>E(v/100)).join(' · ')}${(d.fechas||[]).length?' · fechas '+d.fechas.slice(0,3).map(FD).join(', '):''}</p>${nifs?`<p style="font-size:12px;margin-top:4px">NIF en el PDF: ${nifs}</p>`:''}`:''}
+      <div class="fr"><label for="dc-f">Fecha de la factura</label><input id="dc-f" type="date" value="${esc(d.f)}"></div></div>
+      <div class="fgrid"><div class="fr"><label for="dc-cl">Tipo</label><select id="dc-cl"><option value="fac"${d.cl==='fac'?' selected':''}>🧾 Factura (va al Modelo 347)</option><option value="jus"${d.cl==='jus'?' selected':''}>Justificante o comprobante</option><option value=""${!d.cl?' selected':''}>Otro documento</option></select></div>
+      <div class="fr"><label for="dc-tot">Total de la factura</label><input id="dc-tot" inputmode="decimal" value="${d.tot?esc(N(d.tot/100,2)):''}" placeholder="p. ej. 1.234,56"></div></div>
+      <div class="fgrid"><div class="fr"><label for="dc-emi">Proveedor (o cliente)</label><input id="dc-emi" value="${esc(d.emi||'')}" placeholder="quién hace la factura"></div>
+      <div class="fr"><label for="dc-nif">Su NIF / CIF</label><input id="dc-nif" value="${esc(d.nif||'')}" placeholder="p. ej. B12345674"></div></div>
+      <div class="fgrid"><div class="fr"><label for="dc-nfac">Nº de la factura</label><input id="dc-nfac" value="${esc(d.nfac||'')}"></div>
+      <div class="fr"><label for="dc-nota">Nota</label><input id="dc-nota" value="${esc(d.nota)}" placeholder="p. ej. Jamones de Navidad"></div></div>
+      <p class="mut" style="font-size:12px">${d.tipo==='application/pdf'?'PDF':'Foto'} · ${N((d.tam||0)/1024)} KB · añadido el ${esc(d.alta||'')}${d.a?' · ☁️ guardado en claude.ai':''}${d.loc?' · 💻 guardado en este navegador':''}${AP_CAR.ok?' · 📁 en tu carpeta':''}</p>
+      ${leido?`<p class="mut" style="font-size:12px;margin-top:4px">Leído en el PDF: ${leido}</p>`:''}
+      ${nifs?`<p style="font-size:12px;margin-top:4px">Otros NIF en el PDF: ${nifs}</p>`:''}
+      ${d.tipo==='application/pdf'?`<button class="lnk" style="font-size:12px;margin-top:4px" onclick="apDocReleerUno('${d.id}')">🔎 Leer otra vez el PDF</button>`:''}
     </div></div>
+    ${avisos.length?`<div class="note warn" style="margin:10px 0 0">⚠ ${avisos.map(esc).join('<br>⚠ ')}</div>`:''}
     <div class="stitle">Pagos de esta factura</div>
     ${ms.length?`<ul class="doc-movs">${ms.map(([x,m])=>`<li>${m?apMovCorto(m):'<span class="mut">(movimiento borrado)</span>'} <button class="btn btn-sm" onclick="apDocQuitarMov('${d.id}','${x}')">Quitar</button></li>`).join('')}</ul>`:'<p class="mtext">Aún no está asociada a ningún pago.</p>'}
     <div class="fr" style="margin-top:10px"><label for="dc-q">Asociar a un pago</label><input id="dc-q" type="search" value="${esc(DOC_Q)}" placeholder="Busca por descripción, IBAN o importe (o elige uno de los propuestos)" oninput="DOC_Q=this.value;apDocCandHTML('${d.id}')"></div>
@@ -116,23 +193,33 @@ function apDocModal(id){
 function apDocCandHTML(id){
   const d=apDoc(id),el=document.getElementById('dc-cand');if(!d||!el)return;
   const q=norm(DOC_Q),qv=/^[\d.,\s€-]+$/.test(DOC_Q.trim())?apNumero(DOC_Q):null;
-  const lista=q?S.movs.filter(m=>!d.movs.includes(m.id)&&(norm(m.con+' '+m.obs+' '+m.nota).includes(q)||(qv!=null&&(cents(Math.abs(m.imp))===cents(Math.abs(qv))||String(Math.abs(m.imp)).startsWith(String(Math.abs(qv))))))).sort((a,b)=>-apCrono(a,b)).slice(0,12).map(m=>({m}))
+  const lista=q?S.movs.filter(m=>!d.movs.includes(m.id)&&(apNormCuentas(m.con+' '+m.obs+' '+m.nota).includes(q)||(qv!=null&&(cents(Math.abs(m.imp))===cents(Math.abs(qv))||String(Math.abs(m.imp)).startsWith(String(Math.abs(qv))))))).sort((a,b)=>-apCrono(a,b)).slice(0,12).map(m=>({m}))
     :apDocCandidatos(d,8);
-  el.innerHTML=lista.length?`<div class="prev-list"><table><tbody>${lista.map(({m,imp})=>`<tr><td>${imp?'💡':''}</td><td>${apMovCorto(m)}${m.cat?` <span class="mut">· ${esc(apCatLbl(m.cat))}</span>`:''}</td><td class="acts-c"><button class="btn btn-sm${imp?' bp-btn':''}" onclick="apDocAsociar('${d.id}','${m.id}');apDocModal('${d.id}')">Asociar</button></td></tr>`).join('')}</tbody></table></div>
-    <p class="mut" style="font-size:11.5px;margin-top:4px">${q?'Resultados de la búsqueda.':'💡 = el importe coincide con uno de los del PDF. Ordenados por importe y por cercanía de fechas.'}</p>`
+  el.innerHTML=lista.length?`<div class="prev-list"><table><tbody>${lista.map(x=>`<tr><td>${x.imp?'💡':''}</td><td>${apMovCorto(x.m)}${x.m.cat?` <span class="mut">· ${esc(apCatLbl(x.m.cat))}</span>`:''}${x.sc!=null?`<small class="mut" style="display:block">${esc(apDocRazones(x,d))}</small>`:''}</td><td class="acts-c"><button class="btn btn-sm${x.imp?' bp-btn':''}" onclick="apDocAsociar('${d.id}','${x.m.id}');apDocModal('${d.id}')">Asociar</button></td></tr>`).join('')}</tbody></table></div>
+    <p class="mut" style="font-size:11.5px;margin-top:4px">${q?'Resultados de la búsqueda.':'💡 = el importe coincide con el de la factura. Ordenados por importe, cuenta (IBAN), NIF, nombre y cercanía de fechas.'}</p>`
     :`<p class="mtext">${q?'Ningún pago encaja con la búsqueda.':'No encuentro ningún pago con el importe ni con fechas cercanas: búscalo arriba.'}</p>`;
 }
 function apDocGuardar(id){
   const d=apDoc(id),g=x=>document.getElementById(x);if(!d)return;
   const num=g('dc-num').value.trim().slice(0,30),f=g('dc-f').value,nota=g('dc-nota').value.trim().slice(0,200);
+  const cl=g('dc-cl').value,emi=g('dc-emi').value.trim().slice(0,80),nifT=g('dc-nif').value.replace(/[\s.\-]+/g,'').toUpperCase().slice(0,15),nfac=g('dc-nfac').value.trim().slice(0,30),totT=g('dc-tot').value.trim();
   if(!num){toast('Pon un número de justificante',false);return;}
   if(S.docs.some(x=>x!==d&&x.num===num)){toast('Ese número ya lo tiene otra factura',false);return;}
-  Object.assign(d,{num,f:f||d.f,nota});closeModal();DOC_Q='';stor();goTab(TAB);toast('✓ Factura guardada');
+  const tv=totT?apNumero(totT):0;
+  if(totT&&(tv==null||!tv)){toast('El total no es un importe válido',false);return;}
+  const nifOk=nifT?apNifValido(nifT):'';
+  Object.assign(d,{num,f:f||d.f,nota,cl,emi,nif:nifOk||nifT,nfac,tot:tv?cents(Math.abs(tv)):0});
+  const r=apDocTrasAsociar(d);
+  closeModal();DOC_Q='';stor();goTab(TAB);
+  toast('✓ Factura guardada'+(r.ter?' · Modelo 347: '+r.ter:'')+(r.cat?' · '+r.cat:''),true,r.ter||r.cat?5000:undefined);
+  const av=[nifT&&!nifOk?'El NIF «'+nifT+'» no parece válido (la letra o el dígito de control no cuadran): revísalo':'',r.aviso||''].filter(Boolean);
+  if(av.length)setTimeout(()=>toast('⚠ '+av.join(' · '),false,9000),50);
 }
 function apDocBorrar(id){
   const d=apDoc(id);if(!d)return;
   apConfirm('🗑 Quitar la factura','¿Quitar «<b>'+esc(d.num+' '+d.nom)+'</b>» de la lista? Puedes recuperarla con ↩️ Deshacer hasta que guardes. El archivo sigue guardado hasta que pulses «🧹 Liberar espacio».','Quitar',()=>{
     S.docs=S.docs.filter(x=>x!==d);
+    const ms=d.movs.map(apMov).filter(m=>m&&!m.man);if(ms.length)apAplicar(ms);
     /* lo guardado en claude.ai solo se borra si se quitó en este navegador (otro ordenador puede tener otra lista) */
     if(d.a){try{const q=JSON.parse(localStorage.getItem('ap_docs_quitados')||'[]');if(!q.includes(d.a)){q.push(d.a);localStorage.setItem('ap_docs_quitados',JSON.stringify(q));}}catch(_){}}
     stor();goTab(TAB);toast('🗑 Factura quitada');},true);

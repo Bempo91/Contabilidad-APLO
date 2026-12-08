@@ -6,21 +6,22 @@ Generado con `python3 mapa.py`. Orden = orden de montaje (`src/orden.txt`).
 |---|---:|---|---|
 | `src/plantilla/1_cabecera.html` | 11 |  |  |
 | `src/estilos/general.css` | 152 |  |  |
-| `src/estilos/pestanas.css` | 196 |  |  |
+| `src/estilos/pestanas.css` | 200 |  |  |
 | `src/plantilla/2_cuerpo.html` | 42 |  |  |
 | `src/nucleo/formato.js` | 73 | FORMATO: números y fechas en es-ES («1.234,56 €», dd/mm/aaaa), textos seguros, avisos y ventanas | N, E, ES, EK, P, cents, r2, FD … (+12) |
-| `src/nucleo/datos_iniciales.js` | 107 | DATOS INICIALES: partidas, conceptos y filtros de serie de APLO | datos: AP_PARTIDAS, AP_NO347, AP_CONCEPTOS, AP_REGLAS_SERIE |
-| `src/nucleo/estado_y_guardado.js` | 254 | ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia | apNombreApp, apVerChip, apNuevo, apSyncTipos, apNorm, load, apMigraciones, apState … (+14) |
+| `src/nucleo/datos_iniciales.js` | 110 | DATOS INICIALES: partidas, conceptos y filtros de serie de APLO | datos: AP_PARTIDAS, AP_NO347, AP_CONCEPTOS, AP_PALABRAS_REV6, AP_REGLAS_SERIE |
+| `src/nucleo/estado_y_guardado.js` | 268 | ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia | apNombreApp, apVerChip, apNuevo, apSyncTipos, apNorm, load, apMigraciones, apState … (+14) |
 | `src/nucleo/copia.js` | 15 | COPIA COMPLETA: lo que descarga 💾 Guardar y lo que abre 📂 | apBackupPayload, importData |
-| `src/nucleo/filtros_motor.js` | 91 | MOTOR DE FILTROS: decide el concepto (y con él la partida) de cada movimiento | apReEsc, apOpciones, apCompila, apCumple, apTextos, apEncaja, apReglasActivas, apClasifica … (+3) |
-| `src/nucleo/terceros.js` | 99 | TERCEROS (para el Modelo 347): con quién es cada movimiento. | apIbanFmt, apTerLbl, apTerceroAuto, apTerMapa, apTercero, apTercerosTodos, ap347, apTerFicha … (+3) |
-| `src/nucleo/documentos.js` | 198 | DOCUMENTOS (facturas y justificantes): dónde se guardan los PDF, qué se lee de ellos y cómo se empaquetan. | apDocTipo, apDocExt, apAssets, apIdbDocs, apIdb, apDocGuardarArchivo, apDocArchivo, apDocArchivoGuardado … (+16) |
+| `src/nucleo/filtros_motor.js` | 100 | MOTOR DE FILTROS: decide el concepto (y con él la partida) de cada movimiento | apReEsc, apOpciones, apCompila, apCumple, apDocsTexto, apTextos, apEncaja, apReglasActivas … (+4) |
+| `src/nucleo/terceros.js` | 107 | TERCEROS (para el Modelo 347): con quién es cada movimiento. | apIbanFmt, apTerLbl, apTerceroAuto, apTerMapa, apTercero, apTercerosTodos, apFechasFactura, ap347 … (+4) |
+| `src/nucleo/lector_facturas.js` | 254 | LECTOR DE FACTURAS: saca de un PDF lo que hace falta para asociarlo a su pago y para el Modelo 347: | apNifValido, apCccIban, apCuentasEnTexto, apCuentaEnTexto, apNormCuentas, apCuentasPropias, apDocLeerPdf, apDocFilas … (+10) |
+| `src/nucleo/documentos.js` | 264 | DOCUMENTOS (facturas y justificantes): dónde se guardan los PDF, qué se lee de ellos y cómo se empaquetan. | apDocTipo, apDocExt, apAssets, apIdbDocs, apIdb, apDocGuardarArchivo, apDocArchivo, apDocArchivoGuardado … (+20) |
 | `src/nucleo/carpeta.js` | 195 | CARPETA DE LA TESORERÍA: una carpeta del ordenador o de Google Drive (con «Google Drive para ordenador», que l | apCarPosible, apCarIdb, apCarGuardarH, apCarLeerH, apNomArchivo, apCarpetaIniciar, apCarpetaUsar, apCarpetaElegir … (+21) |
 | `src/nucleo/navegacion.js` | 67 | NAVEGACIÓN: menú lateral, cambio de pestaña y utilidades comunes a las pestañas | renderNav, goTab, apCat, apPar, apParDe, apCatLbl, apParLbl, apCatOpts … (+4) |
 | `src/nucleo/graficos.js` | 57 | GRÁFICO DE COLUMNAS: SVG dibujado a tamaño real (se redibuja al cambiar el ancho), con globo al pasar | apNice, apColumnas, apColumnasDibuja, apTipShow, apTipHide |
 | `src/pestanas/resumen.js` | 284 | RESUMEN: las cuentas de la asociación por partida y concepto (ingresos, gastos y resultado), el estado de | apEnPer, apTipoMov, apClaves, apStats, apMesesEntre, apCuadre, apResumenFiltros, apPeriodoTxt … (+18) |
 | `src/pestanas/movimientos.js` | 205 | MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a | goMovs, apMovsFiltrados, renderMovs, apMovsLista, apFiltroDe, apFilaMov, apMov, apDocBoton … (+16) |
-| `src/pestanas/facturas.js` | 244 | FACTURAS: los PDF (o fotos) de facturas y justificantes, numerados por año («2026-001») y asociados a sus pago | renderFacturas, apDocsFiltrados, apMovCorto, apFilaDoc, apDoc, apDocsSubir, apDocAsociar, apDocQuitarMov … (+16) |
+| `src/pestanas/facturas.js` | 331 | FACTURAS: los PDF (o fotos) de facturas y justificantes, numerados por año («2026-001») y asociados a sus pago | renderFacturas, apDocsFiltrados, apMovCorto, apDocDatos, apDocPagado, apDocDescuadre, apFilaDoc, apDoc … (+23) |
 | `src/pestanas/presupuesto.js` | 82 | PRESUPUESTO: lo que la asamblea aprueba para cada año, partida a partida (cuánto se espera ingresar y gastar), | apPresu, apHayPresu, apPresuTot, apAnioPasado, apTituloPresu, renderPresupuesto, apTablaPresu, apPresuSet … (+3) |
 | `src/pestanas/modelo347.js` | 57 | MODELO 347: los terceros (proveedores, entidades…) con los que la asociación ha tenido más de 3.005,06 € de | apTitulo347, render347, apTabla347, apTexto347, apCopiar347 |
 | `src/pestanas/importar/leer_archivo.js` | 68 | IMPORTAR · LEER EL ARCHIVO: Excel (.xlsx / .xls, con SheetJS), PDF (con pdf.js), CSV o tabla HTML → filas de c | apCargarXlsx, apLeerArchivo, apTexto, apFilasHTML, apCSV |
@@ -28,7 +29,7 @@ Generado con `python3 mapa.py`. Orden = orden de montaje (`src/orden.txt`).
 | `src/pestanas/importar/pdf.js` | 215 | IMPORTAR · LEER UN PDF DE MOVIMIENTOS | apCargarPdf, apPdfPaginas, apPdfPegar, apPdfPartir, apPdfCampo, apPdfCabecera, apPdfEsFecha, apPdfEsImporte … (+3) |
 | `src/pestanas/importar/pestana.js` | 165 | IMPORTAR · PESTAÑA: elegir el archivo, revisar la vista previa (columnas, repetidos, saldos, cuántos se | renderImportar, apImpArchivo, apImpProcesar, apImpMapa, apImpFilaCab, apImpPrev, apImportar, apLotesHTML … (+6) |
 | `src/pestanas/filtros.js` | 103 | FILTROS: tus filtros (con prioridad, se pueden ordenar) y los de serie; ventana para crear / editar | renderFiltros, apTablaReglas, apReaplicar, apReglaOn, apReglaMover, apReglaModal, apReglaLeer, apReglaSimula … (+4) |
-| `src/pestanas/ajustes.js` | 103 | AJUSTES: nombre de la asociación, partidas y conceptos (crear, renombrar, mover, ordenar, borrar) y datos | renderAjustes, apAjOrg, apParSet, apParMover, apParNueva, apParBorrar, apCatSet, apCatNueva … (+4) |
+| `src/pestanas/ajustes.js` | 110 | AJUSTES: nombre de la asociación, partidas y conceptos (crear, renombrar, mover, ordenar, borrar) y datos | renderAjustes, apAjNif, apAjOrg, apParSet, apParMover, apParNueva, apParBorrar, apCatSet … (+5) |
 | `src/nucleo/ejemplo.js` | 31 | DATOS DE EJEMPLO: unos meses inventados de la cuenta de una asociación, para probar la app sin datos reales. | apEjemploMovs, apCargarEjemplo, apQuitarEjemplo |
 | `src/nucleo/arranque.js` | 14 | ARRANQUE: tema claro / oscuro, carga de datos y primera pestaña | isDark, initTheme, toggleTheme, updateThemeBtn, apInit |
 | `src/plantilla/3_final.html` | 4 |  |  |

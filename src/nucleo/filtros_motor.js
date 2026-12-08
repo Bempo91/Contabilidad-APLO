@@ -29,9 +29,18 @@ function apCumple(pr,hay){
   }
   return true;
 }
-function apTextos(m){
-  const con=norm(m.con),mov=norm(m.mov),obs=norm(m.obs);
-  return{con,mov,obs,todo:[con,mov,obs].filter(Boolean).join(' ')};
+/* Textos de un movimiento para los filtros. «todo» lleva además lo que dicen sus facturas asociadas (proveedor,
+   concepto y nota: así «TRANSFERENCIA INT» con la factura de «Obsequio navideño» va a Lotes de Navidad). Un número de
+   cuenta de 20 dígitos lleva también su IBAN. dt: apDocsTexto() hecho una vez para todos (si no, se busca aquí). */
+function apDocsTexto(){
+  const mp=new Map();
+  (S.docs||[]).forEach(d=>{const t=norm([d.emi,d.con,d.nota].filter(Boolean).join(' '));if(t)d.movs.forEach(id=>mp.set(id,(mp.has(id)?mp.get(id)+' ':'')+t));});
+  return mp;
+}
+function apTextos(m,dt){
+  const con=apNormCuentas(m.con),mov=apNormCuentas(m.mov),obs=apNormCuentas(m.obs);
+  const doc=dt?(dt.get(m.id)||''):(S.docs||[]).some(d=>d.movs.includes(m.id))?(apDocsTexto().get(m.id)||''):'';
+  return{con,mov,obs,doc,todo:[con,mov,obs,doc].filter(Boolean).join(' ')};
 }
 function apEncaja(c,m,tx){
   const r=c.r;
@@ -54,10 +63,10 @@ function apClasifica(m,cs,tx){
 }
 /* Aplica los filtros a todos los movimientos que no se pusieron a mano. Devuelve cuántos cambiaron. */
 function apAplicar(lista){
-  const cs=apReglasActivas();let cambios=0;
+  const cs=apReglasActivas(),dt=apDocsTexto();let cambios=0;
   (lista||S.movs).forEach(m=>{
     if(m.man)return;
-    const r=apClasifica(m,cs),cat=r?r.cat:'',reg=r?r.id:'';
+    const r=apClasifica(m,cs,apTextos(m,dt)),cat=r?r.cat:'',reg=r?r.id:'';
     if(m.cat!==cat||m.reg!==reg)cambios++;
     m.cat=cat;m.reg=reg;
   });
@@ -65,11 +74,11 @@ function apAplicar(lista){
 }
 /* Cuántos movimientos encajan con un filtro (sin mirar la prioridad) y cuántos clasifica de verdad */
 function apUsoReglas(){
-  const cs=S.reglas.map(apCompila),u={};
+  const cs=S.reglas.map(apCompila),u={},dt=apDocsTexto();
   S.reglas.forEach(r=>{u[r.id]={enc:0,usa:0};});
   S.movs.forEach(m=>{
     if(m.reg&&u[m.reg]&&!m.man)u[m.reg].usa++;
-    const tx=apTextos(m);
+    const tx=apTextos(m,dt);
     cs.forEach(c=>{if(c&&apEncaja(c,m,tx))u[c.r.id].enc++;});
   });
   return u;
@@ -83,7 +92,7 @@ const AP_VACIAS=new Set(('PAGO PAGOS CON TARJETA TARJ TARJETA CREDITO DEBITO COM
   'DOMICILIADO DOMICILIACION SEPA CUOTA FACTURA REF REFERENCIA N NUM MADRID BARCELONA VALENCIA SEVILLA '+
   'TRANS BANCA VIRTUAL DBTO SERVIRED DIRECTO').split(' '));
 function apSugerir(m){
-  const iban=apIban([m.con,m.mov,m.obs].join(' '));if(iban)return iban;
+  const iban=apCuentaEnTexto([m.con,m.mov,m.obs].join(' '));if(iban)return iban;   // también «A 3001…» (20 dígitos sin «ES») → su IBAN
   const toks=norm([m.con,m.mov,m.obs].join(' ')).split(' ').filter(t=>t&&!/[0-9]/.test(t)&&!AP_VACIAS.has(t)&&t.length>1);
   if(!toks.length)return norm(m.con).split(' ').filter(t=>t&&!/^[0-9]+$/.test(t)).slice(0,2).join(' ');
   return toks.slice(0,3).join(' ');   // hasta tres palabras: «RTE HUERTA EXTREM», «HOTEL ATOCHA», nombre y apellidos de un Bizum

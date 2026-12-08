@@ -1,6 +1,6 @@
 /* TERCEROS (para el Modelo 347): con quién es cada movimiento.
    El banco no da el NIF ni un nombre limpio, así que cada movimiento tiene un IDENTIFICADOR automático
-   (apTerceroAuto): el IBAN si lo trae (transferencias) o el nombre que da el banco sin las palabras del tipo de
+   (apTerceroAuto): el IBAN si lo trae (transferencias; un número de cuenta de 20 dígitos cuenta como su IBAN) o el nombre que da el banco sin las palabras del tipo de
    operación («ADEUDO DIRECTO SEPA MACONSA TGN SLU» → «MACONSA TGN SLU», «TARJETA DBTO SERVIRED 8864 COMPRA RTE.
    HUERTA EXTREM» → «RTE HUERTA EXTREM»). Las comisiones, cuotas e intereses del banco van al «banco».
    El usuario puede abrir una FICHA de un tercero para ponerle nombre y NIF, marcar que no se declara y juntar varios
@@ -15,8 +15,8 @@ function apIbanFmt(ib){return String(ib).replace(/(.{4})/g,'$1 ').trim();}
 /* Nombre que se muestra para un identificador sin ficha */
 function apTerLbl(k){return k==='§BANCO'?'El banco (comisiones, cuotas e intereses)':/^ES\d{22}$/.test(k)?'Cuenta '+apIbanFmt(k):k;}
 /* Identificador automático de un movimiento: {k, lbl} o null si no se sabe con quién es */
-function apTerceroAuto(m){
-  const t=[m.con,m.mov].filter(Boolean).join(' '),ib=apIban(t);
+function apTerceroAuto(m,soloIban){   // soloIban: como antes de la rev. 6 (sin mirar los números de cuenta de 20 dígitos)
+  const t=[m.con,m.mov].filter(Boolean).join(' '),ib=soloIban?apIban(t):apCuentaEnTexto(t);
   if(ib)return{k:ib,lbl:apTerLbl(ib)};
   let n=norm(t);
   if(/^(COMISION|COMISIONES|CUOTA TARJETA|CUOTA MANTENIMIENTO|MANTENIMIENTO|INTERESES|LIQUIDACION)\b/.test(n))return{k:'§BANCO',lbl:apTerLbl('§BANCO')};
@@ -41,18 +41,26 @@ function apTercerosTodos(){
 }
 /* MODELO 347 de un año: una fila por tercero y clave (A = lo que se le ha pagado: compras y gastos · B = lo que se
    le ha cobrado: ingresos), con lo de cada trimestre en céntimos. No cuentan los movimientos de partidas marcadas
-   como «no cuenta para el 347» ni los movimientos internos. Una devolución resta. */
+   como «no cuenta para el 347» ni los movimientos internos. Una devolución resta.
+   Fecha: si el pago tiene asociada una FACTURA (📎, tipo factura), cuenta la fecha de la factura (el 347 imputa cada
+   operación a la fecha de su factura); si no, la del pago. Cada fila dice cuántos de sus pagos tienen factura (fac). */
+function apFechasFactura(){
+  const fm=new Map();
+  (S.docs||[]).forEach(d=>{if(d.cl==='fac'&&/^\d{4}-\d{2}-\d{2}$/.test(d.f||''))d.movs.forEach(id=>{const x=fm.get(id);if(!x||d.f<x)fm.set(id,d.f);});});
+  return fm;
+}
 function ap347(y){
-  const mp=apTerMapa(),filas=new Map();
+  const mp=apTerMapa(),filas=new Map(),fm=apFechasFactura();
   S.movs.forEach(m=>{
-    if(!m.f.startsWith(y))return;
+    const fe=fm.get(m.id)||m.f;
+    if(!fe.startsWith(y))return;
     const tp=apTipoMov(m);if(tp==='x')return;
     const p=apParDe(m.cat);if(p&&p.n347)return;
     const t=apTercero(m,mp);if(!t)return;
     const cl=tp==='g'?'A':'B',key=t.id+'|'+cl;
-    if(!filas.has(key))filas.set(key,{t,cl,q:[0,0,0,0],tot:0,n:0,sin:0});
-    const f=filas.get(key),v=tp==='g'?-cents(m.imp):cents(m.imp),q=Math.floor((+m.f.slice(5,7)-1)/3);
-    f.q[q]+=v;f.tot+=v;f.n++;if(!m.cat)f.sin++;
+    if(!filas.has(key))filas.set(key,{t,cl,q:[0,0,0,0],tot:0,n:0,sin:0,fac:0});
+    const f=filas.get(key),v=tp==='g'?-cents(m.imp):cents(m.imp),q=Math.floor((+fe.slice(5,7)-1)/3);
+    f.q[q]+=v;f.tot+=v;f.n++;if(!m.cat)f.sin++;if(fm.has(m.id))f.fac++;
   });
   return[...filas.values()].filter(f=>f.tot>0).sort((a,b)=>b.tot-a.tot);
 }

@@ -76,6 +76,9 @@ const AP_CONCEPTOS=[
    Los filtros s22-s26 leen las notas que la tesorería anterior escribió sobre los extractos en PDF de 2022-2024
    («Jamones 2023», «Calendarios 2024», «Cuotas FELO 2021/2», «Reunión FELO…», «Hojas de gastos…»), que llegan como
    observaciones. Van detrás de los de comisiones, porque la comisión de una transferencia lleva su misma nota. */
+/* Palabras que la rev. 6 añadió al filtro s22 (Lotes de Navidad), sobre todo para lo que dice la factura asociada */
+const AP_PALABRAS_REV6=['OBSEQUIO NAVIDENO','OBSEQUIOS NAVIDENOS','REGALO NAVIDAD','REGALOS NAVIDAD','REGALO NAVIDENO','REGALOS NAVIDENOS',
+  'LOTE NAVIDENO','LOTES NAVIDENOS','CESTA NAVIDAD','CESTA NAVIDENA','CESTAS NAVIDENAS'];
 const AP_REGLAS_SERIE=[
   ['s1','cuo_nom','CENTRALES NUCLEARES, CNAT','i'],
   ['s2','fed_ing','FEDERACION ESPANOLA ASOCIAC, FEDERACION ESPANOLA ASOCIACIONES','i'],
@@ -84,7 +87,7 @@ const AP_REGLAS_SERIE=[
   ['s5','don','DONATIVO, DONACION','i'],
   ['s10','com_tr','COMISION TRANSFERENCIAS, COMISION TRANSFERENCIA','g'],
   ['s11','cuo_tar','CUOTA TARJETA, CUOTA TARJ','g'],
-  ['s22','navidad','JAMONES, JAMON, LOTES NAVIDAD, LOTE NAVIDAD, CESTAS NAVIDAD','g'],
+  ['s22','navidad','JAMONES, JAMON, LOTES NAVIDAD, LOTE NAVIDAD, CESTAS NAVIDAD, '+AP_PALABRAS_REV6.join(', '),'g'],
   ['s23','cal','CALENDARIOS, CALENDARIO, AGENDAS, AGENDA','g'],
   ['s24','fed_cuo','CUOTAS FELO, CUOTA FELO','g'],
   ['s25','fed_reu','REUNION FELO, REPRESENTACION FELO, GASTOS FELO, PAGOS FELO','g'],

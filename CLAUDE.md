@@ -72,10 +72,26 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    «📋 Copiar la lista para la gestoría» (texto con tabuladores). En Movimientos, `MF.ter` filtra por tercero.
    Qué va o no en el 347 lo decide la gestoría: la app solo hace la cuenta.
 7. **📎 Facturas** (`src/nucleo/documentos.js` + `src/pestanas/facturas.js`): PDF o fotos de facturas y
-   justificantes, numerados por año («2026-001», por la fecha leída en el PDF o la del pago) y asociados a uno o
-   varios pagos (`S.docs[].movs`). Al añadir, pdf.js lee el texto: importes, fechas y NIF; con eso se propone el pago
-   (💡: el importe coincide y la fecha está cerca, sin otro candidato parecido) y se ofrece poner el NIF al tercero
-   del 347. El mismo archivo (misma huella SHA-256) no se guarda dos veces. 👁 dibuja el PDF con pdf.js dentro de la
+   justificantes, numerados por año («2026-001», por la fecha de la factura leída en el PDF o la del pago) y asociados
+   a uno o varios pagos (`S.docs[].movs`). El mismo archivo (misma huella SHA-256) no se guarda dos veces.
+   - **Lector de facturas** (`src/nucleo/lector_facturas.js`, rev6): pdf.js da el texto con posiciones → filas y trozos
+     (columnas); se sacan tipo (`cl`: `fac` factura · `jus` justificante), proveedor (`emi`; en un justificante, el
+     beneficiario), su NIF (`nif`, comprobado con su letra o dígito de control: `apNifValido`; un DNI sin el 0 se
+     completa), fecha (`f`, también «27 de octubre de 2026»), nº (`nfac`), total (`tot`, céntimos; «4000.00 €» con
+     punto también), IBAN donde se paga (`iban`) y concepto (`con`). El NIF de la asociación (`S.nif`, en Ajustes) no
+     es el del proveedor: si está vacío, se apunta solo con el que va junto al nombre de la asociación. `lei` = versión
+     del lector (`AP_LEI`): las leídas con una anterior se vuelven a leer con «🔎 Leerlas ahora».
+   - **Casar con el pago** (`apDocCandidatos`): mismo total, misma cuenta (un número de cuenta de 20 dígitos sin IBAN,
+     como «TRANSFERENCIA INT / A 3001…», cuenta como su IBAN: `apCccIban`, `apCuentasEnTexto`), mismo NIF (ficha del
+     tercero), mismo nombre (sin palabras genéricas como HOTEL o RESTAURANTE) y cercanía de fechas. Si uno encaja
+     seguro (`apDocSeguro`: mismo total + cuenta, NIF o nombre, ≤120 días, sin otro igual) se asocia solo al añadirla;
+     si no, se propone (💡).
+   - **Al asociarla** (`apDocTrasAsociar`): el proveedor y su NIF se apuntan en la ficha del tercero del 347
+     (`apDocA347`: nunca cambia un nombre o NIF ya puestos, avisa si no coinciden; si otra ficha ya tiene ese NIF, junta
+     el pago con ella) y el pago se vuelve a clasificar leyendo también la factura (`apTextos`: proveedor, concepto y
+     nota de sus documentos van en «todo»). En el 347, un pago con factura cuenta por la fecha de la factura.
+   - Al añadir: resumen de lo leído, el pago, el 347, el concepto y dónde ha quedado en la carpeta (o el botón para
+     elegir la carpeta de la app). Desde un pago (📎 en Movimientos) sale en una ventana. 👁 dibuja el PDF con pdf.js dentro de la
    app (el visor de artefactos no deja abrir PDF). En Movimientos: botón 📎 en cada pago, filtro «📎 Pagos sin
    justificante» (`apNecesitaJust`: cargos de partidas de gasto salvo «Gastos bancarios», y no marcados `m.nj`) y,
    en ✏️, «Este pago no lleva justificante».
@@ -113,8 +129,8 @@ src/orden.txt      orden de montaje de las piezas (¡importa!)
 src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
 src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
-                   filtros, terceros (Modelo 347), documentos (facturas: almacén, lectura del PDF, ZIP), carpeta de
-                   la tesorería, navegación,
+                   filtros, terceros (Modelo 347), lector de facturas, documentos (facturas: almacén, casar con el
+                   pago, ZIP), carpeta de la tesorería, navegación,
                    gráfico de columnas, datos de ejemplo, arranque
 src/pestanas/      resumen, movimientos, facturas, presupuesto, modelo347, importar/ (leer archivo, entender el
                    extracto, PDF, pestaña), filtros, ajustes
@@ -157,7 +173,9 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   (se anota en `S.mig`); se ejecuta al cargar y al abrir una copia. Los campos de `apNuevo` van en el mismo orden
   que los de `apNorm` (si no, una copia abierta no sería idéntica a la guardada). Migraciones hechas: **rev2**
   (`S.mig.rev2`): `n347` en cada partida (según `AP_NO347`), `S.presu` y `S.terceros`. **rev3** (`S.mig.rev3`):
-  `S.docs` (facturas). **rev4** (`S.mig.rev4`): `S.carOrden` (`'ap'`).
+  `S.docs` (facturas). **rev4** (`S.mig.rev4`): `S.carOrden` (`'ap'`). **rev6** (`S.mig.rev6`): `S.nif` (NIF de la asociación), palabras nuevas en
+  el filtro s22 (`AP_PALABRAS_REV6`: «OBSEQUIO NAVIDENO»…) y, en las fichas del 347, el IBAN de los pagos con número de
+  cuenta de 20 dígitos (antes se identificaban por su nombre: `apTerceroAuto(m,true)`).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s26`, el último es s26): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -179,7 +197,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
    ejemplo y un extracto INVENTADO con el formato del PDF de Caja Almendralejo (lo imprime Chromium), con
    comprobaciones concretas de cifras por partida y concepto, cuadre, repetidos, filtros por IBAN, notas del PDF,
    apuntes a mano, extraordinarios, copia, deshacer, Ajustes, presupuesto, Modelo 347 y facturas (PDF inventados:
-   pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); la carpeta de la tesorería
+   pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); el lector de facturas (facturas
+   inventadas con varias maquetaciones, un justificante y un extracto con «TRANSFERENCIA INT / A cuenta»); la carpeta de la tesorería
    (simulada); la actualización desde la rev. 1; y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
    «HTML suelto» (IndexedDB): el almacén de claude.ai (`assets`) no se puede probar aquí.
    - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
@@ -208,7 +227,10 @@ Almendralejo de toda la historia), las pruebas lo importan, comprueban que el sa
 `pruebas/privado/referencias/`; con `pruebas/privado/esperado.json` (`{"n":…, "ini":…, "fin":…, "notas":…,
 "m347":{"AAAA":n}}`) comprueban además el número de movimientos, los saldos inicial y final, cuántos terceros hay que
 declarar en el 347 cada año y cuántas notas se añaden desde los
-extractos anuales anotados de `pruebas/privado/anuales/movimientos_AAAA.pdf`. En una sesión nueva no estarán:
+extractos anuales anotados de `pruebas/privado/anuales/movimientos_AAAA.pdf`. Con `"mas":{"extractos":[…], "n", "fin",
+"facturas":[{"archivo","emi","nif","f","nfac","tot","pago":[fecha,importe],"cat"}], "m347"}` importan además extractos más
+nuevos y facturas reales (`pruebas/privado/facturas/`) y comprueban que cada factura se lee, se asocia sola a su pago y
+queda en el 347 (referencia `datos_facturas`). En una sesión nueva no estarán:
 están en el Google Drive del usuario (el extracto completo y los extractos de cada año); si la sesión no tiene
 acceso a Drive, pídeselos. La primera ejecución con datos
 nuevos solo crea la referencia; hazla **antes** de tocar nada.

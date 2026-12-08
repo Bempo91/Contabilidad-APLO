@@ -81,7 +81,7 @@ function apSetCat(id,cat){
   m.cat=cat;m.man=1;m.reg='';stor();
   if(cat){
     const w=apSugerir(m),c=w?apCompila({txt:w,campo:'todo',signo:''}):null;
-    const n=c?S.movs.filter(x=>x.id!==m.id&&!x.man&&x.cat!==cat&&apEncaja(c,x,apTextos(x))).length:0;
+    const dt=apDocsTexto(),n=c?S.movs.filter(x=>x.id!==m.id&&!x.man&&x.cat!==cat&&apEncaja(c,x,apTextos(x,dt))).length:0;
     MV_SUG=w?{w,cat,n,id}:null;
   }
   apMovsLista();

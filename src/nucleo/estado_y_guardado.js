@@ -1,5 +1,5 @@
 /* ESTADO Y GUARDADO: datos en localStorage, punto de restauración (Guardar / Deshacer) y archivo de copia
-   S = { v, org (nombre de la asociación), partidas:[{id,e,n,t,n347}] (n347: 1 = no cuenta para el Modelo 347),
+   S = { v, org (nombre de la asociación), nif (NIF de la asociación: en las facturas no es el del proveedor), partidas:[{id,e,n,t,n347}] (n347: 1 = no cuenta para el Modelo 347),
      cats:[{id,p,n,t}] (los conceptos; t se copia de su partida), reglas:[…], movs:[…], lotes:[…],
      presu:{'2026':{idPartida:euros}} (presupuesto de cada año por partida),
      terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js),
@@ -13,7 +13,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev5';const AP_DATE='08-12-2026';
+const AP_VER='rev6';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -31,7 +31,7 @@ function apVerChip(){
 }
 function apNuevo(){
   /* mismo orden de campos que apNorm (si no, la copia guardada y la abierta no serían idénticas) */
-  const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
+  const o={v:1,org:'APLO',nif:'',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
     movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',nid:100,mig:{}};
   apSyncTipos(o);return o;
@@ -48,7 +48,7 @@ function apSyncTipos(o){
 function apNorm(d){
   const b=apNuevo();
   if(!d||typeof d!=='object')return b;
-  const o={v:1,org:String(d.org||b.org),
+  const o={v:1,org:String(d.org||b.org),nif:String(d.nif||''),
     partidas:Array.isArray(d.partidas)&&d.partidas.length?d.partidas:b.partidas,
     cats:Array.isArray(d.cats)&&d.cats.length?d.cats:b.cats,
     reglas:Array.isArray(d.reglas)?d.reglas:b.reglas,
@@ -109,6 +109,20 @@ function apMigraciones(){
     if(S.carOrden!=='a')S.carOrden='ap';
     S.mig.rev4=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'📁 Novedad: elige una carpeta de tu ordenador o de Google Drive (en ⚙️ Ajustes o 📎 Facturas) y la app guardará allí los datos y las facturas ordenadas';
+  }
+  /* rev6 · Lector de facturas: NIF de la asociación (S.nif), palabras nuevas en el filtro de serie s22 (Lotes de
+     Navidad: «Obsequio navideño»…, que ahora se leen en la factura asociada) y, como una transferencia con un número de
+     cuenta de 20 dígitos («A 3001…») se identifica ahora por su IBAN, la ficha del 347 que tenía su nombre lo recibe */
+  if(!S.mig.rev6){
+    if(typeof S.nif!=='string')S.nif='';
+    const r22=S.reglas.find(r=>r.id==='s22'&&r.serie);
+    if(r22){const ya=new Set(apOpciones(r22.txt).map(ws=>ws.join(' ')));const nuevas=AP_PALABRAS_REV6.filter(o=>!ya.has(apOpciones(o)[0].join(' ')));if(nuevas.length)r22.txt=r22.txt+', '+nuevas.join(', ');}
+    S.movs.forEach(m=>{
+      const a=apTerceroAuto(m),b=apTerceroAuto(m,true);if(!a||!b||a.k===b.k)return;
+      const e=S.terceros.find(t=>t.claves.includes(b.k));if(e&&!e.claves.includes(a.k)&&!S.terceros.some(t=>t.claves.includes(a.k)))e.claves.push(a.k);
+    });
+    S.mig.rev6=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🔎 Novedad: al añadir una factura, la app lee el proveedor, su NIF, la fecha y el total, la asocia a su pago y la apunta en el Modelo 347';
   }
   return hubo;
 }

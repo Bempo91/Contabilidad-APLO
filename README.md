@@ -13,9 +13,10 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   saldo final, comparado con el del banco), mes a mes y año a año. Se puede imprimir para la asamblea.
 - **Presupuesto** por partida para cada año, comparado con lo real (ejecutado, lo que queda, si alguna partida va
   por encima de lo previsto).
-- **Facturas**: guarda los PDF (o fotos) de facturas y justificantes, los numera por año y los asocia a sus pagos (te
-  propone el pago leyendo el importe y la fecha del PDF). Dice qué pagos no tienen justificante y los descarga
-  todos en un ZIP ordenado.
+- **Facturas**: guarda los PDF (o fotos) de facturas y justificantes y los numera por año. Lee en el PDF el proveedor,
+  su NIF, la fecha, el nº, el total y la cuenta donde se paga; con eso la asocia sola a su pago (o te lo propone), apunta
+  el proveedor y su NIF en el Modelo 347 y clasifica el pago por lo que dice la factura. Dice qué pagos no tienen
+  justificante y los descarga todos en un ZIP ordenado.
 - **Modelo 347**: quién pasa de 3.005,06 € al año (pagos y cobros, por trimestres), con nombre y NIF de cada tercero
   y la lista preparada para copiarla y enviarla a la gestoría.
 

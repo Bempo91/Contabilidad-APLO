@@ -69,7 +69,7 @@ function apReglaPrev(){
   if(!v.txt){el.innerHTML='<div class="note">Escribe una palabra para ver con qué movimientos encaja.</div>';return;}
   if(v.impMal){el.innerHTML='<div class="note warn">El importe no se entiende: escribe solo el número, p. ej. 45,90</div>';return;}
   const{cs,yo}=apReglaSimula(v);
-  const enc=S.movs.filter(m=>yo&&apEncaja(yo,m,apTextos(m)));
+  const dt=apDocsTexto(),enc=S.movs.filter(m=>yo&&apEncaja(yo,m,apTextos(m,dt)));
   let cambia=0,man=0,gana=0;
   const filas=enc.map(m=>{
     let est;
