@@ -57,6 +57,12 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    con la capacidad `downloads`, la misma que usa 💾 Guardar).
 4. **Extraordinarios** (⚡, campo `ext`): suman en todos los totales y en el resultado, pero no en las medias al
    mes, en el gráfico mes a mes ni en la comparación entre años.
+   **Descripción y notas** (rev7, `src/pestanas/movimientos.js`): la columna «Descripción» enseña `apDes(m)` = la que
+   escribe el usuario (`m.des`, pulsando sobre ella en la fila o en ✏️) o, si no hay, la del banco (`m.con`, que nunca
+   se cambia: sirve para los repetidos y el 347; se ve debajo con 🏦). Vacía o igual a la del banco = sin `des`. Los
+   filtros leen también `des` (en «todo»): al cambiarla, el movimiento se vuelve a clasificar si no está puesto a mano.
+   La columna «Notas» enseña la del extracto (🖍️ `m.obs`, la escrita sobre el PDF, `apObsUtil`) y la del usuario
+   (📝 `m.nota`, que se escribe pulsando en la celda; los filtros no la leen). En la fila: Intro guarda, Esc deshace.
 5. **🎯 Presupuesto** (`src/pestanas/presupuesto.js`): lo que aprueba la asamblea para cada año, por partida
    (`S.presu = {'2026': {idPartida: euros}}`), comparado con lo real: ejecutado, lo que queda y una barra con una
    rayita en la parte del año que ha pasado (dorado si un gasto va por delante; rojo si se pasa). «📋 Copiar el de
@@ -72,7 +78,8 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    «📋 Copiar la lista para la gestoría» (texto con tabuladores). En Movimientos, `MF.ter` filtra por tercero.
    Qué va o no en el 347 lo decide la gestoría: la app solo hace la cuenta.
 7. **📎 Facturas** (`src/nucleo/documentos.js` + `src/pestanas/facturas.js`): PDF o fotos de facturas y
-   justificantes, numerados por año («2026-001», por la fecha de la factura leída en el PDF o la del pago) y asociados
+   justificantes, numerados por año («2026-001», por la fecha de la factura leída en el PDF o la del pago; si en ✏️ la
+   fecha pasa a otro año y el nº no se ha tocado, toma el siguiente de ese año) y asociados
    a uno o varios pagos (`S.docs[].movs`). El mismo archivo (misma huella SHA-256) no se guarda dos veces.
    - **Lector de facturas** (`src/nucleo/lector_facturas.js`, rev6): pdf.js da el texto con posiciones → filas y trozos
      (columnas); se sacan tipo (`cl`: `fac` factura · `jus` justificante), proveedor (`emi`; en un justificante, el
@@ -106,7 +113,12 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
      elige con «📁 Elegir la carpeta de la tesorería» (Ajustes o Facturas). Solo con Chrome o Edge y la app abierta
      como archivo desde el ordenador (`showDirectoryPicker`; dentro de claude.ai no se puede). La app guarda allí
      `contabilidad_aplo_datos.json` (💾 Guardar) y cada factura en `Facturas/AAAA/Partida/AAAA-NNN Tercero importe.pdf`
-     (`S.carOrden`: `'ap'` año y partida, `'a'` solo año; el ZIP usa el mismo orden, `apDocNombreZip`). Cada archivo se
+     (`S.carOrden`: `'ap'` año y partida, `'a'` solo año; el ZIP usa el mismo orden, `apDocNombreZip`). El año de la
+     carpeta es el del nº de la factura (`apDocAnio`: el de su fecha, aunque se pague al año siguiente); el importe, el
+     del pago (sin pago, el total de la factura). Al adjuntar, `apDocsSubir` la guarda en la carpeta al momento (si está
+     desconectada intenta pedir permiso; si el navegador no deja, «🔌 Conectar y guardarla») y el aviso `.doc-car`
+     (`apDocCarTexto`, se refresca con `apDocCarRellenar` al terminar de ordenar) dice la ruta solo cuando ya está
+     escrita (`AP_CAR.en`: nº → ruta). Cada archivo se
      reconoce por el nº al principio del nombre (y su huella): `apCarpetaOrdenar` (se lanza sola tras cada cambio, desde
      `stor()`) copia lo que falta, mueve lo que cambió de pago o partida, pasa a `Facturas/Quitadas` lo que ya no está en
      la lista y quita las subcarpetas vacías; nunca borra nada que no haya movido. El navegador guarda también su copia
@@ -175,7 +187,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   (`S.mig.rev2`): `n347` en cada partida (según `AP_NO347`), `S.presu` y `S.terceros`. **rev3** (`S.mig.rev3`):
   `S.docs` (facturas). **rev4** (`S.mig.rev4`): `S.carOrden` (`'ap'`). **rev6** (`S.mig.rev6`): `S.nif` (NIF de la asociación), palabras nuevas en
   el filtro s22 (`AP_PALABRAS_REV6`: «OBSEQUIO NAVIDENO»…) y, en las fichas del 347, el IBAN de los pagos con número de
-  cuenta de 20 dígitos (antes se identificaban por su nombre: `apTerceroAuto(m,true)`).
+  cuenta de 20 dígitos (antes se identificaban por su nombre: `apTerceroAuto(m,true)`). **rev7** (`S.mig.rev7`): solo
+  el aviso de la novedad (descripción propia `m.des` y columna «Notas»; `des` solo existe si el usuario la escribe).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s26`, el último es s26): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue

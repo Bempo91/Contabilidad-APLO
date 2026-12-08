@@ -40,12 +40,13 @@ function renderFacturas(){
       <div class="stitle">Copia en un ZIP</div>
       <p class="mtext" style="margin-bottom:10px">Los PDF no van dentro de la copia 💾 (pesarían mucho). El ZIP sale con el mismo orden que la carpeta («2026/Viajes y representación/2026-003 HOTEL ATOCHA 142,50 €.pdf»): sirve de copia de seguridad, para la gestoría o para subirlo a Drive. Con «Recuperar» se vuelven a meter en la app (por ejemplo, en otro ordenador después de abrir la copia 💾).</p>
       <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn" id="doc-zip-btn" onclick="apDocsZipDescargar()" ${S.docs.length?'':'disabled'}>📦 Descargar todas (ZIP)</button><button class="btn" onclick="document.getElementById('doc-zip').click()">📂 Recuperar de un ZIP</button><button class="btn btn-sm" onclick="apDocsLimpiar()">🧹 Liberar espacio</button></div></div></details>`;
+  apDocCarRellenar();
   const d=document.getElementById('doc-drop');
   ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('on');}));
   ['dragleave','drop'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove('on');}));
   d.addEventListener('drop',e=>{const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length)apDocsSubir(fs);});
   apAssets().then(as=>{const el=document.getElementById('doc-alm');if(!el)return;
-    if(AP_CAR.ok){el.className='note ok';el.innerHTML='📁 Las facturas se guardan en tu carpeta <b>«'+esc(AP_CAR.h.name)+'»</b>, ordenadas por año'+(S.carOrden==='a'?'':' y partida')+' en «'+AP_CAR_FACT+'» (y una copia en el navegador). Si cambias el pago o la partida de una, se mueve sola.';return;}
+    if(AP_CAR.ok){el.className='note ok';el.innerHTML='📁 Cada factura que adjuntas se guarda sola en tu carpeta <b>«'+esc(AP_CAR.h.name)+'»</b>, con su número: «'+AP_CAR_FACT+(S.carOrden==='a'?'/Año/':'/Año/Partida/')+'2026-001 Proveedor importe.pdf» (y una copia en el navegador). Si cambias su pago, su partida o su fecha, se mueve sola.';return;}
     el.className='note '+(as?'ok':'');
     el.innerHTML=as?'☁️ Las facturas se guardan en <b>claude.ai</b>, junto a esta app: no se pierden aunque borres el navegador y las ves desde cualquier ordenador. Aun así, descarga el ZIP de vez en cuando (abajo).'
       :'💻 Las facturas se guardan en <b>este navegador</b>. Descarga el ZIP de vez en cuando (abajo): si se borra el navegador, con él las recuperas.';});
@@ -61,7 +62,7 @@ function apDocsFiltrados(){
     return true;
   }).sort((a,b)=>a.num<b.num?1:a.num>b.num?-1:0);
 }
-function apMovCorto(m){return`<span class="mut">${FD(m.f)}</span> · ${esc(String(m.con).slice(0,60))} · <b class="${m.imp>0?'pos':''}">${ES(m.imp)}</b>`;}
+function apMovCorto(m){return`<span class="mut">${FD(m.f)}</span> · ${esc(String(apDes(m)).slice(0,60))} · <b class="${m.imp>0?'pos':''}">${ES(m.imp)}</b>`;}
 /* Lo leído de la factura en una línea: «Embutidos Inventados · NIF 01234567L · factura 2026/9 · 3.630,00 €» */
 function apDocDatos(d){
   return[d.emi?esc(d.emi):'',d.nif?'NIF <span class="mono">'+esc(d.nif)+'</span>':'',d.nfac?(d.cl==='fac'?'factura ':'nº ')+esc(d.nfac):'',d.tot?'<b>'+E(d.tot/100)+'</b>':''].filter(Boolean).join(' · ');
@@ -96,16 +97,34 @@ function apDocResumen(d,res,porque){
 /* Dónde ha quedado guardado y, si aún no hay carpeta, ofrecer elegir la de la app (o conectarla) */
 function apDocAvisoCarpeta(ds){
   if(!ds.length)return'';
-  if(AP_CAR.ok)return`<div class="doc-car">📁 Guardada${ds.length>1?'s':''} en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>»: <span class="mono">${esc(apDocRutaCarpeta(ds[0]).replace(/\//g,' › '))}</span>${ds.length>1?' y '+N(ds.length-1)+' más, cada una en su subcarpeta':''}</div>`;
-  if(!apCarPosible())return`<div class="doc-car mut">📁 Para que se guarden también en carpetas de tu ordenador o de Google Drive, ordenadas por año y partida, abre la app desde el ordenador con Chrome o Edge y elige la carpeta donde la tienes (abajo, «📁 Carpeta de la tesorería»).</div>`;
-  if(AP_CAR.h)return`<div class="doc-car">📁 Tu carpeta «<b>${esc(AP_CAR.h.name)}</b>» está desconectada: <button class="btn btn-sm bp-btn" onclick="apCarpetaConectar()">Conectar</button> y se guardará allí, en su subcarpeta.</div>`;
-  return`<div class="doc-car">📁 ¿Quieres que cada factura se guarde sola, ordenada por año y partida, en la carpeta donde tienes la app? <button class="btn btn-sm bp-btn" id="car-elegir-res" onclick="apCarpetaElegir()">📁 Elegir la carpeta de la app</button> <span class="mut">(solo la primera vez; el navegador no puede saber solo dónde está la app)</span></div>`;
+  return`<div class="doc-car" data-docs="${ds.map(d=>d.id).join(',')}">${apDocCarTexto(ds)}</div>`;
+}
+/* Dónde ha quedado la factura en la carpeta: guardada (con su ruta), guardándose, error, carpeta desconectada o sin elegir */
+function apDocCarTexto(ds){
+  ds=ds.filter(Boolean);if(!ds.length)return'';
+  const ruta=d=>`<span class="mono">${esc(apDocRutaCarpeta(d).replace(/\//g,' › '))}</span>`,mas=ds.length>1?' y '+N(ds.length-1)+' más, cada una en su subcarpeta':'';
+  if(AP_CAR.ok&&AP_CAR.h){
+    if(ds.every(d=>AP_CAR.en.get(d.num)===apDocRutaCarpeta(d)))return`📁 Guardada${ds.length>1?'s':''} en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>»: ${ruta(ds[0])}${mas}`;
+    if(AP_CAR.err)return`⚠ No se ha podido guardar en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>» (${esc(AP_CAR.err)}). <button class="btn btn-sm" onclick="apCarpetaOrdenarYa()">🔄 Intentarlo otra vez</button>`;
+    return`⏳ Guardándola en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>»: ${ruta(ds[0])}${mas}`;
+  }
+  if(!apCarPosible())return`<span class="mut">📁 Para que se guarde${ds.length>1?'n':''} sola${ds.length>1?'s':''} en la carpeta de la app como ${ruta(ds[0])}, abre la app desde el ordenador con Chrome o Edge y elige esa carpeta (abajo, «📁 Carpeta de la tesorería»).</span>`;
+  if(AP_CAR.h)return`📁 Tu carpeta «<b>${esc(AP_CAR.h.name)}</b>» está desconectada (el navegador pide permiso cada vez que abres la app): <button class="btn btn-sm bp-btn" id="car-conectar-res" onclick="apCarpetaConectar()">🔌 Conectar y guardarla</button> <span class="mut">irá a ${ruta(ds[0])}</span>`;
+  return`📁 ¿Quieres que cada factura se guarde sola, con su número, en la carpeta donde tienes la app (${ruta(ds[0])})? <button class="btn btn-sm bp-btn" id="car-elegir-res" onclick="apCarpetaElegir()">📁 Elegir la carpeta de la app</button> <span class="mut">(solo la primera vez; el navegador no puede saber solo dónde está la app)</span>`;
+}
+function apDocCarRellenar(){
+  try{document.querySelectorAll('.doc-car[data-docs]').forEach(el=>{el.innerHTML=apDocCarTexto(el.dataset.docs.split(',').map(apDoc));});}catch(_){}
 }
 /* Añadir archivos desde la pestaña (o desde un pago, con movId) */
 async function apDocsSubir(files,movId){
   const n=files.length;if(!n)return;
   toast('⏳ Leyendo y guardando '+(n===1?'el documento':N(n)+' documentos')+'…',true,60000);
   const r=await apDocsAnadir(files,movId);
+  if(r.nuevos.length&&AP_CAR.h){
+    /* el navegador solo deja pedir permiso justo después de un clic: si no da tiempo, queda el botón «Conectar y guardarla» */
+    if(!AP_CAR.ok&&AP_CAR.h.requestPermission){try{AP_CAR.ok=(await AP_CAR.h.requestPermission({mode:'readwrite'}))==='granted';if(AP_CAR.ok)await apCarMirarDatos();}catch(_){AP_CAR.ok=false;}}
+    if(AP_CAR.ok){clearTimeout(AP_CAR_T);await apCarpetaOrdenar();}
+  }
   const partes=[r.nuevos.length?'<b>'+N(r.nuevos.length)+'</b> '+(r.nuevos.length===1?'documento nuevo':'documentos nuevos'):'',r.repetidos?N(r.repetidos)+' ya estaba'+(r.repetidos===1?'':'n')+' guardado'+(r.repetidos===1?'':'s'):'',r.recuperados?N(r.recuperados)+' recuperado'+(r.recuperados===1?'':'s'):'',r.auto.length?'<b>'+N(r.auto.length)+'</b> asociado'+(r.auto.length===1?'':'s')+' solo'+(r.auto.length===1?'':'s')+' a su pago':''].filter(Boolean);
   const ds=[...r.nuevos,...S.docs.filter(d=>r.res[d.id]&&!r.nuevos.includes(d))];
   const lis=ds.map(d=>apDocResumen(d,r.res[d.id],r.porque[d.id]));
@@ -123,6 +142,7 @@ async function apDocsSubir(files,movId){
     else if(hay)openModal(`<div class="mtitle">📎 Documento adjuntado<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>${html}
       <div class="factions"><button class="btn izq" onclick="closeModal();goTab('docs')">Ver en 📎 Facturas</button><button class="btn bp-btn" id="doc-res-ok" onclick="closeModal()">Hecho</button></div>`);
   }
+  apDocCarRellenar();
   return r;
 }
 function apDocAsociar(id,movId){
@@ -176,7 +196,8 @@ function apDocModal(id){
       <div class="fr"><label for="dc-nif">Su NIF / CIF</label><input id="dc-nif" value="${esc(d.nif||'')}" placeholder="p. ej. B12345674"></div></div>
       <div class="fgrid"><div class="fr"><label for="dc-nfac">Nº de la factura</label><input id="dc-nfac" value="${esc(d.nfac||'')}"></div>
       <div class="fr"><label for="dc-nota">Nota</label><input id="dc-nota" value="${esc(d.nota)}" placeholder="p. ej. Jamones de Navidad"></div></div>
-      <p class="mut" style="font-size:12px">${d.tipo==='application/pdf'?'PDF':'Foto'} · ${N((d.tam||0)/1024)} KB · añadido el ${esc(d.alta||'')}${d.a?' · ☁️ guardado en claude.ai':''}${d.loc?' · 💻 guardado en este navegador':''}${AP_CAR.ok?' · 📁 en tu carpeta':''}</p>
+      <p class="mut" style="font-size:12px">${d.tipo==='application/pdf'?'PDF':'Foto'} · ${N((d.tam||0)/1024)} KB · añadido el ${esc(d.alta||'')}${d.a?' · ☁️ guardado en claude.ai':''}${d.loc?' · 💻 guardado en este navegador':''}</p>
+      <p class="mut" style="font-size:12px;margin-top:4px">📁 ${AP_CAR.ok&&AP_CAR.en.get(d.num)===apDocRutaCarpeta(d)?'En tu carpeta «'+esc(AP_CAR.h.name)+'»':AP_CAR.ok?'En tu carpeta «'+esc(AP_CAR.h.name)+'» irá como':'En la carpeta de la app (y en el ZIP) irá como'}: <span class="mono">${esc(apDocRutaCarpeta(d).replace(/\//g,' › '))}</span></p>
       ${leido?`<p class="mut" style="font-size:12px;margin-top:4px">Leído en el PDF: ${leido}</p>`:''}
       ${nifs?`<p style="font-size:12px;margin-top:4px">Otros NIF en el PDF: ${nifs}</p>`:''}
       ${d.tipo==='application/pdf'?`<button class="lnk" style="font-size:12px;margin-top:4px" onclick="apDocReleerUno('${d.id}')">🔎 Leer otra vez el PDF</button>`:''}
@@ -193,7 +214,7 @@ function apDocModal(id){
 function apDocCandHTML(id){
   const d=apDoc(id),el=document.getElementById('dc-cand');if(!d||!el)return;
   const q=norm(DOC_Q),qv=/^[\d.,\s€-]+$/.test(DOC_Q.trim())?apNumero(DOC_Q):null;
-  const lista=q?S.movs.filter(m=>!d.movs.includes(m.id)&&(apNormCuentas(m.con+' '+m.obs+' '+m.nota).includes(q)||(qv!=null&&(cents(Math.abs(m.imp))===cents(Math.abs(qv))||String(Math.abs(m.imp)).startsWith(String(Math.abs(qv))))))).sort((a,b)=>-apCrono(a,b)).slice(0,12).map(m=>({m}))
+  const lista=q?S.movs.filter(m=>!d.movs.includes(m.id)&&(apNormCuentas(m.con+' '+(m.des||'')+' '+m.obs+' '+m.nota).includes(q)||(qv!=null&&(cents(Math.abs(m.imp))===cents(Math.abs(qv))||String(Math.abs(m.imp)).startsWith(String(Math.abs(qv))))))).sort((a,b)=>-apCrono(a,b)).slice(0,12).map(m=>({m}))
     :apDocCandidatos(d,8);
   el.innerHTML=lista.length?`<div class="prev-list"><table><tbody>${lista.map(x=>`<tr><td>${x.imp?'💡':''}</td><td>${apMovCorto(x.m)}${x.m.cat?` <span class="mut">· ${esc(apCatLbl(x.m.cat))}</span>`:''}${x.sc!=null?`<small class="mut" style="display:block">${esc(apDocRazones(x,d))}</small>`:''}</td><td class="acts-c"><button class="btn btn-sm${x.imp?' bp-btn':''}" onclick="apDocAsociar('${d.id}','${x.m.id}');apDocModal('${d.id}')">Asociar</button></td></tr>`).join('')}</tbody></table></div>
     <p class="mut" style="font-size:11.5px;margin-top:4px">${q?'Resultados de la búsqueda.':'💡 = el importe coincide con el de la factura. Ordenados por importe, cuenta (IBAN), NIF, nombre y cercanía de fechas.'}</p>`
@@ -204,14 +225,17 @@ function apDocGuardar(id){
   const num=g('dc-num').value.trim().slice(0,30),f=g('dc-f').value,nota=g('dc-nota').value.trim().slice(0,200);
   const cl=g('dc-cl').value,emi=g('dc-emi').value.trim().slice(0,80),nifT=g('dc-nif').value.replace(/[\s.\-]+/g,'').toUpperCase().slice(0,15),nfac=g('dc-nfac').value.trim().slice(0,30),totT=g('dc-tot').value.trim();
   if(!num){toast('Pon un número de justificante',false);return;}
-  if(S.docs.some(x=>x!==d&&x.num===num)){toast('Ese número ya lo tiene otra factura',false);return;}
+  /* el nº va por años según la fecha: si la fecha pasa a otro año y el nº no lo has tocado, toma el siguiente de ese año */
+  let num2=num;
+  if(num===d.num&&f&&/^(19|20)\d\d-/.test(num)&&f.slice(0,4)!==num.slice(0,4))num2=apDocNum(f.slice(0,4));
+  if(S.docs.some(x=>x!==d&&x.num===num2)){toast('Ese número ya lo tiene otra factura',false);return;}
   const tv=totT?apNumero(totT):0;
   if(totT&&(tv==null||!tv)){toast('El total no es un importe válido',false);return;}
   const nifOk=nifT?apNifValido(nifT):'';
-  Object.assign(d,{num,f:f||d.f,nota,cl,emi,nif:nifOk||nifT,nfac,tot:tv?cents(Math.abs(tv)):0});
+  Object.assign(d,{num:num2,f:f||d.f,nota,cl,emi,nif:nifOk||nifT,nfac,tot:tv?cents(Math.abs(tv)):0});
   const r=apDocTrasAsociar(d);
   closeModal();DOC_Q='';stor();goTab(TAB);
-  toast('✓ Factura guardada'+(r.ter?' · Modelo 347: '+r.ter:'')+(r.cat?' · '+r.cat:''),true,r.ter||r.cat?5000:undefined);
+  toast('✓ Factura guardada'+(num2!==num?' · con la fecha de '+num2.slice(0,4)+' pasa a ser la '+num2:'')+(r.ter?' · Modelo 347: '+r.ter:'')+(r.cat?' · '+r.cat:''),true,r.ter||r.cat||num2!==num?5000:undefined);
   const av=[nifT&&!nifOk?'El NIF «'+nifT+'» no parece válido (la letra o el dígito de control no cuadran): revísalo':'',r.aviso||''].filter(Boolean);
   if(av.length)setTimeout(()=>toast('⚠ '+av.join(' · '),false,9000),50);
 }

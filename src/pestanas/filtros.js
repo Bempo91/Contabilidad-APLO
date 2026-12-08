@@ -77,7 +77,7 @@ function apReglaPrev(){
     else{const r=apClasifica(m,cs);const nc=r?r.cat:'';
       if(r&&r.id===(RG_EDIT.id||'_nuevo')){gana++;est=nc!==m.cat?(cambia++,'<span class="gold">'+esc(apCatLbl(m.cat))+' → '+esc(apCatLbl(nc))+'</span>'):'<span class="okl">✓ ya estaba así</span>';}
       else est='<span class="mut">otro filtro con más prioridad: '+esc(apCatLbl(nc))+'</span>';}
-    return`<tr><td style="white-space:nowrap">${FD(m.f)}</td><td>${esc(m.con)}</td><td class="tn">${ES(m.imp)}</td><td>${est}</td></tr>`;
+    return`<tr><td style="white-space:nowrap">${FD(m.f)}</td><td>${esc(apDes(m))}${m.des?`<div class="mut" style="font-size:11.5px">🏦 ${esc(m.con)}</div>`:''}</td><td class="tn">${ES(m.imp)}</td><td>${est}</td></tr>`;
   });
   el.innerHTML=`<div class="note${enc.length?'':' warn'}">${enc.length?`Encaja con <b>${N(enc.length)}</b> movimiento${enc.length===1?'':'s'}: lo clasificará en <b>${N(gana)}</b>${cambia?` (<b>${N(cambia)}</b> cambian de concepto)`:''}${man?` · ${N(man)} puestos a mano no se tocan`:''}.`:'De momento no encaja con ningún movimiento (puede que sí con los que importes más adelante).'}</div>
     ${enc.length?`<div class="prev-list"><table><tbody>${filas.slice(0,200).join('')}</tbody></table></div>`:''}`;

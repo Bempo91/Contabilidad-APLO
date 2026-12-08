@@ -236,8 +236,21 @@ tr.tot td{font-weight:600;border-top:1px solid var(--tx3)}
 .mv-tbl .con{max-width:420px;min-width:200px}
 .mv-tbl .con b{font-weight:500;display:block;overflow-wrap:anywhere}
 .mv-tbl .con small{display:block;color:var(--tx3);font-size:11.5px;overflow-wrap:anywhere}
-.mv-tbl .con .nota{color:var(--info)}
 .mv-tbl .con .ext{color:var(--gold)}
+.mv-tbl td.notas{max-width:260px;min-width:120px}
+.mv-tbl td.notas small{display:block;font-size:11.5px;color:var(--tx2);overflow-wrap:anywhere}
+.mv-tbl .notas .nota{color:var(--info);font-size:12px}
+/* Descripción y nota que se cambian pulsando sobre ellas */
+.ed-txt{all:unset;display:block;box-sizing:border-box;width:100%;cursor:text;border-radius:4px;overflow-wrap:anywhere;margin:-1px -4px;padding:1px 4px}
+.ed-txt:hover{background:var(--srf2)}
+.ed-txt:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.mv-tbl .con .ed-txt:hover b::after{content:' ✏️';font-size:11px;font-weight:400}
+.ed-txt.vacia{min-height:20px}
+.ed-txt.vacia::before{content:'＋ nota';font-size:11.5px;color:var(--tx3);opacity:0}
+.mv-tbl tr:hover .ed-txt.vacia::before,.ed-txt.vacia:focus-visible::before{opacity:1}
+@media(hover:none){.ed-txt.vacia::before{opacity:.6}}
+.ed-in{width:100%;min-width:150px;box-sizing:border-box;background:var(--srf2);border:1px solid var(--gold);border-radius:6px;color:var(--tx);font-family:var(--ff);font-size:13px;padding:4px 6px}
+.ed-in+small{margin-top:3px}
 .ext-btn{opacity:.3;filter:grayscale(1)}
 .ext-btn.on{opacity:1;filter:none;background:color-mix(in srgb,var(--gold) 16%,transparent);border-color:var(--gold)}
 .ext-btn:hover{opacity:.8;filter:none}
@@ -588,14 +601,15 @@ const AP_REGLAS_SERIE=[
      docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte),
      carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
-     obs (observaciones), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
+     des (descripción puesta por el usuario; si no existe, se ve la del banco: apDes(m)),
+     obs (observaciones o nota escrita sobre el PDF: van en la columna «Notas»), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
      div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
      ext (1 = extraordinario; si no lo es, el campo no existe), nj (1 = no lleva justificante; si no, no existe),
      cta (nombre de la cuenta; si no existe = «Cuenta principal»),
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev6';const AP_DATE='08-12-2026';
+const AP_VER='rev7';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -645,6 +659,7 @@ function apNorm(d){
     m.imp=r2(m.imp);if(m.sal!=null&&m.sal!=='')m.sal=r2(m.sal);else m.sal=null;
     m.cat=m.cat||'';m.man=m.man?1:0;m.reg=m.reg||'';
     ['con','mov','obs','nota','div','fv','src','k','lote'].forEach(x=>{if(m[x]==null)m[x]='';});
+    if(m.des!=null){m.des=String(m.des).trim();if(!m.des||m.des===m.con)delete m.des;}
     m.sq=+m.sq||0;
   });
   o.reglas.forEach(r=>{r.campo=r.campo||'todo';r.signo=r.signo||'';r.on=r.on!==false;r.imp=(r.imp==null||r.imp==='')?null:+r.imp;});
@@ -705,6 +720,12 @@ function apMigraciones(){
     });
     S.mig.rev6=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🔎 Novedad: al añadir una factura, la app lee el proveedor, su NIF, la fecha y el total, la asocia a su pago y la apunta en el Modelo 347';
+  }
+  /* rev7 · Descripción propia y columna «Notas» en Movimientos: no cambia la forma de los datos (des solo existe si el
+     usuario la escribe); solo avisa de la novedad */
+  if(!S.mig.rev7){
+    S.mig.rev7=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'✏️ Novedad: en Movimientos, pulsa sobre la descripción para cambiarla y escribe tus notas en la nueva columna «Notas»';
   }
   return hubo;
 }
@@ -892,8 +913,9 @@ function apCumple(pr,hay){
   }
   return true;
 }
-/* Textos de un movimiento para los filtros. «todo» lleva además lo que dicen sus facturas asociadas (proveedor,
-   concepto y nota: así «TRANSFERENCIA INT» con la factura de «Obsequio navideño» va a Lotes de Navidad). Un número de
+/* Textos de un movimiento para los filtros. «todo» lleva además la descripción que le ha puesto el usuario (des) y lo
+   que dicen sus facturas asociadas (proveedor, concepto y nota: así «TRANSFERENCIA INT» con la factura de «Obsequio
+   navideño» va a Lotes de Navidad). Las notas del usuario (nota) no cuentan: son comentarios libres. Un número de
    cuenta de 20 dígitos lleva también su IBAN. dt: apDocsTexto() hecho una vez para todos (si no, se busca aquí). */
 function apDocsTexto(){
   const mp=new Map();
@@ -901,9 +923,9 @@ function apDocsTexto(){
   return mp;
 }
 function apTextos(m,dt){
-  const con=apNormCuentas(m.con),mov=apNormCuentas(m.mov),obs=apNormCuentas(m.obs);
+  const con=apNormCuentas(m.con),mov=apNormCuentas(m.mov),obs=apNormCuentas(m.obs),des=m.des?apNormCuentas(m.des):'';
   const doc=dt?(dt.get(m.id)||''):(S.docs||[]).some(d=>d.movs.includes(m.id))?(apDocsTexto().get(m.id)||''):'';
-  return{con,mov,obs,doc,todo:[con,mov,obs,doc].filter(Boolean).join(' ')};
+  return{con,mov,obs,des,doc,todo:[con,mov,obs,des,doc].filter(Boolean).join(' ')};
 }
 function apEncaja(c,m,tx){
   const r=c.r;
@@ -1471,7 +1493,12 @@ function apDocsPorMov(){const mp=new Map();S.docs.forEach(d=>d.movs.forEach(id=>
    justifica el propio extracto) y los marcados «no lleva justificante» (m.nj) */
 function apNecesitaJust(m){if(!(m.imp<0)||m.nj||apTipoMov(m)!=='g')return false;const p=apParDe(m.cat);return!(p&&p.id==='banco');}
 /* Año de un documento: el de su pago (si tiene) o su fecha */
-function apDocAnio(d){const m=d.movs.map(apMov).find(Boolean);return(m?m.f:d.f||'').slice(0,4);}
+/* Año de una factura (subcarpeta y filtro por año): el de su nº («2026-001», que sale de la fecha de la factura); si el
+   nº no empieza por un año, el de su fecha o el de su pago */
+function apDocAnio(d){
+  if(/^(19|20)\d\d-/.test(String(d.num)))return String(d.num).slice(0,4);
+  const m=d.movs.map(apMov).find(Boolean);return(d.f||(m?m.f:'')).slice(0,4);
+}
 /* Pagos candidatos para un documento. Puntúan: el TOTAL de la factura igual al pago (o, menos, otro importe del PDF),
    la CUENTA (el IBAN de la factura es al que se hizo la transferencia), el NIF (ya apuntado en la ficha del tercero
    de ese pago), el NOMBRE del proveedor en la descripción del banco y la cercanía de fechas (mejor si el pago es
@@ -1537,7 +1564,7 @@ function apDocCarpeta(d){
 function apDocNombreZip(d){
   const mp=apTerMapa(),m=d.movs.map(apMov).find(Boolean),t=m?apTercero(m,mp):null,c=m&&apCat(m.cat);
   const quien=((t&&t.e&&t.e.n)||d.emi||(t&&t.n&&!/^Cuenta ES/.test(t.n)&&t.k!=='§BANCO'?t.n:'')||d.nota||(c?c.n:'')||String(d.nom).replace(/\.[a-z0-9]+$/i,'')).slice(0,50);
-  const imp=m?' '+N(Math.abs(m.imp),2)+' €':'';
+  const imp=m?' '+N(Math.abs(m.imp),2)+' €':d.tot?' '+N(d.tot/100,2)+' €':'';   // el importe del pago (o, sin pago, el total de la factura)
   return apDocCarpeta(d)+'/'+apNomArchivo(d.num+' '+quien+imp)+'.'+apDocExt(d);
 }
 /* ── ZIP (sin comprimir: los PDF ya van comprimidos) ── */
@@ -1592,7 +1619,7 @@ async function apUnzip(buf){
    borra un archivo de la carpeta: solo mueve los suyos. El navegador guarda además su propia copia de cada PDF.
    El acceso se recuerda (IndexedDB «ap_carpeta»), pero el navegador pide permiso otra vez en cada sesión: un clic en
    «Conectar». En las pruebas, la carpeta se simula con el almacén privado del navegador (apCarpetaUsar). */
-const AP_CAR={h:null,ok:false,datosNuevos:null,hcache:new Map()};
+const AP_CAR={h:null,ok:false,datosNuevos:null,hcache:new Map(),en:new Map(),err:''};   // en: nº → ruta donde está cada factura (tras ordenar) · err: último error
 const AP_CAR_FACT='Facturas',AP_CAR_QUIT='Quitadas',AP_CAR_DATOS='contabilidad_aplo_datos.json';
 function apCarPosible(){let top=false;try{top=window.self===window.top;}catch(_){}return top&&typeof window.showDirectoryPicker==='function';}
 function apCarIdb(){
@@ -1615,7 +1642,7 @@ async function apCarpetaIniciar(){
   goTab(TAB);
 }
 async function apCarpetaUsar(h){
-  AP_CAR.h=h;AP_CAR.ok=true;AP_CAR.datosNuevos=null;await apCarGuardarH(h);
+  AP_CAR.h=h;AP_CAR.ok=true;AP_CAR.datosNuevos=null;AP_CAR.en=new Map();await apCarGuardarH(h);
   return apCarpetaOrdenar();
 }
 async function apCarpetaElegir(){
@@ -1636,7 +1663,7 @@ async function apCarpetaConectar(){
 function apCarpetaOlvidar(){
   if(!AP_CAR.h)return;
   apConfirm('📁 Dejar de usar la carpeta','La app deja de guardar en «<b>'+esc(AP_CAR.h.name)+'</b>». No se borra nada de la carpeta. Las facturas nuevas se guardarán solo en el navegador y 💾 Guardar volverá a descargar la copia.','Dejar de usarla',async()=>{
-    AP_CAR.h=null;AP_CAR.ok=false;AP_CAR.datosNuevos=null;await apCarGuardarH(null);goTab(TAB);toast('Carpeta desconectada');});
+    AP_CAR.h=null;AP_CAR.ok=false;AP_CAR.datosNuevos=null;AP_CAR.en=new Map();await apCarGuardarH(null);goTab(TAB);toast('Carpeta desconectada');});
 }
 /* ── Archivos de la carpeta ── */
 async function apCarDir(partes,crear){let d=AP_CAR.h;for(const p of partes)d=await d.getDirectoryHandle(p,{create:!!crear});return d;}
@@ -1677,7 +1704,9 @@ async function apCarArchivoDoc(d){
 }
 /* Ruta ordenada de un documento dentro de la carpeta */
 function apDocRutaCarpeta(d){return AP_CAR_FACT+'/'+apDocNombreZip(d);}
-/* ORDENAR: deja cada factura de la lista en su sitio (la copia si falta, la mueve si su pago, partida o tercero
+/* Al adjuntar una factura se guarda al momento (apDocsSubir llama a apCarpetaOrdenar sin esperar); tras cualquier otro
+   cambio, a los 0,7 s (apCarpetaOrdenarPronto, desde stor()).
+   ORDENAR: deja cada factura de la lista en su sitio (la copia si falta, la mueve si su pago, partida o tercero
    cambió) y pasa a «Quitadas» las que ya no están en la lista. Devuelve {escritos, movidos, quitadas, faltan} */
 let AP_CAR_T=null,AP_CAR_OCUP=false;
 function apCarpetaOrdenarPronto(){if(!AP_CAR.ok||!AP_CAR.h)return;clearTimeout(AP_CAR_T);AP_CAR_T=setTimeout(()=>apCarpetaOrdenar(),700);}
@@ -1692,7 +1721,7 @@ async function apCarpetaOrdenar(){
     const mover=async(de,a)=>{const f=await apCarLeer(de);await apCarEscribir(a,await f.arrayBuffer());await apCarBorrar(de);};
     for(const d of S.docs){
       const ideal=apDocRutaCarpeta(d),mias=lista.filter(x=>x.num===d.num);
-      if(mias.some(x=>x.ruta===ideal)){enSitio.add(ideal);continue;}
+      if(mias.some(x=>x.ruta===ideal)){enSitio.add(ideal);AP_CAR.en.set(d.num,ideal);continue;}
       let hecho=false;
       for(const x of mias){if(!d.h||await apCarHuella(x.ruta)===d.h){await mover(x.ruta,ideal);x.ruta=ideal;r.movidos++;hecho=true;break;}}
       if(!hecho){
@@ -1700,7 +1729,7 @@ async function apCarpetaOrdenar(){
         for(const x of lista.filter(x=>x.ruta!==ideal&&!nums.has(x.num)&&x.num)){if(await apCarHuella(x.ruta)===d.h){await mover(x.ruta,ideal);x.ruta=ideal;x.num=d.num;r.movidos++;hecho=true;break;}}
       }
       if(!hecho){const b=await apDocArchivoGuardado(d);if(b){await apCarEscribir(ideal,await b.arrayBuffer());r.escritos++;hecho=true;}else r.faltan++;}
-      if(hecho)enSitio.add(ideal);
+      if(hecho){enSitio.add(ideal);AP_CAR.en.set(d.num,ideal);}
     }
     /* facturas que ya no están en la lista (o copias repetidas): a «Quitadas», nunca se borran */
     for(const x of await apCarListar()){
@@ -1710,7 +1739,8 @@ async function apCarpetaOrdenar(){
     }
     await apCarLimpiarVacias();
   }catch(e){r.error=e&&e.message||String(e);if(e&&e.name==='NotAllowedError')AP_CAR.ok=false;console.warn('Carpeta:',e);}
-  AP_CAR_OCUP=false;
+  AP_CAR_OCUP=false;AP_CAR.err=r.error;
+  apDocCarRellenar();   // los avisos «📁 Guardada en tu carpeta…» que estén a la vista
   return r;
 }
 /* Quita las subcarpetas de Facturas que se han quedado vacías (las de la app: años y partidas) */
@@ -1834,14 +1864,16 @@ function apEnCat(m,v){
 function apAnios(){return[...new Set(S.movs.map(m=>m.f.slice(0,4)))].sort().reverse();}
 /* Orden cronológico estable: fecha y, dentro del día, el orden del extracto */
 function apCrono(a,b){return a.f<b.f?-1:a.f>b.f?1:(a.sq||0)-(b.sq||0);}
-/* Texto secundario de un movimiento: tipo y observaciones, sin números de tarjeta ni repetir el concepto */
-function apDetalle(m){
+/* Descripción de un movimiento: la que le ha puesto el usuario (des) o, si no tiene, la que da el banco (con) */
+function apDes(m){return m.des||m.con||'';}
+/* Nota que trae el extracto (observaciones o nota escrita sobre el PDF), sin números de tarjeta ni repetir el concepto */
+function apObsUtil(m){
   const obs=String(m.obs||'').replace(/\b\d{12,19}\b/g,'').replace(/\s+/g,' ').trim();
   const nc=norm(m.con),no=norm(obs);
-  const partes=[m.mov];
-  if(no&&no!==nc&&no!==norm(m.mov)&&!(nc&&no.startsWith(nc)&&no.length-nc.length<4))partes.push(obs);
-  return partes.filter(Boolean).join(' · ');
+  return no&&no!==nc&&no!==norm(m.mov)&&!(nc&&no.startsWith(nc)&&no.length-nc.length<4)?obs:'';
 }
+/* Texto secundario de un movimiento: tipo y observaciones (en Movimientos, las observaciones van en «Notas») */
+function apDetalle(m,sinObs){return[m.mov,sinObs?'':apObsUtil(m)].filter(Boolean).join(' · ');}
 /* GRÁFICO DE COLUMNAS: SVG dibujado a tamaño real (se redibuja al cambiar el ancho), con globo al pasar
    el ratón o al llegar con el tabulador. Un solo color; si hay un mes elegido, ese se resalta y el resto en gris.
    data: [{k, lbl (texto del eje), tit (título del globo), v (importe), sel (resaltado)}] */
@@ -2182,7 +2214,10 @@ async function apImprimir(titulo){
   catch(e){toast('No se descargó el resumen para imprimir',false);}
 }
 /* MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a
-   partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar */
+   partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar.
+   Columna «Descripción»: la del banco, que el usuario puede cambiar pulsando sobre ella (m.des; vacía = la del banco).
+   Columna «Notas»: la nota que trae el extracto (🖍️ observaciones o nota escrita sobre el PDF) y la del usuario (📝 m.nota),
+   que se escribe pulsando en la celda. */
 const MF_DEF={q:'',y:'',m:'',cat:'',t:'',cta:'*',ter:'',pag:100};   // cat: '' todo · '_' sin clasificar · 'p:ID' partida · id concepto; cta '*' = todas; ter: tercero (Modelo 347)
 let MF={...MF_DEF},MSEL=new Set(),MV_SUG=null,MV_QT=null,AP_VARIAS_CTAS=false;
 function goMovs(f){MF={...MF_DEF,...f};MSEL.clear();MV_SUG=null;goTab('movs');}
@@ -2198,7 +2233,7 @@ function apMovsFiltrados(){
     if(MF.t==='e'&&!m.ext)return false;
     if(MF.t==='sj'&&(!apNecesitaJust(m)||dm.has(m.id)))return false;
     if(MF.cta!=='*'&&MF.cta!=null&&(m.cta||'')!==MF.cta)return false;
-    if(q&&!(norm(m.con+' '+m.mov+' '+m.obs+' '+m.nota).includes(q)||(qn&&/^[0-9.]+$/.test(qn)&&String(Math.abs(m.imp)).startsWith(qn))))return false;
+    if(q&&!(norm(m.con+' '+(m.des||'')+' '+m.mov+' '+m.obs+' '+m.nota).includes(q)||(qn&&/^[0-9.]+$/.test(qn)&&String(Math.abs(m.imp)).startsWith(qn))))return false;
     return true;
   }).sort((a,b)=>-apCrono(a,b));
 }
@@ -2230,7 +2265,7 @@ function apMovsLista(){
     ${MSEL.size?apBulkBar():''}
     ${ls.length?`<div class="tbl-wrap"><table class="mv-tbl"><thead><tr>
       <th><input type="checkbox" title="Seleccionar los ${N(ls.length)} movimientos de la lista" aria-label="Seleccionar todos" ${todos?'checked':''} onchange="apSelTodos(this.checked)"></th>
-      <th>Fecha</th><th>Descripción del banco</th><th class="tn">Importe</th><th>Partida › concepto</th><th>Cómo</th><th></th></tr></thead>
+      <th>Fecha</th><th title="La del banco. Pulsa sobre ella para escribir de qué se trata">Descripción</th><th title="La nota que trae el extracto y la tuya. Pulsa en la celda para escribir la tuya">Notas</th><th class="tn">Importe</th><th>Partida › concepto</th><th>Cómo</th><th></th></tr></thead>
       <tbody>${vis.map(apFilaMov).join('')}</tbody></table>
       ${ls.length>vis.length?`<div class="mas"><button class="btn" onclick="MF.pag+=200;apMovsLista()">Mostrar más (${N(ls.length-vis.length)} restantes)</button></div>`:''}</div>`
     :`<div class="note">${MF.cat==='_'?'✓ No queda ningún movimiento sin clasificar con estos filtros.':'No hay movimientos con estos filtros.'}</div>`}`;
@@ -2241,17 +2276,63 @@ function apFilaMov(m){
   const r=m.reg?apFiltroDe(m.reg):null,p=apParDe(m.cat);
   const how=m.man?`<span class="badge bw" title="Puesto a mano: los filtros no lo cambian">✋ a mano</span> <button class="ico-btn" title="Volver a clasificarlo con los filtros" onclick="apAuto('${m.id}')">↺</button>`
     :r?`<span class="badge bz" title="${esc((r.serie?'Filtro de serie':'Tu filtro')+': '+r.txt)}">🪄 ${r.serie?'de serie':'tu filtro'}</span>`:'<span class="mut">—</span>';
-  const det=[apDetalle(m),AP_VARIAS_CTAS?'🏦 '+apCtaLbl(m.cta):''].filter(Boolean).join(' · ');
+  const det=[apDetalle(m,true),AP_VARIAS_CTAS?'🏦 '+apCtaLbl(m.cta):''].filter(Boolean).join(' · ');
   return`<tr id="mv-${m.id}"${MSEL.has(m.id)?' class="sel"':''}>
     <td><input type="checkbox" aria-label="Seleccionar" ${MSEL.has(m.id)?'checked':''} onchange="apSel('${m.id}',this.checked)"></td>
     <td style="white-space:nowrap">${FD(m.f)}</td>
-    <td class="con"><b>${esc(m.con||'(sin descripción)')}</b>${det?`<small>${esc(det)}</small>`:''}${m.nota?`<small class="nota">📝 ${esc(m.nota)}</small>`:''}${m.src==='mano'?'<small>✍️ añadido a mano</small>':''}${m.ext?'<small class="ext">⚡ Extraordinario: no cuenta en las medias ni en la comparación entre años</small>':''}</td>
+    <td class="con" id="mvd-${m.id}">${apCeldaDes(m)}${det?`<small>${esc(det)}</small>`:''}${m.src==='mano'?'<small>✍️ añadido a mano</small>':''}${m.ext?'<small class="ext">⚡ Extraordinario: no cuenta en las medias ni en la comparación entre años</small>':''}</td>
+    <td class="notas" id="mvn-${m.id}">${apCeldaNotas(m)}</td>
     <td class="tn${m.imp>0?' pos':''}">${ES(m.imp)}</td>
     <td class="cc">${p?`<small class="par">${esc(p.e+' '+p.n)}</small>`:''}<select class="${m.cat?'':'vacio'}" aria-label="Concepto" onchange="apSetCat('${m.id}',this.value)">${apCatOpts(m.cat)}</select></td>
     <td style="white-space:nowrap">${how}</td>
     <td class="acts-c">${apDocBoton(m)}<button class="ico-btn" title="Crear un filtro a partir de este movimiento" onclick="apFiltroDesde('${m.id}')">🪄</button><button class="ico-btn ext-btn${m.ext?' on':''}" id="ext-${m.id}" aria-pressed="${m.ext?'true':'false'}" title="${m.ext?'Es extraordinario: pulsa para quitarlo':'Marcar como extraordinario (cuenta en los totales, pero no en las medias ni en la comparación entre años)'}" onclick="apSetExt('${m.id}')">⚡</button><button class="ico-btn" title="Ver / editar" onclick="apEditMov('${m.id}')">✏️</button></td></tr>`;
 }
 function apMov(id){return S.movs.find(m=>m.id===id);}
+/* Descripción (se cambia pulsando sobre ella) y notas (la del extracto y la del usuario, que se escribe pulsando) */
+function apCeldaDes(m){
+  return`<button class="ed-txt" title="Pulsa para cambiar la descripción y poner de qué se trata" onclick="apEditarCelda('${m.id}','des')"><b>${esc(apDes(m)||'(sin descripción)')}</b></button>`
+    +(m.des?`<small class="banco" title="Descripción que da el banco">🏦 ${esc(m.con)}</small>`:'');
+}
+function apCeldaNotas(m){
+  const o=apObsUtil(m);
+  return(o?`<small class="nb" title="Nota que trae el extracto del banco (escrita sobre el PDF u observaciones del banco)">🖍️ ${esc(o)}</small>`:'')
+    +(m.nota?`<button class="ed-txt nota" title="Pulsa para cambiar tu nota" onclick="apEditarCelda('${m.id}','nota')">📝 ${esc(m.nota)}</button>`
+      :`<button class="ed-txt vacia" title="Pulsa para escribir una nota" aria-label="Escribir una nota" onclick="apEditarCelda('${m.id}','nota')"></button>`);
+}
+/* Editar en la propia fila: Intro (o salir de la casilla) guarda; Esc deja lo que había */
+function apEditarCelda(id,campo){
+  const m=apMov(id),td=document.getElementById((campo==='des'?'mvd-':'mvn-')+id);if(!m||!td)return;
+  const banco=campo==='des'&&m.src!=='mano';
+  td.innerHTML=`<input class="ed-in" id="ed-${campo}-${id}" value="${esc(campo==='des'?apDes(m):m.nota)}" aria-label="${campo==='des'?'Descripción':'Nota'}" placeholder="${campo==='des'?esc(banco?m.con:'Descripción'):'Para qué fue, quién lo cobró, nº de justificante…'}">`
+    +(banco?`<small class="banco">🏦 Banco: ${esc(m.con)}</small><small class="mut">Intro guarda · Esc deja lo que había · vacía vuelve a la del banco</small>`:'<small class="mut">Intro guarda · Esc deja lo que había</small>');
+  const i=td.querySelector('input');let hecho=false;
+  i.focus();i.select();
+  i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();i.blur();}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hecho=true;apFilaRedibujar(id);}});
+  i.addEventListener('blur',()=>{if(hecho)return;hecho=true;apGuardarCelda(id,campo,i.value);});
+}
+function apFilaRedibujar(id){const m=apMov(id),tr=document.getElementById('mv-'+id);if(m&&tr)tr.outerHTML=apFilaMov(m);}
+/* Guarda la descripción o la nota. Una descripción nueva se lee también con los filtros (si no está puesto a mano) */
+function apGuardarCelda(id,campo,v){
+  const m=apMov(id);if(!m)return;
+  v=String(v||'').replace(/\s+/g,' ').trim();
+  if(campo==='nota'){
+    if(v===m.nota){apFilaRedibujar(id);return;}
+    m.nota=v;stor();apFilaRedibujar(id);toast(v?'📝 Nota guardada':'Nota borrada');return;
+  }
+  let msg;
+  if(m.src==='mano'){
+    if(!v){apFilaRedibujar(id);toast('Pon una descripción',false);return;}
+    if(v===m.con){apFilaRedibujar(id);return;}
+    m.con=v;msg='✓ Descripción cambiada';
+  }else{
+    const nv=v&&v!==m.con?v:'';
+    if(nv===(m.des||'')){apFilaRedibujar(id);return;}
+    if(nv)m.des=nv;else delete m.des;
+    msg=nv?'✓ Descripción cambiada (la del banco se sigue viendo debajo)':'✓ Vuelve a verse la descripción del banco';
+  }
+  if(!m.man){const antes=m.cat;apAplicar([m]);if(m.cat!==antes)msg+=m.cat?' · con ella, los filtros lo llevan a '+apCatLbl(m.cat,true):' · ya no lo clasifica ningún filtro';}
+  stor();apFilaRedibujar(id);toast(msg);
+}
 /* 📎 de cada pago: con documentos, los abre; si le falta el justificante, sirve para adjuntarlo */
 let AP_DOCS_MOV=new Map();
 function apDocBoton(m){
@@ -2323,12 +2404,13 @@ function apEditMov(id){
   const banco=m.src!=='mano',lote=S.lotes.find(l=>l.id===m.lote),ter=apTercero(m);
   const dato=(l,v)=>v?`<tr><td class="mut" style="width:34%">${l}</td><td>${v}</td></tr>`:'';
   openModal(`<div class="mtitle">✏️ Movimiento<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
-    ${banco?`<div class="tbl-wrap"><table>${dato('Fecha',FD(m.f))}${dato('Fecha valor',m.fv&&m.fv!==m.f?FD(m.fv):'')}${dato('Descripción',esc(m.con))}${dato('Movimiento',esc(m.mov))}${dato('Observaciones',esc(m.obs))}
+    ${banco?`<div class="tbl-wrap"><table>${dato('Fecha',FD(m.f))}${dato('Fecha valor',m.fv&&m.fv!==m.f?FD(m.fv):'')}${dato('Descripción del banco',esc(m.con))}${dato('Movimiento',esc(m.mov))}${dato('Nota del extracto',esc(m.obs))}
       ${dato('Importe','<b>'+ES(m.imp)+'</b>'+(m.div&&m.div!=='EUR'?' '+esc(m.div):''))}${dato('Saldo después',m.sal!=null?E(m.sal):'')}${ter?dato('Tercero (Modelo 347)',esc(ter.n)+(ter.nif?' · '+esc(ter.nif):'')+` <button class="lnk" onclick="apTerModal('${esc(ter.id)}')">✏️ cambiar</button>`):''}${dato('Origen',m.src==='ejemplo'?'Datos de ejemplo':lote?'Importado el '+esc(lote.ts)+' de «'+esc(lote.arch)+'»':'Importado')}</table></div>`
     :`<div class="fgrid"><div class="fr"><label for="em-f">Fecha</label><input id="em-f" type="date" value="${m.f}"></div>
       <div class="fr"><label for="em-imp">Importe (€)</label><input id="em-imp" inputmode="decimal" value="${N(Math.abs(m.imp),2)}"></div></div>
       <div class="fgrid"><div class="fr"><label for="em-con">Descripción</label><input id="em-con" value="${esc(m.con)}"></div>
       <div class="fr"><label for="em-t">Tipo</label><select id="em-t"><option value="g"${m.imp<=0?' selected':''}>Sale dinero (gasto)</option><option value="i"${m.imp>0?' selected':''}>Entra dinero (ingreso)</option></select></div></div>`}
+    ${banco?`<div class="fr"><label for="em-des">Descripción</label><input id="em-des" value="${esc(apDes(m))}" placeholder="${esc(m.con)}"><div class="hint">Lo que verás en la lista: escribe de qué se trata. Vacía, vuelve a la del banco.</div></div>`:''}
     <div class="fr"><label for="em-cat">Partida › concepto</label><select id="em-cat">${apCatOpts(m.cat)}</select></div>
     <div class="fr"><label for="em-nota">Nota</label><input id="em-nota" value="${esc(m.nota)}" placeholder="Opcional: para qué fue, quién lo cobró, nº de justificante…"></div>
     ${apExtCampo(m.ext)}${apDocsCampo(m)}
@@ -2349,8 +2431,11 @@ function apGuardarMov(id){
     Object.assign(o,{cat,nota,man:1,reg:''});
     if(ext)o.ext=1;else delete o.ext;
   }else{
+    const v=g('em-des')?g('em-des').value.replace(/\s+/g,' ').trim():(m.des||''),des=v&&v!==m.con?v:'',otra=des!==(m.des||'');
+    if(des)m.des=des;else delete m.des;
     if(m.cat!==cat){m.man=1;m.reg='';}
     m.cat=cat;m.nota=nota;
+    if(otra&&!m.man)apAplicar([m]);   // la descripción nueva también la leen los filtros
     if(ext)m.ext=1;else delete m.ext;
   }
   const mm=m||S.movs[S.movs.length-1];if(nj!=null&&mm){if(nj)mm.nj=1;else delete mm.nj;}
@@ -2358,7 +2443,7 @@ function apGuardarMov(id){
 }
 function apBorrarMov(id){
   const m=apMov(id);if(!m)return;
-  apConfirm('🗑 Borrar movimiento','¿Borrar «<b>'+esc(m.con)+'</b>» ('+ES(m.imp)+' del '+FD(m.f)+')?'+(m.src==='banco'?' Volverá a entrar si importas otra vez ese periodo.':''),'Borrar',()=>{
+  apConfirm('🗑 Borrar movimiento','¿Borrar «<b>'+esc(apDes(m))+'</b>» ('+ES(m.imp)+' del '+FD(m.f)+')?'+(m.src==='banco'?' Volverá a entrar si importas otra vez ese periodo.':''),'Borrar',()=>{
     S.movs=S.movs.filter(x=>x.id!==id);MSEL.delete(id);stor();goTab(TAB);toast('🗑 Movimiento borrado');},true);
 }
 function apNuevoMov(){
@@ -2427,12 +2512,13 @@ function renderFacturas(){
       <div class="stitle">Copia en un ZIP</div>
       <p class="mtext" style="margin-bottom:10px">Los PDF no van dentro de la copia 💾 (pesarían mucho). El ZIP sale con el mismo orden que la carpeta («2026/Viajes y representación/2026-003 HOTEL ATOCHA 142,50 €.pdf»): sirve de copia de seguridad, para la gestoría o para subirlo a Drive. Con «Recuperar» se vuelven a meter en la app (por ejemplo, en otro ordenador después de abrir la copia 💾).</p>
       <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn" id="doc-zip-btn" onclick="apDocsZipDescargar()" ${S.docs.length?'':'disabled'}>📦 Descargar todas (ZIP)</button><button class="btn" onclick="document.getElementById('doc-zip').click()">📂 Recuperar de un ZIP</button><button class="btn btn-sm" onclick="apDocsLimpiar()">🧹 Liberar espacio</button></div></div></details>`;
+  apDocCarRellenar();
   const d=document.getElementById('doc-drop');
   ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('on');}));
   ['dragleave','drop'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove('on');}));
   d.addEventListener('drop',e=>{const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length)apDocsSubir(fs);});
   apAssets().then(as=>{const el=document.getElementById('doc-alm');if(!el)return;
-    if(AP_CAR.ok){el.className='note ok';el.innerHTML='📁 Las facturas se guardan en tu carpeta <b>«'+esc(AP_CAR.h.name)+'»</b>, ordenadas por año'+(S.carOrden==='a'?'':' y partida')+' en «'+AP_CAR_FACT+'» (y una copia en el navegador). Si cambias el pago o la partida de una, se mueve sola.';return;}
+    if(AP_CAR.ok){el.className='note ok';el.innerHTML='📁 Cada factura que adjuntas se guarda sola en tu carpeta <b>«'+esc(AP_CAR.h.name)+'»</b>, con su número: «'+AP_CAR_FACT+(S.carOrden==='a'?'/Año/':'/Año/Partida/')+'2026-001 Proveedor importe.pdf» (y una copia en el navegador). Si cambias su pago, su partida o su fecha, se mueve sola.';return;}
     el.className='note '+(as?'ok':'');
     el.innerHTML=as?'☁️ Las facturas se guardan en <b>claude.ai</b>, junto a esta app: no se pierden aunque borres el navegador y las ves desde cualquier ordenador. Aun así, descarga el ZIP de vez en cuando (abajo).'
       :'💻 Las facturas se guardan en <b>este navegador</b>. Descarga el ZIP de vez en cuando (abajo): si se borra el navegador, con él las recuperas.';});
@@ -2448,7 +2534,7 @@ function apDocsFiltrados(){
     return true;
   }).sort((a,b)=>a.num<b.num?1:a.num>b.num?-1:0);
 }
-function apMovCorto(m){return`<span class="mut">${FD(m.f)}</span> · ${esc(String(m.con).slice(0,60))} · <b class="${m.imp>0?'pos':''}">${ES(m.imp)}</b>`;}
+function apMovCorto(m){return`<span class="mut">${FD(m.f)}</span> · ${esc(String(apDes(m)).slice(0,60))} · <b class="${m.imp>0?'pos':''}">${ES(m.imp)}</b>`;}
 /* Lo leído de la factura en una línea: «Embutidos Inventados · NIF 01234567L · factura 2026/9 · 3.630,00 €» */
 function apDocDatos(d){
   return[d.emi?esc(d.emi):'',d.nif?'NIF <span class="mono">'+esc(d.nif)+'</span>':'',d.nfac?(d.cl==='fac'?'factura ':'nº ')+esc(d.nfac):'',d.tot?'<b>'+E(d.tot/100)+'</b>':''].filter(Boolean).join(' · ');
@@ -2483,16 +2569,34 @@ function apDocResumen(d,res,porque){
 /* Dónde ha quedado guardado y, si aún no hay carpeta, ofrecer elegir la de la app (o conectarla) */
 function apDocAvisoCarpeta(ds){
   if(!ds.length)return'';
-  if(AP_CAR.ok)return`<div class="doc-car">📁 Guardada${ds.length>1?'s':''} en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>»: <span class="mono">${esc(apDocRutaCarpeta(ds[0]).replace(/\//g,' › '))}</span>${ds.length>1?' y '+N(ds.length-1)+' más, cada una en su subcarpeta':''}</div>`;
-  if(!apCarPosible())return`<div class="doc-car mut">📁 Para que se guarden también en carpetas de tu ordenador o de Google Drive, ordenadas por año y partida, abre la app desde el ordenador con Chrome o Edge y elige la carpeta donde la tienes (abajo, «📁 Carpeta de la tesorería»).</div>`;
-  if(AP_CAR.h)return`<div class="doc-car">📁 Tu carpeta «<b>${esc(AP_CAR.h.name)}</b>» está desconectada: <button class="btn btn-sm bp-btn" onclick="apCarpetaConectar()">Conectar</button> y se guardará allí, en su subcarpeta.</div>`;
-  return`<div class="doc-car">📁 ¿Quieres que cada factura se guarde sola, ordenada por año y partida, en la carpeta donde tienes la app? <button class="btn btn-sm bp-btn" id="car-elegir-res" onclick="apCarpetaElegir()">📁 Elegir la carpeta de la app</button> <span class="mut">(solo la primera vez; el navegador no puede saber solo dónde está la app)</span></div>`;
+  return`<div class="doc-car" data-docs="${ds.map(d=>d.id).join(',')}">${apDocCarTexto(ds)}</div>`;
+}
+/* Dónde ha quedado la factura en la carpeta: guardada (con su ruta), guardándose, error, carpeta desconectada o sin elegir */
+function apDocCarTexto(ds){
+  ds=ds.filter(Boolean);if(!ds.length)return'';
+  const ruta=d=>`<span class="mono">${esc(apDocRutaCarpeta(d).replace(/\//g,' › '))}</span>`,mas=ds.length>1?' y '+N(ds.length-1)+' más, cada una en su subcarpeta':'';
+  if(AP_CAR.ok&&AP_CAR.h){
+    if(ds.every(d=>AP_CAR.en.get(d.num)===apDocRutaCarpeta(d)))return`📁 Guardada${ds.length>1?'s':''} en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>»: ${ruta(ds[0])}${mas}`;
+    if(AP_CAR.err)return`⚠ No se ha podido guardar en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>» (${esc(AP_CAR.err)}). <button class="btn btn-sm" onclick="apCarpetaOrdenarYa()">🔄 Intentarlo otra vez</button>`;
+    return`⏳ Guardándola en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>»: ${ruta(ds[0])}${mas}`;
+  }
+  if(!apCarPosible())return`<span class="mut">📁 Para que se guarde${ds.length>1?'n':''} sola${ds.length>1?'s':''} en la carpeta de la app como ${ruta(ds[0])}, abre la app desde el ordenador con Chrome o Edge y elige esa carpeta (abajo, «📁 Carpeta de la tesorería»).</span>`;
+  if(AP_CAR.h)return`📁 Tu carpeta «<b>${esc(AP_CAR.h.name)}</b>» está desconectada (el navegador pide permiso cada vez que abres la app): <button class="btn btn-sm bp-btn" id="car-conectar-res" onclick="apCarpetaConectar()">🔌 Conectar y guardarla</button> <span class="mut">irá a ${ruta(ds[0])}</span>`;
+  return`📁 ¿Quieres que cada factura se guarde sola, con su número, en la carpeta donde tienes la app (${ruta(ds[0])})? <button class="btn btn-sm bp-btn" id="car-elegir-res" onclick="apCarpetaElegir()">📁 Elegir la carpeta de la app</button> <span class="mut">(solo la primera vez; el navegador no puede saber solo dónde está la app)</span>`;
+}
+function apDocCarRellenar(){
+  try{document.querySelectorAll('.doc-car[data-docs]').forEach(el=>{el.innerHTML=apDocCarTexto(el.dataset.docs.split(',').map(apDoc));});}catch(_){}
 }
 /* Añadir archivos desde la pestaña (o desde un pago, con movId) */
 async function apDocsSubir(files,movId){
   const n=files.length;if(!n)return;
   toast('⏳ Leyendo y guardando '+(n===1?'el documento':N(n)+' documentos')+'…',true,60000);
   const r=await apDocsAnadir(files,movId);
+  if(r.nuevos.length&&AP_CAR.h){
+    /* el navegador solo deja pedir permiso justo después de un clic: si no da tiempo, queda el botón «Conectar y guardarla» */
+    if(!AP_CAR.ok&&AP_CAR.h.requestPermission){try{AP_CAR.ok=(await AP_CAR.h.requestPermission({mode:'readwrite'}))==='granted';if(AP_CAR.ok)await apCarMirarDatos();}catch(_){AP_CAR.ok=false;}}
+    if(AP_CAR.ok){clearTimeout(AP_CAR_T);await apCarpetaOrdenar();}
+  }
   const partes=[r.nuevos.length?'<b>'+N(r.nuevos.length)+'</b> '+(r.nuevos.length===1?'documento nuevo':'documentos nuevos'):'',r.repetidos?N(r.repetidos)+' ya estaba'+(r.repetidos===1?'':'n')+' guardado'+(r.repetidos===1?'':'s'):'',r.recuperados?N(r.recuperados)+' recuperado'+(r.recuperados===1?'':'s'):'',r.auto.length?'<b>'+N(r.auto.length)+'</b> asociado'+(r.auto.length===1?'':'s')+' solo'+(r.auto.length===1?'':'s')+' a su pago':''].filter(Boolean);
   const ds=[...r.nuevos,...S.docs.filter(d=>r.res[d.id]&&!r.nuevos.includes(d))];
   const lis=ds.map(d=>apDocResumen(d,r.res[d.id],r.porque[d.id]));
@@ -2510,6 +2614,7 @@ async function apDocsSubir(files,movId){
     else if(hay)openModal(`<div class="mtitle">📎 Documento adjuntado<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>${html}
       <div class="factions"><button class="btn izq" onclick="closeModal();goTab('docs')">Ver en 📎 Facturas</button><button class="btn bp-btn" id="doc-res-ok" onclick="closeModal()">Hecho</button></div>`);
   }
+  apDocCarRellenar();
   return r;
 }
 function apDocAsociar(id,movId){
@@ -2563,7 +2668,8 @@ function apDocModal(id){
       <div class="fr"><label for="dc-nif">Su NIF / CIF</label><input id="dc-nif" value="${esc(d.nif||'')}" placeholder="p. ej. B12345674"></div></div>
       <div class="fgrid"><div class="fr"><label for="dc-nfac">Nº de la factura</label><input id="dc-nfac" value="${esc(d.nfac||'')}"></div>
       <div class="fr"><label for="dc-nota">Nota</label><input id="dc-nota" value="${esc(d.nota)}" placeholder="p. ej. Jamones de Navidad"></div></div>
-      <p class="mut" style="font-size:12px">${d.tipo==='application/pdf'?'PDF':'Foto'} · ${N((d.tam||0)/1024)} KB · añadido el ${esc(d.alta||'')}${d.a?' · ☁️ guardado en claude.ai':''}${d.loc?' · 💻 guardado en este navegador':''}${AP_CAR.ok?' · 📁 en tu carpeta':''}</p>
+      <p class="mut" style="font-size:12px">${d.tipo==='application/pdf'?'PDF':'Foto'} · ${N((d.tam||0)/1024)} KB · añadido el ${esc(d.alta||'')}${d.a?' · ☁️ guardado en claude.ai':''}${d.loc?' · 💻 guardado en este navegador':''}</p>
+      <p class="mut" style="font-size:12px;margin-top:4px">📁 ${AP_CAR.ok&&AP_CAR.en.get(d.num)===apDocRutaCarpeta(d)?'En tu carpeta «'+esc(AP_CAR.h.name)+'»':AP_CAR.ok?'En tu carpeta «'+esc(AP_CAR.h.name)+'» irá como':'En la carpeta de la app (y en el ZIP) irá como'}: <span class="mono">${esc(apDocRutaCarpeta(d).replace(/\//g,' › '))}</span></p>
       ${leido?`<p class="mut" style="font-size:12px;margin-top:4px">Leído en el PDF: ${leido}</p>`:''}
       ${nifs?`<p style="font-size:12px;margin-top:4px">Otros NIF en el PDF: ${nifs}</p>`:''}
       ${d.tipo==='application/pdf'?`<button class="lnk" style="font-size:12px;margin-top:4px" onclick="apDocReleerUno('${d.id}')">🔎 Leer otra vez el PDF</button>`:''}
@@ -2580,7 +2686,7 @@ function apDocModal(id){
 function apDocCandHTML(id){
   const d=apDoc(id),el=document.getElementById('dc-cand');if(!d||!el)return;
   const q=norm(DOC_Q),qv=/^[\d.,\s€-]+$/.test(DOC_Q.trim())?apNumero(DOC_Q):null;
-  const lista=q?S.movs.filter(m=>!d.movs.includes(m.id)&&(apNormCuentas(m.con+' '+m.obs+' '+m.nota).includes(q)||(qv!=null&&(cents(Math.abs(m.imp))===cents(Math.abs(qv))||String(Math.abs(m.imp)).startsWith(String(Math.abs(qv))))))).sort((a,b)=>-apCrono(a,b)).slice(0,12).map(m=>({m}))
+  const lista=q?S.movs.filter(m=>!d.movs.includes(m.id)&&(apNormCuentas(m.con+' '+(m.des||'')+' '+m.obs+' '+m.nota).includes(q)||(qv!=null&&(cents(Math.abs(m.imp))===cents(Math.abs(qv))||String(Math.abs(m.imp)).startsWith(String(Math.abs(qv))))))).sort((a,b)=>-apCrono(a,b)).slice(0,12).map(m=>({m}))
     :apDocCandidatos(d,8);
   el.innerHTML=lista.length?`<div class="prev-list"><table><tbody>${lista.map(x=>`<tr><td>${x.imp?'💡':''}</td><td>${apMovCorto(x.m)}${x.m.cat?` <span class="mut">· ${esc(apCatLbl(x.m.cat))}</span>`:''}${x.sc!=null?`<small class="mut" style="display:block">${esc(apDocRazones(x,d))}</small>`:''}</td><td class="acts-c"><button class="btn btn-sm${x.imp?' bp-btn':''}" onclick="apDocAsociar('${d.id}','${x.m.id}');apDocModal('${d.id}')">Asociar</button></td></tr>`).join('')}</tbody></table></div>
     <p class="mut" style="font-size:11.5px;margin-top:4px">${q?'Resultados de la búsqueda.':'💡 = el importe coincide con el de la factura. Ordenados por importe, cuenta (IBAN), NIF, nombre y cercanía de fechas.'}</p>`
@@ -2591,14 +2697,17 @@ function apDocGuardar(id){
   const num=g('dc-num').value.trim().slice(0,30),f=g('dc-f').value,nota=g('dc-nota').value.trim().slice(0,200);
   const cl=g('dc-cl').value,emi=g('dc-emi').value.trim().slice(0,80),nifT=g('dc-nif').value.replace(/[\s.\-]+/g,'').toUpperCase().slice(0,15),nfac=g('dc-nfac').value.trim().slice(0,30),totT=g('dc-tot').value.trim();
   if(!num){toast('Pon un número de justificante',false);return;}
-  if(S.docs.some(x=>x!==d&&x.num===num)){toast('Ese número ya lo tiene otra factura',false);return;}
+  /* el nº va por años según la fecha: si la fecha pasa a otro año y el nº no lo has tocado, toma el siguiente de ese año */
+  let num2=num;
+  if(num===d.num&&f&&/^(19|20)\d\d-/.test(num)&&f.slice(0,4)!==num.slice(0,4))num2=apDocNum(f.slice(0,4));
+  if(S.docs.some(x=>x!==d&&x.num===num2)){toast('Ese número ya lo tiene otra factura',false);return;}
   const tv=totT?apNumero(totT):0;
   if(totT&&(tv==null||!tv)){toast('El total no es un importe válido',false);return;}
   const nifOk=nifT?apNifValido(nifT):'';
-  Object.assign(d,{num,f:f||d.f,nota,cl,emi,nif:nifOk||nifT,nfac,tot:tv?cents(Math.abs(tv)):0});
+  Object.assign(d,{num:num2,f:f||d.f,nota,cl,emi,nif:nifOk||nifT,nfac,tot:tv?cents(Math.abs(tv)):0});
   const r=apDocTrasAsociar(d);
   closeModal();DOC_Q='';stor();goTab(TAB);
-  toast('✓ Factura guardada'+(r.ter?' · Modelo 347: '+r.ter:'')+(r.cat?' · '+r.cat:''),true,r.ter||r.cat?5000:undefined);
+  toast('✓ Factura guardada'+(num2!==num?' · con la fecha de '+num2.slice(0,4)+' pasa a ser la '+num2:'')+(r.ter?' · Modelo 347: '+r.ter:'')+(r.cat?' · '+r.cat:''),true,r.ter||r.cat||num2!==num?5000:undefined);
   const av=[nifT&&!nifOk?'El NIF «'+nifT+'» no parece válido (la letra o el dígito de control no cuadran): revísalo':'',r.aviso||''].filter(Boolean);
   if(av.length)setTimeout(()=>toast('⚠ '+av.join(' · '),false,9000),50);
 }
@@ -3499,7 +3608,7 @@ function apReglaPrev(){
     else{const r=apClasifica(m,cs);const nc=r?r.cat:'';
       if(r&&r.id===(RG_EDIT.id||'_nuevo')){gana++;est=nc!==m.cat?(cambia++,'<span class="gold">'+esc(apCatLbl(m.cat))+' → '+esc(apCatLbl(nc))+'</span>'):'<span class="okl">✓ ya estaba así</span>';}
       else est='<span class="mut">otro filtro con más prioridad: '+esc(apCatLbl(nc))+'</span>';}
-    return`<tr><td style="white-space:nowrap">${FD(m.f)}</td><td>${esc(m.con)}</td><td class="tn">${ES(m.imp)}</td><td>${est}</td></tr>`;
+    return`<tr><td style="white-space:nowrap">${FD(m.f)}</td><td>${esc(apDes(m))}${m.des?`<div class="mut" style="font-size:11.5px">🏦 ${esc(m.con)}</div>`:''}</td><td class="tn">${ES(m.imp)}</td><td>${est}</td></tr>`;
   });
   el.innerHTML=`<div class="note${enc.length?'':' warn'}">${enc.length?`Encaja con <b>${N(enc.length)}</b> movimiento${enc.length===1?'':'s'}: lo clasificará en <b>${N(gana)}</b>${cambia?` (<b>${N(cambia)}</b> cambian de concepto)`:''}${man?` · ${N(man)} puestos a mano no se tocan`:''}.`:'De momento no encaja con ningún movimiento (puede que sí con los que importes más adelante).'}</div>
     ${enc.length?`<div class="prev-list"><table><tbody>${filas.slice(0,200).join('')}</tbody></table></div>`:''}`;

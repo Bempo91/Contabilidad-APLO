@@ -6,14 +6,15 @@
      docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte),
      carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
-     obs (observaciones), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
+     des (descripción puesta por el usuario; si no existe, se ve la del banco: apDes(m)),
+     obs (observaciones o nota escrita sobre el PDF: van en la columna «Notas»), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
      div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
      ext (1 = extraordinario; si no lo es, el campo no existe), nj (1 = no lleva justificante; si no, no existe),
      cta (nombre de la cuenta; si no existe = «Cuenta principal»),
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev6';const AP_DATE='08-12-2026';
+const AP_VER='rev7';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -63,6 +64,7 @@ function apNorm(d){
     m.imp=r2(m.imp);if(m.sal!=null&&m.sal!=='')m.sal=r2(m.sal);else m.sal=null;
     m.cat=m.cat||'';m.man=m.man?1:0;m.reg=m.reg||'';
     ['con','mov','obs','nota','div','fv','src','k','lote'].forEach(x=>{if(m[x]==null)m[x]='';});
+    if(m.des!=null){m.des=String(m.des).trim();if(!m.des||m.des===m.con)delete m.des;}
     m.sq=+m.sq||0;
   });
   o.reglas.forEach(r=>{r.campo=r.campo||'todo';r.signo=r.signo||'';r.on=r.on!==false;r.imp=(r.imp==null||r.imp==='')?null:+r.imp;});
@@ -123,6 +125,12 @@ function apMigraciones(){
     });
     S.mig.rev6=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🔎 Novedad: al añadir una factura, la app lee el proveedor, su NIF, la fecha y el total, la asocia a su pago y la apunta en el Modelo 347';
+  }
+  /* rev7 · Descripción propia y columna «Notas» en Movimientos: no cambia la forma de los datos (des solo existe si el
+     usuario la escribe); solo avisa de la novedad */
+  if(!S.mig.rev7){
+    S.mig.rev7=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'✏️ Novedad: en Movimientos, pulsa sobre la descripción para cambiarla y escribe tus notas en la nueva columna «Notas»';
   }
   return hubo;
 }

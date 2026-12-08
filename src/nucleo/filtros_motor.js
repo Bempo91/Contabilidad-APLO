@@ -29,8 +29,9 @@ function apCumple(pr,hay){
   }
   return true;
 }
-/* Textos de un movimiento para los filtros. «todo» lleva además lo que dicen sus facturas asociadas (proveedor,
-   concepto y nota: así «TRANSFERENCIA INT» con la factura de «Obsequio navideño» va a Lotes de Navidad). Un número de
+/* Textos de un movimiento para los filtros. «todo» lleva además la descripción que le ha puesto el usuario (des) y lo
+   que dicen sus facturas asociadas (proveedor, concepto y nota: así «TRANSFERENCIA INT» con la factura de «Obsequio
+   navideño» va a Lotes de Navidad). Las notas del usuario (nota) no cuentan: son comentarios libres. Un número de
    cuenta de 20 dígitos lleva también su IBAN. dt: apDocsTexto() hecho una vez para todos (si no, se busca aquí). */
 function apDocsTexto(){
   const mp=new Map();
@@ -38,9 +39,9 @@ function apDocsTexto(){
   return mp;
 }
 function apTextos(m,dt){
-  const con=apNormCuentas(m.con),mov=apNormCuentas(m.mov),obs=apNormCuentas(m.obs);
+  const con=apNormCuentas(m.con),mov=apNormCuentas(m.mov),obs=apNormCuentas(m.obs),des=m.des?apNormCuentas(m.des):'';
   const doc=dt?(dt.get(m.id)||''):(S.docs||[]).some(d=>d.movs.includes(m.id))?(apDocsTexto().get(m.id)||''):'';
-  return{con,mov,obs,doc,todo:[con,mov,obs,doc].filter(Boolean).join(' ')};
+  return{con,mov,obs,des,doc,todo:[con,mov,obs,des,doc].filter(Boolean).join(' ')};
 }
 function apEncaja(c,m,tx){
   const r=c.r;

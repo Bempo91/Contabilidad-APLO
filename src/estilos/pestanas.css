@@ -75,8 +75,21 @@ tr.tot td{font-weight:600;border-top:1px solid var(--tx3)}
 .mv-tbl .con{max-width:420px;min-width:200px}
 .mv-tbl .con b{font-weight:500;display:block;overflow-wrap:anywhere}
 .mv-tbl .con small{display:block;color:var(--tx3);font-size:11.5px;overflow-wrap:anywhere}
-.mv-tbl .con .nota{color:var(--info)}
 .mv-tbl .con .ext{color:var(--gold)}
+.mv-tbl td.notas{max-width:260px;min-width:120px}
+.mv-tbl td.notas small{display:block;font-size:11.5px;color:var(--tx2);overflow-wrap:anywhere}
+.mv-tbl .notas .nota{color:var(--info);font-size:12px}
+/* Descripción y nota que se cambian pulsando sobre ellas */
+.ed-txt{all:unset;display:block;box-sizing:border-box;width:100%;cursor:text;border-radius:4px;overflow-wrap:anywhere;margin:-1px -4px;padding:1px 4px}
+.ed-txt:hover{background:var(--srf2)}
+.ed-txt:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.mv-tbl .con .ed-txt:hover b::after{content:' ✏️';font-size:11px;font-weight:400}
+.ed-txt.vacia{min-height:20px}
+.ed-txt.vacia::before{content:'＋ nota';font-size:11.5px;color:var(--tx3);opacity:0}
+.mv-tbl tr:hover .ed-txt.vacia::before,.ed-txt.vacia:focus-visible::before{opacity:1}
+@media(hover:none){.ed-txt.vacia::before{opacity:.6}}
+.ed-in{width:100%;min-width:150px;box-sizing:border-box;background:var(--srf2);border:1px solid var(--gold);border-radius:6px;color:var(--tx);font-family:var(--ff);font-size:13px;padding:4px 6px}
+.ed-in+small{margin-top:3px}
 .ext-btn{opacity:.3;filter:grayscale(1)}
 .ext-btn.on{opacity:1;filter:none;background:color-mix(in srgb,var(--gold) 16%,transparent);border-color:var(--gold)}
 .ext-btn:hover{opacity:.8;filter:none}

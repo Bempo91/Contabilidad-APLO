@@ -56,11 +56,13 @@ function apEnCat(m,v){
 function apAnios(){return[...new Set(S.movs.map(m=>m.f.slice(0,4)))].sort().reverse();}
 /* Orden cronológico estable: fecha y, dentro del día, el orden del extracto */
 function apCrono(a,b){return a.f<b.f?-1:a.f>b.f?1:(a.sq||0)-(b.sq||0);}
-/* Texto secundario de un movimiento: tipo y observaciones, sin números de tarjeta ni repetir el concepto */
-function apDetalle(m){
+/* Descripción de un movimiento: la que le ha puesto el usuario (des) o, si no tiene, la que da el banco (con) */
+function apDes(m){return m.des||m.con||'';}
+/* Nota que trae el extracto (observaciones o nota escrita sobre el PDF), sin números de tarjeta ni repetir el concepto */
+function apObsUtil(m){
   const obs=String(m.obs||'').replace(/\b\d{12,19}\b/g,'').replace(/\s+/g,' ').trim();
   const nc=norm(m.con),no=norm(obs);
-  const partes=[m.mov];
-  if(no&&no!==nc&&no!==norm(m.mov)&&!(nc&&no.startsWith(nc)&&no.length-nc.length<4))partes.push(obs);
-  return partes.filter(Boolean).join(' · ');
+  return no&&no!==nc&&no!==norm(m.mov)&&!(nc&&no.startsWith(nc)&&no.length-nc.length<4)?obs:'';
 }
+/* Texto secundario de un movimiento: tipo y observaciones (en Movimientos, las observaciones van en «Notas») */
+function apDetalle(m,sinObs){return[m.mov,sinObs?'':apObsUtil(m)].filter(Boolean).join(' · ');}

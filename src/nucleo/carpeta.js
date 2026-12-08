@@ -8,7 +8,7 @@
    borra un archivo de la carpeta: solo mueve los suyos. El navegador guarda además su propia copia de cada PDF.
    El acceso se recuerda (IndexedDB «ap_carpeta»), pero el navegador pide permiso otra vez en cada sesión: un clic en
    «Conectar». En las pruebas, la carpeta se simula con el almacén privado del navegador (apCarpetaUsar). */
-const AP_CAR={h:null,ok:false,datosNuevos:null,hcache:new Map()};
+const AP_CAR={h:null,ok:false,datosNuevos:null,hcache:new Map(),en:new Map(),err:''};   // en: nº → ruta donde está cada factura (tras ordenar) · err: último error
 const AP_CAR_FACT='Facturas',AP_CAR_QUIT='Quitadas',AP_CAR_DATOS='contabilidad_aplo_datos.json';
 function apCarPosible(){let top=false;try{top=window.self===window.top;}catch(_){}return top&&typeof window.showDirectoryPicker==='function';}
 function apCarIdb(){
@@ -31,7 +31,7 @@ async function apCarpetaIniciar(){
   goTab(TAB);
 }
 async function apCarpetaUsar(h){
-  AP_CAR.h=h;AP_CAR.ok=true;AP_CAR.datosNuevos=null;await apCarGuardarH(h);
+  AP_CAR.h=h;AP_CAR.ok=true;AP_CAR.datosNuevos=null;AP_CAR.en=new Map();await apCarGuardarH(h);
   return apCarpetaOrdenar();
 }
 async function apCarpetaElegir(){
@@ -52,7 +52,7 @@ async function apCarpetaConectar(){
 function apCarpetaOlvidar(){
   if(!AP_CAR.h)return;
   apConfirm('📁 Dejar de usar la carpeta','La app deja de guardar en «<b>'+esc(AP_CAR.h.name)+'</b>». No se borra nada de la carpeta. Las facturas nuevas se guardarán solo en el navegador y 💾 Guardar volverá a descargar la copia.','Dejar de usarla',async()=>{
-    AP_CAR.h=null;AP_CAR.ok=false;AP_CAR.datosNuevos=null;await apCarGuardarH(null);goTab(TAB);toast('Carpeta desconectada');});
+    AP_CAR.h=null;AP_CAR.ok=false;AP_CAR.datosNuevos=null;AP_CAR.en=new Map();await apCarGuardarH(null);goTab(TAB);toast('Carpeta desconectada');});
 }
 /* ── Archivos de la carpeta ── */
 async function apCarDir(partes,crear){let d=AP_CAR.h;for(const p of partes)d=await d.getDirectoryHandle(p,{create:!!crear});return d;}
@@ -93,7 +93,9 @@ async function apCarArchivoDoc(d){
 }
 /* Ruta ordenada de un documento dentro de la carpeta */
 function apDocRutaCarpeta(d){return AP_CAR_FACT+'/'+apDocNombreZip(d);}
-/* ORDENAR: deja cada factura de la lista en su sitio (la copia si falta, la mueve si su pago, partida o tercero
+/* Al adjuntar una factura se guarda al momento (apDocsSubir llama a apCarpetaOrdenar sin esperar); tras cualquier otro
+   cambio, a los 0,7 s (apCarpetaOrdenarPronto, desde stor()).
+   ORDENAR: deja cada factura de la lista en su sitio (la copia si falta, la mueve si su pago, partida o tercero
    cambió) y pasa a «Quitadas» las que ya no están en la lista. Devuelve {escritos, movidos, quitadas, faltan} */
 let AP_CAR_T=null,AP_CAR_OCUP=false;
 function apCarpetaOrdenarPronto(){if(!AP_CAR.ok||!AP_CAR.h)return;clearTimeout(AP_CAR_T);AP_CAR_T=setTimeout(()=>apCarpetaOrdenar(),700);}
@@ -108,7 +110,7 @@ async function apCarpetaOrdenar(){
     const mover=async(de,a)=>{const f=await apCarLeer(de);await apCarEscribir(a,await f.arrayBuffer());await apCarBorrar(de);};
     for(const d of S.docs){
       const ideal=apDocRutaCarpeta(d),mias=lista.filter(x=>x.num===d.num);
-      if(mias.some(x=>x.ruta===ideal)){enSitio.add(ideal);continue;}
+      if(mias.some(x=>x.ruta===ideal)){enSitio.add(ideal);AP_CAR.en.set(d.num,ideal);continue;}
       let hecho=false;
       for(const x of mias){if(!d.h||await apCarHuella(x.ruta)===d.h){await mover(x.ruta,ideal);x.ruta=ideal;r.movidos++;hecho=true;break;}}
       if(!hecho){
@@ -116,7 +118,7 @@ async function apCarpetaOrdenar(){
         for(const x of lista.filter(x=>x.ruta!==ideal&&!nums.has(x.num)&&x.num)){if(await apCarHuella(x.ruta)===d.h){await mover(x.ruta,ideal);x.ruta=ideal;x.num=d.num;r.movidos++;hecho=true;break;}}
       }
       if(!hecho){const b=await apDocArchivoGuardado(d);if(b){await apCarEscribir(ideal,await b.arrayBuffer());r.escritos++;hecho=true;}else r.faltan++;}
-      if(hecho)enSitio.add(ideal);
+      if(hecho){enSitio.add(ideal);AP_CAR.en.set(d.num,ideal);}
     }
     /* facturas que ya no están en la lista (o copias repetidas): a «Quitadas», nunca se borran */
     for(const x of await apCarListar()){
@@ -126,7 +128,8 @@ async function apCarpetaOrdenar(){
     }
     await apCarLimpiarVacias();
   }catch(e){r.error=e&&e.message||String(e);if(e&&e.name==='NotAllowedError')AP_CAR.ok=false;console.warn('Carpeta:',e);}
-  AP_CAR_OCUP=false;
+  AP_CAR_OCUP=false;AP_CAR.err=r.error;
+  apDocCarRellenar();   // los avisos «📁 Guardada en tu carpeta…» que estén a la vista
   return r;
 }
 /* Quita las subcarpetas de Facturas que se han quedado vacías (las de la app: años y partidas) */

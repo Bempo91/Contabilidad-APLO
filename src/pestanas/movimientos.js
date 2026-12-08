@@ -1,5 +1,8 @@
 /* MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a
-   partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar */
+   partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar.
+   Columna «Descripción»: la del banco, que el usuario puede cambiar pulsando sobre ella (m.des; vacía = la del banco).
+   Columna «Notas»: la nota que trae el extracto (🖍️ observaciones o nota escrita sobre el PDF) y la del usuario (📝 m.nota),
+   que se escribe pulsando en la celda. */
 const MF_DEF={q:'',y:'',m:'',cat:'',t:'',cta:'*',ter:'',pag:100};   // cat: '' todo · '_' sin clasificar · 'p:ID' partida · id concepto; cta '*' = todas; ter: tercero (Modelo 347)
 let MF={...MF_DEF},MSEL=new Set(),MV_SUG=null,MV_QT=null,AP_VARIAS_CTAS=false;
 function goMovs(f){MF={...MF_DEF,...f};MSEL.clear();MV_SUG=null;goTab('movs');}
@@ -15,7 +18,7 @@ function apMovsFiltrados(){
     if(MF.t==='e'&&!m.ext)return false;
     if(MF.t==='sj'&&(!apNecesitaJust(m)||dm.has(m.id)))return false;
     if(MF.cta!=='*'&&MF.cta!=null&&(m.cta||'')!==MF.cta)return false;
-    if(q&&!(norm(m.con+' '+m.mov+' '+m.obs+' '+m.nota).includes(q)||(qn&&/^[0-9.]+$/.test(qn)&&String(Math.abs(m.imp)).startsWith(qn))))return false;
+    if(q&&!(norm(m.con+' '+(m.des||'')+' '+m.mov+' '+m.obs+' '+m.nota).includes(q)||(qn&&/^[0-9.]+$/.test(qn)&&String(Math.abs(m.imp)).startsWith(qn))))return false;
     return true;
   }).sort((a,b)=>-apCrono(a,b));
 }
@@ -47,7 +50,7 @@ function apMovsLista(){
     ${MSEL.size?apBulkBar():''}
     ${ls.length?`<div class="tbl-wrap"><table class="mv-tbl"><thead><tr>
       <th><input type="checkbox" title="Seleccionar los ${N(ls.length)} movimientos de la lista" aria-label="Seleccionar todos" ${todos?'checked':''} onchange="apSelTodos(this.checked)"></th>
-      <th>Fecha</th><th>Descripción del banco</th><th class="tn">Importe</th><th>Partida › concepto</th><th>Cómo</th><th></th></tr></thead>
+      <th>Fecha</th><th title="La del banco. Pulsa sobre ella para escribir de qué se trata">Descripción</th><th title="La nota que trae el extracto y la tuya. Pulsa en la celda para escribir la tuya">Notas</th><th class="tn">Importe</th><th>Partida › concepto</th><th>Cómo</th><th></th></tr></thead>
       <tbody>${vis.map(apFilaMov).join('')}</tbody></table>
       ${ls.length>vis.length?`<div class="mas"><button class="btn" onclick="MF.pag+=200;apMovsLista()">Mostrar más (${N(ls.length-vis.length)} restantes)</button></div>`:''}</div>`
     :`<div class="note">${MF.cat==='_'?'✓ No queda ningún movimiento sin clasificar con estos filtros.':'No hay movimientos con estos filtros.'}</div>`}`;
@@ -58,17 +61,63 @@ function apFilaMov(m){
   const r=m.reg?apFiltroDe(m.reg):null,p=apParDe(m.cat);
   const how=m.man?`<span class="badge bw" title="Puesto a mano: los filtros no lo cambian">✋ a mano</span> <button class="ico-btn" title="Volver a clasificarlo con los filtros" onclick="apAuto('${m.id}')">↺</button>`
     :r?`<span class="badge bz" title="${esc((r.serie?'Filtro de serie':'Tu filtro')+': '+r.txt)}">🪄 ${r.serie?'de serie':'tu filtro'}</span>`:'<span class="mut">—</span>';
-  const det=[apDetalle(m),AP_VARIAS_CTAS?'🏦 '+apCtaLbl(m.cta):''].filter(Boolean).join(' · ');
+  const det=[apDetalle(m,true),AP_VARIAS_CTAS?'🏦 '+apCtaLbl(m.cta):''].filter(Boolean).join(' · ');
   return`<tr id="mv-${m.id}"${MSEL.has(m.id)?' class="sel"':''}>
     <td><input type="checkbox" aria-label="Seleccionar" ${MSEL.has(m.id)?'checked':''} onchange="apSel('${m.id}',this.checked)"></td>
     <td style="white-space:nowrap">${FD(m.f)}</td>
-    <td class="con"><b>${esc(m.con||'(sin descripción)')}</b>${det?`<small>${esc(det)}</small>`:''}${m.nota?`<small class="nota">📝 ${esc(m.nota)}</small>`:''}${m.src==='mano'?'<small>✍️ añadido a mano</small>':''}${m.ext?'<small class="ext">⚡ Extraordinario: no cuenta en las medias ni en la comparación entre años</small>':''}</td>
+    <td class="con" id="mvd-${m.id}">${apCeldaDes(m)}${det?`<small>${esc(det)}</small>`:''}${m.src==='mano'?'<small>✍️ añadido a mano</small>':''}${m.ext?'<small class="ext">⚡ Extraordinario: no cuenta en las medias ni en la comparación entre años</small>':''}</td>
+    <td class="notas" id="mvn-${m.id}">${apCeldaNotas(m)}</td>
     <td class="tn${m.imp>0?' pos':''}">${ES(m.imp)}</td>
     <td class="cc">${p?`<small class="par">${esc(p.e+' '+p.n)}</small>`:''}<select class="${m.cat?'':'vacio'}" aria-label="Concepto" onchange="apSetCat('${m.id}',this.value)">${apCatOpts(m.cat)}</select></td>
     <td style="white-space:nowrap">${how}</td>
     <td class="acts-c">${apDocBoton(m)}<button class="ico-btn" title="Crear un filtro a partir de este movimiento" onclick="apFiltroDesde('${m.id}')">🪄</button><button class="ico-btn ext-btn${m.ext?' on':''}" id="ext-${m.id}" aria-pressed="${m.ext?'true':'false'}" title="${m.ext?'Es extraordinario: pulsa para quitarlo':'Marcar como extraordinario (cuenta en los totales, pero no en las medias ni en la comparación entre años)'}" onclick="apSetExt('${m.id}')">⚡</button><button class="ico-btn" title="Ver / editar" onclick="apEditMov('${m.id}')">✏️</button></td></tr>`;
 }
 function apMov(id){return S.movs.find(m=>m.id===id);}
+/* Descripción (se cambia pulsando sobre ella) y notas (la del extracto y la del usuario, que se escribe pulsando) */
+function apCeldaDes(m){
+  return`<button class="ed-txt" title="Pulsa para cambiar la descripción y poner de qué se trata" onclick="apEditarCelda('${m.id}','des')"><b>${esc(apDes(m)||'(sin descripción)')}</b></button>`
+    +(m.des?`<small class="banco" title="Descripción que da el banco">🏦 ${esc(m.con)}</small>`:'');
+}
+function apCeldaNotas(m){
+  const o=apObsUtil(m);
+  return(o?`<small class="nb" title="Nota que trae el extracto del banco (escrita sobre el PDF u observaciones del banco)">🖍️ ${esc(o)}</small>`:'')
+    +(m.nota?`<button class="ed-txt nota" title="Pulsa para cambiar tu nota" onclick="apEditarCelda('${m.id}','nota')">📝 ${esc(m.nota)}</button>`
+      :`<button class="ed-txt vacia" title="Pulsa para escribir una nota" aria-label="Escribir una nota" onclick="apEditarCelda('${m.id}','nota')"></button>`);
+}
+/* Editar en la propia fila: Intro (o salir de la casilla) guarda; Esc deja lo que había */
+function apEditarCelda(id,campo){
+  const m=apMov(id),td=document.getElementById((campo==='des'?'mvd-':'mvn-')+id);if(!m||!td)return;
+  const banco=campo==='des'&&m.src!=='mano';
+  td.innerHTML=`<input class="ed-in" id="ed-${campo}-${id}" value="${esc(campo==='des'?apDes(m):m.nota)}" aria-label="${campo==='des'?'Descripción':'Nota'}" placeholder="${campo==='des'?esc(banco?m.con:'Descripción'):'Para qué fue, quién lo cobró, nº de justificante…'}">`
+    +(banco?`<small class="banco">🏦 Banco: ${esc(m.con)}</small><small class="mut">Intro guarda · Esc deja lo que había · vacía vuelve a la del banco</small>`:'<small class="mut">Intro guarda · Esc deja lo que había</small>');
+  const i=td.querySelector('input');let hecho=false;
+  i.focus();i.select();
+  i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();i.blur();}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hecho=true;apFilaRedibujar(id);}});
+  i.addEventListener('blur',()=>{if(hecho)return;hecho=true;apGuardarCelda(id,campo,i.value);});
+}
+function apFilaRedibujar(id){const m=apMov(id),tr=document.getElementById('mv-'+id);if(m&&tr)tr.outerHTML=apFilaMov(m);}
+/* Guarda la descripción o la nota. Una descripción nueva se lee también con los filtros (si no está puesto a mano) */
+function apGuardarCelda(id,campo,v){
+  const m=apMov(id);if(!m)return;
+  v=String(v||'').replace(/\s+/g,' ').trim();
+  if(campo==='nota'){
+    if(v===m.nota){apFilaRedibujar(id);return;}
+    m.nota=v;stor();apFilaRedibujar(id);toast(v?'📝 Nota guardada':'Nota borrada');return;
+  }
+  let msg;
+  if(m.src==='mano'){
+    if(!v){apFilaRedibujar(id);toast('Pon una descripción',false);return;}
+    if(v===m.con){apFilaRedibujar(id);return;}
+    m.con=v;msg='✓ Descripción cambiada';
+  }else{
+    const nv=v&&v!==m.con?v:'';
+    if(nv===(m.des||'')){apFilaRedibujar(id);return;}
+    if(nv)m.des=nv;else delete m.des;
+    msg=nv?'✓ Descripción cambiada (la del banco se sigue viendo debajo)':'✓ Vuelve a verse la descripción del banco';
+  }
+  if(!m.man){const antes=m.cat;apAplicar([m]);if(m.cat!==antes)msg+=m.cat?' · con ella, los filtros lo llevan a '+apCatLbl(m.cat,true):' · ya no lo clasifica ningún filtro';}
+  stor();apFilaRedibujar(id);toast(msg);
+}
 /* 📎 de cada pago: con documentos, los abre; si le falta el justificante, sirve para adjuntarlo */
 let AP_DOCS_MOV=new Map();
 function apDocBoton(m){
@@ -140,12 +189,13 @@ function apEditMov(id){
   const banco=m.src!=='mano',lote=S.lotes.find(l=>l.id===m.lote),ter=apTercero(m);
   const dato=(l,v)=>v?`<tr><td class="mut" style="width:34%">${l}</td><td>${v}</td></tr>`:'';
   openModal(`<div class="mtitle">✏️ Movimiento<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
-    ${banco?`<div class="tbl-wrap"><table>${dato('Fecha',FD(m.f))}${dato('Fecha valor',m.fv&&m.fv!==m.f?FD(m.fv):'')}${dato('Descripción',esc(m.con))}${dato('Movimiento',esc(m.mov))}${dato('Observaciones',esc(m.obs))}
+    ${banco?`<div class="tbl-wrap"><table>${dato('Fecha',FD(m.f))}${dato('Fecha valor',m.fv&&m.fv!==m.f?FD(m.fv):'')}${dato('Descripción del banco',esc(m.con))}${dato('Movimiento',esc(m.mov))}${dato('Nota del extracto',esc(m.obs))}
       ${dato('Importe','<b>'+ES(m.imp)+'</b>'+(m.div&&m.div!=='EUR'?' '+esc(m.div):''))}${dato('Saldo después',m.sal!=null?E(m.sal):'')}${ter?dato('Tercero (Modelo 347)',esc(ter.n)+(ter.nif?' · '+esc(ter.nif):'')+` <button class="lnk" onclick="apTerModal('${esc(ter.id)}')">✏️ cambiar</button>`):''}${dato('Origen',m.src==='ejemplo'?'Datos de ejemplo':lote?'Importado el '+esc(lote.ts)+' de «'+esc(lote.arch)+'»':'Importado')}</table></div>`
     :`<div class="fgrid"><div class="fr"><label for="em-f">Fecha</label><input id="em-f" type="date" value="${m.f}"></div>
       <div class="fr"><label for="em-imp">Importe (€)</label><input id="em-imp" inputmode="decimal" value="${N(Math.abs(m.imp),2)}"></div></div>
       <div class="fgrid"><div class="fr"><label for="em-con">Descripción</label><input id="em-con" value="${esc(m.con)}"></div>
       <div class="fr"><label for="em-t">Tipo</label><select id="em-t"><option value="g"${m.imp<=0?' selected':''}>Sale dinero (gasto)</option><option value="i"${m.imp>0?' selected':''}>Entra dinero (ingreso)</option></select></div></div>`}
+    ${banco?`<div class="fr"><label for="em-des">Descripción</label><input id="em-des" value="${esc(apDes(m))}" placeholder="${esc(m.con)}"><div class="hint">Lo que verás en la lista: escribe de qué se trata. Vacía, vuelve a la del banco.</div></div>`:''}
     <div class="fr"><label for="em-cat">Partida › concepto</label><select id="em-cat">${apCatOpts(m.cat)}</select></div>
     <div class="fr"><label for="em-nota">Nota</label><input id="em-nota" value="${esc(m.nota)}" placeholder="Opcional: para qué fue, quién lo cobró, nº de justificante…"></div>
     ${apExtCampo(m.ext)}${apDocsCampo(m)}
@@ -166,8 +216,11 @@ function apGuardarMov(id){
     Object.assign(o,{cat,nota,man:1,reg:''});
     if(ext)o.ext=1;else delete o.ext;
   }else{
+    const v=g('em-des')?g('em-des').value.replace(/\s+/g,' ').trim():(m.des||''),des=v&&v!==m.con?v:'',otra=des!==(m.des||'');
+    if(des)m.des=des;else delete m.des;
     if(m.cat!==cat){m.man=1;m.reg='';}
     m.cat=cat;m.nota=nota;
+    if(otra&&!m.man)apAplicar([m]);   // la descripción nueva también la leen los filtros
     if(ext)m.ext=1;else delete m.ext;
   }
   const mm=m||S.movs[S.movs.length-1];if(nj!=null&&mm){if(nj)mm.nj=1;else delete mm.nj;}
@@ -175,7 +228,7 @@ function apGuardarMov(id){
 }
 function apBorrarMov(id){
   const m=apMov(id);if(!m)return;
-  apConfirm('🗑 Borrar movimiento','¿Borrar «<b>'+esc(m.con)+'</b>» ('+ES(m.imp)+' del '+FD(m.f)+')?'+(m.src==='banco'?' Volverá a entrar si importas otra vez ese periodo.':''),'Borrar',()=>{
+  apConfirm('🗑 Borrar movimiento','¿Borrar «<b>'+esc(apDes(m))+'</b>» ('+ES(m.imp)+' del '+FD(m.f)+')?'+(m.src==='banco'?' Volverá a entrar si importas otra vez ese periodo.':''),'Borrar',()=>{
     S.movs=S.movs.filter(x=>x.id!==id);MSEL.delete(id);stor();goTab(TAB);toast('🗑 Movimiento borrado');},true);
 }
 function apNuevoMov(){

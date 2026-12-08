@@ -299,6 +299,31 @@ async function main(){
     await pag.evaluate(()=>apReglaModal(null,null));
     await pag.fill('#rg-txt',IBAN_POL.replace(/(.{4})/g,'$1 ').trim());await pag.selectOption('#rg-cat','seg_col');await pag.click('#rg-ok');
     ok(await pag.evaluate(ib=>S.reglas.some(r=>r.txt===ib)&&S.movs.find(m=>m.con.includes(ib)).cat==='seg_col',IBAN_POL),'un IBAN escrito con espacios se junta y clasifica la póliza en «Seguros › Póliza colectiva»');
+    // Descripción propia (pulsando sobre ella en la lista) y columna «Notas»
+    await pag.evaluate(()=>goMovs({}));
+    const idD=await pag.evaluate(()=>S.movs.find(m=>/BIZUM/.test(m.con)).id);
+    ok(await pag.evaluate(()=>{const th=[...document.querySelectorAll('.mv-tbl th')].map(x=>x.textContent.trim());return th.includes('Descripción')&&th.includes('Notas')&&!th.some(x=>/banco/i.test(x));}),'Movimientos: columnas «Descripción» y «Notas»');
+    await pag.click('#mvd-'+idD+' .ed-txt');
+    ok(await pag.evaluate(id=>document.activeElement.id==='ed-des-'+id&&document.activeElement.value==='PAGO BIZUM A PERSONA PRUEBA',idD),'al pulsar sobre la descripción se puede escribir, y empieza con la del banco');
+    await pag.fill('#ed-des-'+idD,'Corona de flores para el funeral');await pag.press('#ed-des-'+idD,'Enter');
+    const d1=await pag.evaluate(id=>{const m=apMov(id),td=document.getElementById('mvd-'+id);return{des:m.des,con:m.con,cat:m.cat,reg:m.reg,man:m.man,txt:td.innerText,toast:document.getElementById('toast').innerText};},idD);
+    ok(d1.des==='Corona de flores para el funeral'&&d1.con==='PAGO BIZUM A PERSONA PRUEBA'&&d1.txt.includes('Corona de flores para el funeral')&&d1.txt.includes('🏦 PAGO BIZUM'),'la descripción nueva se ve en la lista y la del banco sigue debajo (y guardada tal cual)');
+    ok(d1.cat==='flor'&&d1.reg==='s18'&&d1.man===0&&d1.toast.includes('Coronas y flores'),'los filtros leen también la descripción: «Corona de flores…» va a «Coronas y flores» '+JSON.stringify([d1.cat,d1.reg,d1.toast]));
+    ok(await pag.evaluate(()=>{MF.q='funeral';const n=apMovsFiltrados().length;MF.q='';return n===1;}),'el buscador encuentra el movimiento por su descripción nueva');
+    await pag.click('#mvd-'+idD+' .ed-txt');await pag.fill('#ed-des-'+idD,'Otra cosa');await pag.press('#ed-des-'+idD,'Escape');
+    ok(await pag.evaluate(id=>apMov(id).des==='Corona de flores para el funeral'&&!document.getElementById('ed-des-'+id),idD),'Esc deja la descripción que había');
+    await pag.click('#mvd-'+idD+' .ed-txt');await pag.fill('#ed-des-'+idD,'');await pag.press('#ed-des-'+idD,'Enter');
+    ok(await pag.evaluate(id=>{const m=apMov(id);return!('des' in m)&&m.cat===''&&document.getElementById('mvd-'+id).innerText.trim().startsWith('PAGO BIZUM');},idD),'con la descripción vacía vuelve la del banco (y la clasificación de antes)');
+    await pag.click('#mvn-'+idD+' .ed-txt');await pag.fill('#ed-nota-'+idD,'Pagado por la tesorera');await pag.press('#ed-nota-'+idD,'Enter');
+    ok(await pag.evaluate(id=>{const m=apMov(id);return m.nota==='Pagado por la tesorera'&&m.cat===''&&document.getElementById('mvn-'+id).innerText.includes('📝 Pagado por la tesorera');},idD),'la nota se escribe en la columna «Notas» (y no cambia la clasificación)');
+    await pag.click('#mvn-'+idD+' .ed-txt');await pag.fill('#ed-nota-'+idD,'');await pag.press('#ed-nota-'+idD,'Enter');
+    ok(await pag.evaluate(()=>{const n=apCeldaNotas({con:'TRANS BANCA VIRTUAL',mov:'',obs:'Jamones 2023',nota:'Factura en el cajón',id:'x'});return n.includes('🖍️ Jamones 2023')&&n.includes('📝 Factura en el cajón')&&!apCeldaNotas({con:'COMPRA X',mov:'',obs:'COMPRA X',nota:'',id:'y'}).includes('🖍️');}),'«Notas» enseña la nota del extracto (🖍️, la escrita sobre el PDF) y la tuya (📝)');
+    ok(await pag.evaluate(()=>{const o=apNorm({movs:[{id:'a',f:'2026-01-01',con:'X',des:'X',imp:-1},{id:'b',f:'2026-01-01',con:'X',des:' Y ',imp:-1}]});return!('des' in o.movs[0])&&o.movs[1].des==='Y';}),'una descripción igual a la del banco no se guarda');
+    // desde ✏️ (y se conserva en la copia): la póliza la clasifica tu filtro, que va primero
+    const idPol=await pag.evaluate(ib=>S.movs.find(m=>m.con.includes(ib)).id,IBAN_POL);
+    await pag.evaluate(id=>apEditMov(id),idPol);
+    await pag.fill('#em-des','Póliza del seguro colectivo');await pag.click('#em-ok');
+    ok(await pag.evaluate(id=>{const m=apMov(id);return m.des==='Póliza del seguro colectivo'&&m.cat==='seg_col'&&m.man===0&&document.getElementById('mvd-'+id).innerText.includes('Póliza del seguro colectivo');},idPol),'✏️ también deja cambiar la descripción de un movimiento del banco');
     // Cambio a mano: no lo pisa un filtro, y propone crear uno
     await pag.evaluate(()=>goMovs({}));
     const idB=await pag.evaluate(()=>S.movs.find(m=>/BIZUM/.test(m.con)).id);
@@ -514,9 +539,10 @@ async function main(){
     const mg=await pag.evaluate(()=>({no:S.partidas.filter(p=>p.n347).map(p=>p.id).join(),todas:S.partidas.every(p=>p.n347===0||p.n347===1),presu:JSON.stringify(S.presu),ter:JSON.stringify(S.terceros),mig:S.mig.rev2,sucio:apDirty(),toast:document.getElementById('toast').innerText}));
     ok(mg.no==='cuotas,subv,impu,mint'&&mg.todas&&mg.presu==='{}'&&mg.ter==='[]'&&mg.mig===1,'rev2: cada partida dice si cuenta para el 347 (no cuentan cuotas, subvenciones, impuestos e internos) y llegan el presupuesto y los terceros vacíos');
     ok(!mg.sucio,'tras la actualización no aparece «Sin guardar»');
-    ok(/Presupuesto/.test(mg.toast)&&/Modelo 347/.test(mg.toast)&&/Facturas/.test(mg.toast),'avisa de las novedades');
+    ok(/Presupuesto/.test(mg.toast)&&/Modelo 347/.test(mg.toast)&&/Facturas/.test(mg.toast)&&/columna «Notas»/.test(mg.toast),'avisa de las novedades');
     ok(await pag.evaluate(()=>Array.isArray(S.docs)&&!S.docs.length&&S.mig.rev3===1),'rev3: llega la lista de facturas vacía');
     ok(await pag.evaluate(()=>S.mig.rev6===1&&S.nif===''&&S.reglas.find(r=>r.id==='s22').txt===apNuevo().reglas.find(r=>r.id==='s22').txt),'rev6: llega el NIF de la asociación (vacío) y el filtro de Lotes de Navidad con las palabras nuevas («OBSEQUIO NAVIDENO»…)');
+    ok(await pag.evaluate(()=>S.mig.rev7===1&&!('des' in S.movs[0])),'rev7: los movimientos siguen con la descripción del banco');
     errTodos.push(...errores);await nav.close();}
 
   console.log('8) Carpeta de la tesorería (simulada con el almacén privado del navegador, sirviendo la app por http)');
@@ -530,7 +556,7 @@ async function main(){
     const c1=await pag.evaluate(async()=>{const r=await apCarpetaUsar(await navigator.storage.getDirectory());goTab('docs');return r;});
     const F='Facturas/',ya=[F+'2025/Servicios profesionales/2025-001 GESTORÍA PRUEBA SL 36,30 €.pdf',F+'2026/Viajes y representación/2026-001 HOTEL PRUEBA SL 140,00 €.pdf',F+'2026/Viajes y representación/2026-002 PARKING CENTRO 12,30 €.png'];
     ok(c1.escritos===3&&JSON.stringify(await listar())===JSON.stringify(ya),'al elegir la carpeta se copian las 3 facturas, ordenadas por año y partida: '+ya.map(x=>x.slice(9)).join(' · '));
-    ok(await pag.evaluate(()=>document.getElementById('doc-alm').innerText.includes('se guardan en tu carpeta')),'📎 Facturas dice que se guardan en la carpeta');
+    ok(await pag.evaluate(()=>document.getElementById('doc-alm').innerText.includes('se guarda sola en tu carpeta')),'📎 Facturas dice que cada factura se guarda sola en la carpeta, con su número');
     await pag.click('#save-btn');await pag.waitForTimeout(600);
     const g=await pag.evaluate(async()=>{const f=await apCarLeer(AP_CAR_DATOS);return{n:JSON.parse(await f.text()).datos.docs.length,t:document.getElementById('toast').innerText};});
     ok(g.n===3&&g.t.includes('Guardado en tu carpeta'),'💾 Guardar deja los datos en la carpeta (contabilidad_aplo_datos.json)');
@@ -544,10 +570,17 @@ async function main(){
     ok((await listar()).includes(F+'Quitadas/2026-001 HOTEL PRUEBA SL 140,00 €.pdf'),'una factura quitada de la lista pasa a Facturas/Quitadas (no se borra)');
     await pag.evaluate(async()=>{apUndoDo();await apCarpetaOrdenar();});
     ok(JSON.stringify((await listar()).filter(x=>x.startsWith(F)))===JSON.stringify(ya),'↩️ Deshacer lo devuelve todo: la factura sale de Quitadas y cada archivo vuelve a su sitio');
-    await pag.evaluate(()=>goTab('docs'));await pag.setInputFiles('#doc-file',path.join(TMP,'factura_correos.pdf'));await pag.waitForFunction('S.docs.length===4',null,{timeout:20000});
-    await pag.waitForTimeout(900);const l4=await listar();
-    ok(l4.includes(F+'2026/Administración y oficina/2026-003 CORREOS PRUEBA 88,72 €.pdf')&&!l4.some(x=>x.includes('Sin asociar')),'una factura nueva se asocia sola a su pago y se guarda al momento en su sitio: 2026/Administración y oficina');
-    ok(await pag.evaluate(()=>document.getElementById('doc-res').innerText.includes('Guardada en tu carpeta')),'y la app dice en qué subcarpeta ha quedado');
+    await pag.evaluate(()=>goTab('docs'));await pag.setInputFiles('#doc-file',path.join(TMP,'factura_correos.pdf'));await pag.waitForFunction('S.docs.length===4&&!!document.querySelector("#doc-res .doc-car")',null,{timeout:20000});
+    const l4=await listar(),res4=await pag.evaluate(()=>document.getElementById('doc-res').innerText);
+    ok(l4.includes(F+'2026/Administración y oficina/2026-003 CORREOS PRUEBA 88,72 €.pdf')&&!l4.some(x=>x.includes('Sin asociar')),'una factura nueva se asocia sola a su pago y se guarda al momento, con su número: Facturas/2026/Administración y oficina/2026-003 CORREOS PRUEBA 88,72 €.pdf');
+    ok(res4.includes('Guardada en tu carpeta')&&res4.includes('2026 › Administración y oficina › 2026-003 CORREOS PRUEBA 88,72 €.pdf'),'y la app dice dónde ha quedado (cuando ya está escrita, no antes)');
+    ok(await pag.evaluate(()=>{const d=S.docs.find(x=>x.num==='2026-003');AP_CAR.ok=false;const t=apDocCarTexto([d]);AP_CAR.ok=true;return t.includes('Conectar y guardarla')&&t.includes('2026-003 CORREOS PRUEBA');}),'con la carpeta desconectada, al adjuntar ofrece «🔌 Conectar y guardarla»');
+    // con la fecha de otro año, la factura toma el nº de ese año y pasa a su carpeta
+    const idC=await pag.evaluate(()=>S.docs.find(x=>x.num==='2026-003').id);
+    await pag.evaluate(id=>apDocModal(id),idC);await pag.fill('#dc-f','2025-12-30');await pag.click('#dc-ok');
+    await pag.evaluate(()=>apCarpetaOrdenar());
+    const l5=await listar(),n5=await pag.evaluate(id=>apDoc(id).num,idC);
+    ok(n5==='2025-002'&&l5.includes(F+'2025/Administración y oficina/2025-002 CORREOS PRUEBA 88,72 €.pdf')&&!l5.some(x=>x.includes('2026-003')),'una factura con fecha de 2025 (aunque se pague en 2026) pasa a ser la 2025-002 y va a Facturas/2025: '+n5);
     const lee=await pag.evaluate(async()=>{await apIdb('readwrite',st=>st.clear());const r=[];for(const d of S.docs)r.push(((await apDocArchivo(d))||{}).size===d.tam);return r;});
     ok(lee.length===4&&lee.every(Boolean),'sin la copia del navegador, cada factura se lee de la carpeta (comprobando que es el mismo archivo)');
     await pag.waitForTimeout(2300);

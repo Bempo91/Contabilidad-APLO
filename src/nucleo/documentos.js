@@ -150,7 +150,12 @@ function apDocsPorMov(){const mp=new Map();S.docs.forEach(d=>d.movs.forEach(id=>
    justifica el propio extracto) y los marcados «no lleva justificante» (m.nj) */
 function apNecesitaJust(m){if(!(m.imp<0)||m.nj||apTipoMov(m)!=='g')return false;const p=apParDe(m.cat);return!(p&&p.id==='banco');}
 /* Año de un documento: el de su pago (si tiene) o su fecha */
-function apDocAnio(d){const m=d.movs.map(apMov).find(Boolean);return(m?m.f:d.f||'').slice(0,4);}
+/* Año de una factura (subcarpeta y filtro por año): el de su nº («2026-001», que sale de la fecha de la factura); si el
+   nº no empieza por un año, el de su fecha o el de su pago */
+function apDocAnio(d){
+  if(/^(19|20)\d\d-/.test(String(d.num)))return String(d.num).slice(0,4);
+  const m=d.movs.map(apMov).find(Boolean);return(d.f||(m?m.f:'')).slice(0,4);
+}
 /* Pagos candidatos para un documento. Puntúan: el TOTAL de la factura igual al pago (o, menos, otro importe del PDF),
    la CUENTA (el IBAN de la factura es al que se hizo la transferencia), el NIF (ya apuntado en la ficha del tercero
    de ese pago), el NOMBRE del proveedor en la descripción del banco y la cercanía de fechas (mejor si el pago es
@@ -216,7 +221,7 @@ function apDocCarpeta(d){
 function apDocNombreZip(d){
   const mp=apTerMapa(),m=d.movs.map(apMov).find(Boolean),t=m?apTercero(m,mp):null,c=m&&apCat(m.cat);
   const quien=((t&&t.e&&t.e.n)||d.emi||(t&&t.n&&!/^Cuenta ES/.test(t.n)&&t.k!=='§BANCO'?t.n:'')||d.nota||(c?c.n:'')||String(d.nom).replace(/\.[a-z0-9]+$/i,'')).slice(0,50);
-  const imp=m?' '+N(Math.abs(m.imp),2)+' €':'';
+  const imp=m?' '+N(Math.abs(m.imp),2)+' €':d.tot?' '+N(d.tot/100,2)+' €':'';   // el importe del pago (o, sin pago, el total de la factura)
   return apDocCarpeta(d)+'/'+apNomArchivo(d.num+' '+quien+imp)+'.'+apDocExt(d);
 }
 /* ── ZIP (sin comprimir: los PDF ya van comprimidos) ── */

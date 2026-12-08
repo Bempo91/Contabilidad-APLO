@@ -9,6 +9,8 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
 - **Clasifica sola** cada movimiento (cuotas, comisiones, Correos, gestoría, asambleas, viajes…) con filtros que
   puedes crear y ordenar; para las transferencias, por el IBAN de quien cobra. Lo que no sepa clasificar lo pones
   tú a mano.
+- **Movimientos**: la descripción es la del banco, pero puedes cambiarla (pulsando sobre ella) para poner de qué se
+  trata; la del banco se sigue viendo debajo. En la columna **Notas** están las notas escritas sobre el PDF y las tuyas.
 - **Resumen**: ingresos y gastos por partida y concepto, resultado del año, estado de cuentas (saldo inicial →
   saldo final, comparado con el del banco), mes a mes y año a año. Se puede imprimir para la asamblea.
 - **Presupuesto** por partida para cada año, comparado con lo real (ejecutado, lo que queda, si alguna partida va
@@ -22,7 +24,7 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
 
 Es un único archivo, [`dist/contabilidad_aplo.html`](dist/contabilidad_aplo.html): se abre con doble clic en el
 navegador. Los datos se quedan en el navegador; **💾 Guardar** descarga una copia de seguridad. Con Chrome o Edge
-puedes elegir una **carpeta de la tesorería** (en tu ordenador o en Google Drive): la app guarda allí los datos y las
-facturas, ordenadas en subcarpetas por año y partida.
+puedes elegir una **carpeta de la tesorería** (en tu ordenador o en Google Drive): la app guarda allí los datos y,
+nada más adjuntarla, cada factura con su número: `Facturas/2026/Partida/2026-001 Proveedor importe.pdf`.
 
 Para programadores: ver [`CLAUDE.md`](CLAUDE.md) y [`MAPA.md`](MAPA.md).
