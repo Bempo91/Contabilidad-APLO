@@ -118,6 +118,15 @@ function htmlFacturaColumnas(o){   // datos del proveedor a la izquierda y de la
     <tr><td>${o.con}</td><td>45</td><td>22,00</td><td>990,00</td></tr><tr><td>Bebidas</td><td>1</td><td>132,00</td><td>132,00</td></tr></table>
     <table style="margin-left:auto;margin-top:20px"><tr><td>Base imponible</td><td>1.122,00 €</td></tr><tr><td>IVA 10%</td><td>112,20 €</td></tr><tr><td><b>TOTAL FACTURA</b></td><td><b>${o.tot} €</b></td></tr></table></body></html>`;
 }
+/* Hoja de gastos INVENTADA con la maqueta de la de la asociación (etiquetas y valores en celdas separadas) */
+function htmlHojaGastos(o){
+  return`<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial;font-size:12px;margin:40px}td{padding:4px 10px}h2{text-align:center;font-size:15px}</style></head><body>
+    <h2>HOJA DE JUSTIFICACIÓN DE GASTOS</h2><p style="text-align:center">Asociación Profesional de Personal con Licencia de<br>Operación de Centrales Nucleares</p>
+    <table><tr><td>D.:</td><td>${o.quien}</td></tr><tr><td>Viaje de</td><td>Navalmoral de la Mata</td><td>a</td><td>${o.destino}</td></tr>
+    <tr><td>Fecha de salida</td><td>${o.fecha}</td><td>Fecha de llegada</td><td>${o.fecha}</td></tr><tr><td>Objeto del gasto</td><td>${o.objeto}</td></tr></table>
+    <p>Desglose de gastos</p><table><tr><td>Locomoción por medios propios</td><td>${o.km} kms x 0,51 €/km =</td><td>${o.tot} €</td></tr><tr><td>Hospedaje</td><td>-</td><td>€</td></tr>
+    <tr><td>Total gastos</td><td></td><td>${o.tot} €</td></tr></table><p>En Almaraz a ${o.firma}</p><p>Fdo. Solicitante &nbsp;&nbsp;&nbsp; Vº Bº Tesorería</p></body></html>`;
+}
 function htmlJustificante(o){
   return`<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial;font-size:12px;margin:40px}</style></head><body>
     <h3>Justificante de transferencia</h3><p>Fecha de la operación: ${o.fecha}</p><p>Ordenante: A.P.LO. ASOC PROFESIONAL DE PERSONAL CON LICENCIA DE OPERACION</p>
@@ -529,6 +538,25 @@ async function main(){
     ok(await pag.evaluate(()=>S.docs[0].emi==='Embutidos Inventados'&&S.docs[0].tot===363000&&S.docs[0].nif==='01234567L'),'🔎 «Leerlas ahora» vuelve a sacar proveedor, NIF y total');
     comparar('facturas',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
 
+  console.log('6b) Hojas de gastos (INVENTADAS): quién la firma, para qué y el total → el único pago con ese importe');
+  {const fH1=path.join(TMP,'hoja_1.pdf'),fH2=path.join(TMP,'hoja_2.pdf'),IB_P='ES7700000000000000000011',IB_Q='ES7700000000000000000012',IB_R='ES7700000000000000000013';
+    await escribirPdf(chromium,htmlHojaGastos({quien:'PERSONA INVENTADA UNO',destino:'Madrid',fecha:'04/05/2026',objeto:'REUNIÓN DE PRUEBA EN MADRID',km:'190',tot:'98,60',firma:'12 de mayo de 2026'}),fH1);
+    await escribirPdf(chromium,htmlHojaGastos({quien:'PERSONA INVENTADA DOS',destino:'Cáceres',fecha:'01/06/2026',objeto:'JORNADA DE PRUEBA',km:'147',tot:'75,00',firma:'02 de junio de 2026'}),fH2);
+    const{nav,pag,errores}=await abrir(chromium);
+    await pag.evaluate(([p,q,r])=>{
+      const mv=(id,f,con,imp)=>({id,f,fv:f,con,mov:'',obs:'',imp,sal:null,div:'EUR',cat:'',man:0,reg:'',nota:'',src:'banco',k:id,lote:'',sq:0});
+      S=apNuevo();apMigraciones();
+      S.movs=[mv('h1','2026-05-20','TRANS BANCA VIRTUAL A '+p,-98.6),mv('h2','2026-06-10','TRANS BANCA VIRTUAL A '+q,-75),mv('h3','2026-06-12','TRANS BANCA VIRTUAL A '+r,-75)];
+      apAplicar();stor();goTab('docs');},[IB_P,IB_Q,IB_R]);
+    await pag.setInputFiles('#doc-file',fH1);await pag.waitForFunction('S.docs.length===1&&!!document.querySelector("#doc-res .doc-car")',null,{timeout:20000});
+    const h1=await pag.evaluate(()=>{const d=S.docs[0],m=apMov('h1'),t=apTercero(m);return{d:[d.cl,d.hg,d.emi,d.nif,d.f,d.tot,d.con],movs:d.movs.join(),cat:m.cat,ter:t.n,res:document.getElementById('doc-res').innerText};});
+    ok(JSON.stringify(h1.d)===JSON.stringify(['jus',1,'PERSONA INVENTADA UNO','','2026-05-04',9860,'Hoja de gastos · REUNIÓN DE PRUEBA EN MADRID']),'lee la hoja de gastos: quién la firma («D.:», no el nombre de la asociación), la fecha, el total y el objeto del gasto '+JSON.stringify(h1.d));
+    ok(h1.movs==='h1'&&h1.res.includes('el único pago con ese importe'),'se asocia sola al único pago con ese importe (la hoja no trae la cuenta)');
+    ok(h1.cat==='km'&&h1.ter==='PERSONA INVENTADA UNO'&&h1.res.includes('queda a nombre de «PERSONA INVENTADA UNO»'),'el pago va a «Hojas de gastos de viaje» y la cuenta queda a nombre de quien firma (es un justificante: no va al 347 como factura)');
+    await pag.setInputFiles('#doc-file',fH2);await pag.waitForFunction('S.docs.length===2',null,{timeout:20000});await pag.waitForTimeout(300);
+    ok(await pag.evaluate(()=>!S.docs[1].movs.length&&apMov('h2').cat===''&&apMov('h3').cat===''),'con dos pagos del mismo importe no elige ninguno: hay que decirle cuál');
+    errTodos.push(...errores);await nav.close();}
+
   console.log('7) Actualización desde la rev. 1 (migraciones rev2 y rev3: presupuesto, Modelo 347 y facturas)');
   {const{nav,pag,errores}=await abrir(chromium);
     await pag.evaluate(()=>{
@@ -543,6 +571,38 @@ async function main(){
     ok(await pag.evaluate(()=>Array.isArray(S.docs)&&!S.docs.length&&S.mig.rev3===1),'rev3: llega la lista de facturas vacía');
     ok(await pag.evaluate(()=>S.mig.rev6===1&&S.nif===''&&S.reglas.find(r=>r.id==='s22').txt===apNuevo().reglas.find(r=>r.id==='s22').txt),'rev6: llega el NIF de la asociación (vacío) y el filtro de Lotes de Navidad con las palabras nuevas («OBSEQUIO NAVIDENO»…)');
     ok(await pag.evaluate(()=>S.mig.rev7===1&&!('des' in S.movs[0])),'rev7: los movimientos siguen con la descripción del banco');
+    ok(await pag.evaluate(()=>S.mig.rev8===1),'rev8: llegan las propuestas aprendidas (sin cambiar los datos)');
+    errTodos.push(...errores);await nav.close();}
+
+  console.log('7b) Propuestas aprendidas de lo ya clasificado (datos INVENTADOS: notas del PDF en unos años, sin notas en otros)');
+  {const{nav,pag,errores}=await abrir(chromium);
+    const IB_CAL='ES7700000000000000000001',IB_PER='ES7700000000000000000002';
+    await pag.evaluate(([a,b])=>{
+      const mv=(id,f,con,imp,cat,obs,man)=>({id,f,fv:f,con,mov:'',obs:obs||'',imp,sal:null,div:'EUR',cat:cat||'',man:man||0,reg:'',nota:'',src:'banco',k:id,lote:'',sq:0});
+      S=apNuevo();apMigraciones();
+      S.movs=[mv('c1','2023-12-15','TRANS BANCA VIRTUAL A '+a,-600,'','Calendarios 2024'),mv('c2','2024-12-20','TRANS BANCA VIRTUAL A '+a,-610,'','Calendarios 2025'),
+        mv('c3','2025-12-09','TRANS BANCA VIRTUAL A '+a,-620),
+        mv('p1','2024-03-01','TRANS BANCA VIRTUAL A '+b,-190,'','Corona'),mv('p2','2024-05-01','TRANS BANCA VIRTUAL A '+b,-200,'','Hoja gastos'),
+        mv('p3','2024-06-01','TRANS BANCA VIRTUAL A '+b,-210,'','Hoja gastos'),mv('p4','2025-02-01','TRANS BANCA VIRTUAL A '+b,-220),mv('p5','2025-06-01','TRANS BANCA VIRTUAL A '+b,-230),
+        mv('x1','2025-07-01','TARJETA DBTO SERVIRED 0000 COMPRA TIENDA NUEVA',-9)];
+      apAplicar();stor();goMovs({});},[IB_CAL,IB_PER]);
+    const p0=await pag.evaluate(()=>({cats:S.movs.map(m=>m.cat).join(),av:(document.getElementById('prop-ver')||{}).id||''}));
+    ok(p0.cats==='cal,cal,,flor,km,km,,,'&&p0.av==='prop-ver','las notas clasifican los años anotados; los pagos sin nota quedan sin clasificar y Movimientos avisa de que hay propuestas '+p0.cats);
+    await pag.click('#prop-ver');
+    const p1=await pag.evaluate(()=>({n:AP_PROPS.length,t:[...document.querySelectorAll('ul.prop-l li')].map(li=>li.innerText)}));
+    ok(p1.n===2&&p1.t[0].includes('2 de 3 veces fue')&&p1.t[0].includes('Hojas de gastos')&&p1.t[0].includes('Coronas y flores')&&p1.t[1].includes('las 2 veces anteriores fue')&&p1.t[1].includes('Calendarios y agendas')&&p1.t[1].includes('«Calendarios 2024»')&&p1.t[1].includes('09/12/2025'),'💡 propone por la cuenta: «Calendarios» (las 2 veces anteriores, por sus notas) y, para la que cobró cosas distintas, lo más repetido');
+    ok(!p1.t.join(' ').includes('TIENDA NUEVA'),'sin nada parecido ya clasificado, no propone nada');
+    // la cuenta que siempre fue «Calendarios»: 🪄 crea el filtro (sirve también para los próximos)
+    const iCal=await pag.evaluate(()=>AP_PROPS.findIndex(p=>p.cat==='cal'));
+    await pag.click('#prop-fil-'+iCal);
+    ok(await pag.evaluate(a=>document.getElementById('rg-txt').value===a&&document.getElementById('rg-cat').value==='cal',IB_CAL),'«🪄 Crear el filtro» abre el filtro con la cuenta y el concepto ya puestos');
+    await pag.click('#rg-ok');
+    ok(await pag.evaluate(()=>{const m=apMov('c3');return m.cat==='cal'&&!m.man&&S.reglas.some(r=>!r.serie&&r.cat==='cal')&&apMov('c1').cat==='cal';}),'con el filtro, el pago de 2025 sin nota pasa a «Calendarios y agendas»');
+    // la cuenta mixta: se ponen a mano los pendientes (un filtro cambiaría la corona)
+    const iPer=await pag.evaluate(()=>AP_PROPS.findIndex(p=>p.cat==='km'));
+    await pag.click('#prop-man-'+iPer);
+    ok(await pag.evaluate(()=>['p4','p5'].every(id=>apMov(id).cat==='km'&&apMov(id).man===1)&&apMov('p1').cat==='flor'&&!S.reglas.some(r=>!r.serie&&r.cat==='km')),'para la cuenta que cobró cosas distintas, «✋ Ponerlos ahí» clasifica solo los pendientes (la corona sigue en su sitio)');
+    ok(await pag.evaluate(()=>!document.querySelector('ul.prop-l')&&apPropuestas().length===0),'ya no queda ninguna propuesta');
     errTodos.push(...errores);await nav.close();}
 
   console.log('8) Carpeta de la tesorería (simulada con el almacén privado del navegador, sirviendo la app por http)');

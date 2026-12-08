@@ -47,6 +47,7 @@ function apMovsLista(){
   const todos=ls.length>0&&ls.every(m=>MSEL.has(m.id));
   AP_VARIAS_CTAS=apCuentas().length>1;AP_DOCS_MOV=apDocsPorMov();
   el.innerHTML=`<div class="sumline"><b>${N(ls.length)}</b> movimiento${ls.length===1?'':'s'} · cargos <b>${E(-g/100)}</b> · abonos <b>${ES(i/100)}</b>${ne?` · ⚡ <b>${N(ne)}</b> extraordinario${ne===1?'':'s'} (${ES(ve/100)})`:''}${MF.cat==='_'&&ls.length?' · elige el concepto de cada uno o pulsa 🪄 para crear un filtro':''}${MF.t==='sj'&&ls.length?' · pulsa 📎 para adjuntar su factura, o ✏️ si un pago no lleva justificante':''}</div>
+    ${apPropHTML(ls)}
     ${MSEL.size?apBulkBar():''}
     ${ls.length?`<div class="tbl-wrap"><table class="mv-tbl"><thead><tr>
       <th><input type="checkbox" title="Seleccionar los ${N(ls.length)} movimientos de la lista" aria-label="Seleccionar todos" ${todos?'checked':''} onchange="apSelTodos(this.checked)"></th>
@@ -57,6 +58,37 @@ function apMovsLista(){
   apSugHTML();
 }
 function apFiltroDe(id){return S.reglas.find(r=>r.id===id)||null;}
+/* 💡 Propuestas aprendidas de lo ya clasificado (apPropuestas): con «❓ Sin clasificar», la lista; si no, un aviso.
+   Si a ese tercero siempre se le clasificó igual → 🪄 crear el filtro (para los próximos también). Si se le pagaron cosas
+   distintas → se ponen a mano los pendientes en el concepto que elija el usuario (un filtro cambiaría los otros). */
+let AP_PROPS=[];
+function apPropHTML(ls){
+  const todas=apPropuestas();
+  if(MF.cat!=='_'){
+    const n=todas.reduce((s,p)=>s+p.pend.length,0);
+    return n&&!MF.cat&&!MF.q?`<div class="note prop-av">💡 <b>${N(n)}</b> movimiento${n===1?'':'s'} sin clasificar se ${n===1?'puede':'pueden'} clasificar aprendiendo de los que ya lo están (también de las notas escritas en el PDF). <button class="lnk" id="prop-ver" onclick="MF.cat='_';MF.pag=100;renderMovs()">Ver las propuestas</button></div>`:'';
+  }
+  const en=new Set(ls.map(m=>m.id));
+  AP_PROPS=todas.map(p=>({...p,pend:p.pend.filter(m=>en.has(m.id))})).filter(p=>p.pend.length);
+  if(!AP_PROPS.length)return'';
+  const lbl=c=>esc(apCatLbl(c,true));
+  return`<div class="note prop"><b>💡 Propuestas aprendidas de lo ya clasificado</b> <span class="mut">(a mano, con filtros, con facturas o por las notas escritas en el PDF)</span>
+    <ul class="prop-l">${AP_PROPS.map((p,i)=>{
+      const igual=!p.otros.length,pv=p.pend.slice(0,4).map(m=>FD(m.f)+' '+ES(m.imp)).join(' · ')+(p.pend.length>4?' y '+N(p.pend.length-4)+' más':'');
+      return`<li id="prop-${i}"><b>${esc(p.ter)}</b>: ${igual?(p.de===1?'la vez anterior fue':'las '+N(p.de)+' veces anteriores fue'):N(p.veces)+' de '+N(p.de)+' veces fue'} <b>${lbl(p.cat)}</b>${igual?'':' ('+p.otros.map(([c,n])=>N(n)+' '+lbl(c)).join(', ')+')'}${p.notas.length?' · notas: '+p.notas.map(t=>'«'+esc(t.slice(0,40))+'»').join(', '):''}.
+        <small>Sin clasificar: ${pv}</small>
+        <div class="acts">${igual?`<button class="btn btn-sm bp-btn" id="prop-fil-${i}" onclick="apPropFiltro(${i})">🪄 Crear el filtro</button>`
+          :`<select class="fin" id="prop-cat-${i}" aria-label="Concepto">${apCatOpts(p.cat)}</select><button class="btn btn-sm bp-btn" id="prop-man-${i}" onclick="apPropAMano(${i})">✋ Ponerlo${p.pend.length===1?'':'s'} ahí</button>`}
+          <button class="btn btn-sm" onclick="apPropNo(${i})">No</button></div></li>`;}).join('')}</ul></div>`;
+}
+function apPropFiltro(i){const p=AP_PROPS[i];if(p)apReglaModal({txt:p.txt,campo:'todo',signo:p.signo,imp:null,cat:p.cat,on:true},null);}
+function apPropAMano(i){
+  const p=AP_PROPS[i],sel=document.getElementById('prop-cat-'+i);if(!p||!sel)return;
+  const cat=sel.value;if(!cat){toast('Elige el concepto',false);return;}
+  p.pend.forEach(m=>{m.cat=cat;m.man=1;m.reg='';});
+  stor();apMovsLista();toast('✋ '+N(p.pend.length)+' movimiento'+(p.pend.length===1?'':'s')+' en '+apCatLbl(cat,true)+' (puestos a mano)');
+}
+function apPropNo(i){const p=AP_PROPS[i];if(p){AP_PROP_NO.add(p.k);apMovsLista();}}
 function apFilaMov(m){
   const r=m.reg?apFiltroDe(m.reg):null,p=apParDe(m.cat);
   const how=m.man?`<span class="badge bw" title="Puesto a mano: los filtros no lo cambian">✋ a mano</span> <button class="ico-btn" title="Volver a clasificarlo con los filtros" onclick="apAuto('${m.id}')">↺</button>`

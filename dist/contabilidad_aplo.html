@@ -249,6 +249,12 @@ tr.tot td{font-weight:600;border-top:1px solid var(--tx3)}
 .ed-txt.vacia::before{content:'＋ nota';font-size:11.5px;color:var(--tx3);opacity:0}
 .mv-tbl tr:hover .ed-txt.vacia::before,.ed-txt.vacia:focus-visible::before{opacity:1}
 @media(hover:none){.ed-txt.vacia::before{opacity:.6}}
+/* 💡 Propuestas aprendidas */
+ul.prop-l{margin:8px 0 0 0;padding:0;list-style:none}
+ul.prop-l li{padding:8px 0;border-top:1px solid var(--bdr);line-height:1.5}
+ul.prop-l li small{display:block;color:var(--tx3);font-size:11.5px}
+ul.prop-l .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+ul.prop-l select{max-width:260px}
 .ed-in{width:100%;min-width:150px;box-sizing:border-box;background:var(--srf2);border:1px solid var(--gold);border-radius:6px;color:var(--tx);font-family:var(--ff);font-size:13px;padding:4px 6px}
 .ed-in+small{margin-top:3px}
 .ext-btn{opacity:.3;filter:grayscale(1)}
@@ -609,7 +615,7 @@ const AP_REGLAS_SERIE=[
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev7';const AP_DATE='08-12-2026';
+const AP_VER='rev8';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -726,6 +732,11 @@ function apMigraciones(){
   if(!S.mig.rev7){
     S.mig.rev7=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'✏️ Novedad: en Movimientos, pulsa sobre la descripción para cambiarla y escribe tus notas en la nueva columna «Notas»';
+  }
+  /* rev8 · Propuestas aprendidas de lo ya clasificado (💡 en Movimientos): no cambia los datos; solo avisa */
+  if(!S.mig.rev8){
+    S.mig.rev8=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo')&&apPropuestas().length)AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'💡 Novedad: la app aprende de lo ya clasificado (y de las notas del PDF) y propone cómo clasificar lo que falta: míralo en Movimientos › Sin clasificar';
   }
   return hubo;
 }
@@ -982,6 +993,31 @@ function apSugerir(m){
   if(!toks.length)return norm(m.con).split(' ').filter(t=>t&&!/^[0-9]+$/.test(t)).slice(0,2).join(' ');
   return toks.slice(0,3).join(' ');   // hasta tres palabras: «RTE HUERTA EXTREM», «HOTEL ATOCHA», nombre y apellidos de un Bizum
 }
+/* PROPUESTAS APRENDIDAS: para los movimientos sin clasificar, mira a quién van (su identificador de tercero: el IBAN o
+   el nombre del comercio, apTerceroAuto) y cómo se clasificaron los demás movimientos con ese mismo tercero y signo
+   (a mano, con filtros, con facturas o por las notas escritas en el PDF). Así, las notas del tesorero anterior sobre
+   unos años sirven para los años sin notas: si a una cuenta se le pagaron siempre calendarios, el pago nuevo a esa
+   cuenta también lo es. Devuelve [{k, ter (nombre), cat (el concepto más repetido), veces, de, otros:[[cat,n]…],
+   notas:[…], pend:[movimientos sin clasificar], txt (texto del filtro), signo}]. Nada cambia hasta que el usuario acepta. */
+let AP_PROP_NO=new Set();   // propuestas descartadas («No») en esta sesión
+function apPropuestas(){
+  const g=new Map(),mp=apTerMapa();
+  S.movs.forEach(m=>{
+    const a=apTerceroAuto(m);if(!a||a.k==='§BANCO'||!m.imp)return;
+    const s=m.imp<0?'g':'i',k=a.k+'|'+s;
+    if(!g.has(k))g.set(k,{k,ik:a.k,signo:s,hechos:[],pend:[],m});
+    const x=g.get(k);if(m.cat)x.hechos.push(m);else if(!m.man)x.pend.push(m);
+  });
+  const out=[];
+  g.forEach(x=>{
+    if(!x.pend.length||!x.hechos.length||AP_PROP_NO.has(x.k))return;
+    const cu=new Map();x.hechos.forEach(m=>cu.set(m.cat,(cu.get(m.cat)||0)+1));
+    const orden=[...cu].sort((a,b)=>b[1]-a[1]),[cat,veces]=orden[0];
+    const notas=[...new Set(x.hechos.filter(m=>m.cat===cat).map(m=>apObsUtil(m)||m.des||'').filter(Boolean))].slice(0,3);
+    out.push({k:x.k,ter:apTercero(x.m,mp).n,cat,veces,de:x.hechos.length,otros:orden.slice(1),notas,pend:x.pend.sort(apCrono),txt:x.ik,signo:x.signo});
+  });
+  return out.sort((a,b)=>b.pend.length-a.pend.length||Math.abs(b.pend.reduce((s,m)=>s+m.imp,0))-Math.abs(a.pend.reduce((s,m)=>s+m.imp,0)));
+}
 /* TERCEROS (para el Modelo 347): con quién es cada movimiento.
    El banco no da el NIF ni un nombre limpio, así que cada movimiento tiene un IDENTIFICADOR automático
    (apTerceroAuto): el IBAN si lo trae (transferencias; un número de cuenta de 20 dígitos cuenta como su IBAN) o el nombre que da el banco sin las palabras del tipo de
@@ -1100,7 +1136,7 @@ function apTerSeparar(id,k){
    - Cuentas: un IBAN («ES12 3001 …») o un número de cuenta de 20 dígitos con sus dígitos de control bien (Caja
      Almendralejo da así algunas transferencias: «TRANSFERENCIA INT / A 3001…», sin «ES» delante) → IBAN.
    Las fotos no se leen (no hay reconocimiento de texto): se rellenan a mano en ✏️. */
-const AP_LEI=6;   // versión del lector: las facturas leídas con una anterior se pueden volver a leer (🔎)
+const AP_LEI=7;   // versión del lector: las facturas leídas con una anterior se pueden volver a leer (🔎)
 const AP_DNI_LETRAS='TRWAGMYFPDXBNJZSQVHLCKE';
 /* NIF, NIE o CIF válido y limpio («01234567L», «X1234567L», «B10123453»), o '' si no lo es */
 function apNifValido(s){
@@ -1212,7 +1248,7 @@ function apDocNifsPos(s){
 /* Filas que hablan de la propia asociación (por su nombre) */
 function apDocEsPropia(txt){
   const n=norm(txt),o=norm(S&&S.org||'');
-  return /\bAPLO\b|\bA P LO\b|LICENCIA (DE )?OPERACION/.test(n)||(o.length>=4&&o!=='APLO'&&n.includes(o));
+  return /\bAPLO\b|\bA P LO\b|LICENCIA (DE )?OPERACION|PERSONAL CON LICENCIA/.test(n)||(o.length>=4&&o!=='APLO'&&n.includes(o));
 }
 const AP_DOC_DIREC=/^(C|CL|CALLE|AVDA|AV|AVENIDA|PLAZA|PZA|PL|PASEO|PS|PSO|CTRA|CARRETERA|CAMINO|URB|URBANIZACION|POLIGONO|POL|RONDA|TRAVESIA)\b.*\d|^\d{5}\b|^(TLF|TEL|TELF|TELEFONO|MOVIL|FAX|EMAIL|E MAIL|CORREO|WEB|WWW|HTTP)\b|@|^(CP|C P)\b/;
 const AP_DOC_TITULO=/^(FACTURA|FACTURAS|FRA|INVOICE|TICKET|TIQUE|ALBARAN|PRESUPUESTO|RECIBO|JUSTIFICANTE|COMPROBANTE|PROFORMA|ABONO|RECTIFICATIVA|SIMPLIFICADA|ORIGINAL|COPIA|DUPLICADO|DE|SERVICIOS?|N|NO|NUM|NUMERO|FECHA|PAGINA|PAG|CLIENTE|DATOS|EMISOR|PROVEEDOR|DESTINATARIO|NIF|CIF|DNI|NIE|VAT|\d+| )+$/;
@@ -1220,7 +1256,7 @@ const AP_DOC_TITULO=/^(FACTURA|FACTURAS|FRA|INVOICE|TICKET|TIQUE|ALBARAN|PRESUPU
 function apDocAnalizar(entrada){
   const filas=Array.isArray(entrada)?entrada:String(entrada||'').split('\n').filter(s=>s.trim()).map((s,i)=>({pg:0,y:i*12,fs:10,segs:[{s:s.trim(),x0:0,x1:500,fs:10}],s:s.trim()}));
   const todo=filas.map(f=>f.s).join('\n'),N0=norm(todo);
-  const info={lei:AP_LEI,cl:'',emi:'',nif:'',prop:'',tot:0,ff:'',nfac:'',iban:'',con:'',imps:[],fechas:[],nifs:[]};
+  const info={lei:AP_LEI,cl:'',hg:0,emi:'',nif:'',prop:'',tot:0,ff:'',nfac:'',iban:'',con:'',imps:[],fechas:[],nifs:[]};
   if(!filas.length)return info;
   /* importes y fechas */
   const imps=new Set();filas.forEach(f=>apDocImportes(f.s).forEach(x=>imps.add(x.v)));
@@ -1230,6 +1266,9 @@ function apDocAnalizar(entrada){
   /* tipo de documento */
   const jus=/\b(JUSTIFICANTE|COMPROBANTE)\b/.test(N0)&&/\b(ORDENANTE|BENEFICIARIO)\b/.test(N0);
   info.cl=jus?'jus':/\b(FACTURA|FRA|INVOICE)\b/.test(N0)?'fac':/\b(JUSTIFICANTE|COMPROBANTE|RECIBO|TICKET|TIQUE|ORDEN DE TRANSFERENCIA)\b/.test(N0)?'jus':'';
+  /* HOJA DE GASTOS (la que rellena un miembro para que le devuelvan lo que adelantó: kilómetros, comidas, hotel…): es un
+     justificante (no va al 347); quien la firma va en «D.:» o «Nombre:» y para qué, en «Objeto del gasto» o «Motivo» */
+  if(/\b(HOJA|NOTA|LIQUIDACION|RELACION|PARTE)( DE)?( JUSTIFICACION| LIQUIDACION)?( DE)? GASTOS\b/.test(N0)){info.cl='jus';info.hg=1;}
   /* el valor de una etiqueta: en el trozo de la etiqueta (detrás de ella) y los de su derecha; si no hay, en la fila
      de debajo, en el trozo que cae bajo la etiqueta */
   const valor=(i,re,saca)=>{
@@ -1286,6 +1325,13 @@ function apDocAnalizar(entrada){
   if(S&&S.nif&&info.nifs.includes(S.nif))info.prop=S.nif;
   const otro=nifFila.find(x=>!propias.has(x.n));
   if(info.cl!=='jus'&&otro){info.nif=otro.n;info.emi=apDocNombreJunto(filas,otro.i,otro.n);}
+  if(info.hg){
+    const lb=/^(D|DA|DNA|DON|DONA|NOMBRE|SOLICITANTE|INTERESADO|PERCEPTOR|BENEFICIARIO|EMPLEADO|TRABAJADOR)\b/;
+    for(let i=0;i<filas.length&&!info.emi;i++)if(lb.test(norm(filas[i].s))){const v=valor(i,lb,t=>{const x=t.split('   ').map(apDocLimpiaNombre).find(Boolean);return x&&!apDocEsPropia(x)?[x]:[];});if(v.length)info.emi=v[0];}   // el nombre puede ir en otra casilla
+    const lo=/\b(OBJETO|MOTIVO|FINALIDAD)( DEL (GASTO|VIAJE|DESPLAZAMIENTO))?\b/;let obj='';
+    for(let i=0;i<filas.length&&!obj;i++)if(lo.test(norm(filas[i].s))){const v=valor(i,lo,t=>{const x=t.split('   ').map(apDocLimpiaCon).find(x=>/[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(x));return x?[x]:[];});if(v.length)obj=v[0];}
+    info.con='Hoja de gastos'+(obj?' · '+obj:'');   // «HOJA GASTOS» lo lee el filtro de serie de las hojas de gastos
+  }
   if(!info.emi){
     const lb=info.cl==='jus'?/\b(BENEFICIARIO|DESTINATARIO|A FAVOR DE)\b/:/\b(EMISOR|PROVEEDOR|RAZON SOCIAL)\b/;
     for(let i=0;i<filas.length&&!info.emi;i++)if(lb.test(norm(filas[i].s))){const v=valor(i,lb,t=>{const x=apDocLimpiaNombre(t.split('   ')[0]);return x?[x]:[];});if(v.length)info.emi=v[0];}
@@ -1428,7 +1474,7 @@ async function apDocsAnadir(files,movId){
       if(!S.nif&&info.prop){S.nif=info.prop;r.nifPropio=info.prop;}
       const fd=info.ff||(m?m.f:apHoy());
       const d={id:apId('d'),nom:String(f.name||'documento').slice(0,120),tipo,tam:buf.byteLength,num:apDocNum(fd.slice(0,4)),f:fd,movs:m?[m.id]:[],nota:'',h,
-        imps:info.imps,fechas:info.fechas,nifs:info.nifs,lei:info.lei,cl:info.cl,emi:info.emi,nif:info.nif,tot:info.tot,nfac:info.nfac,iban:info.iban,con:info.con,alta:apAhora()};
+        imps:info.imps,fechas:info.fechas,nifs:info.nifs,lei:info.lei,cl:info.cl,hg:info.hg,emi:info.emi,nif:info.nif,tot:info.tot,nfac:info.nfac,iban:info.iban,con:info.con,alta:apAhora()};
       /* sin pago elegido: si uno encaja seguro (mismo total y misma cuenta, NIF o nombre, y no hay otro igual), se asocia solo */
       if(!m){const s=apDocSeguro(d);if(s){d.movs.push(s.m.id);r.auto.push(d.id);r.porque[d.id]=apDocRazones(s,d);}}
       S.docs.push(d);   // ya en la lista: al clasificar el pago se lee lo que dice la factura
@@ -1453,6 +1499,14 @@ function apDocTrasAsociar(d){
    factura. Nunca cambia un nombre o un NIF ya puestos: si la ficha tiene otro NIF, lo avisa. Si ya hay una ficha con
    ese NIF (el mismo proveedor, que el banco escribe de otra forma), el pago se junta con ella. */
 function apDocA347(d){
+  /* hoja de gastos: no se declara (no es una factura), pero el nombre de quien la firma se le pone a la ficha de su cuenta
+     (si aún no tiene nombre): así se le reconoce en las listas y su próxima hoja se asocia sola */
+  if(d.hg&&d.emi){
+    let res=null;
+    d.movs.map(apMov).filter(Boolean).forEach(m=>{const t=apTercero(m,apTerMapa());if(!t||t.k==='§BANCO')return;
+      const e=t.e||apTerFicha(t.id);if(e&&!e.n){e.n=d.emi;res={ter:(/^ES\d{22}$/.test(t.k)?'la cuenta '+apIbanFmt(t.k):'«'+t.k+'»')+' queda a nombre de «'+d.emi+'»'};}});
+    return res;
+  }
   if(d.cl!=='fac'||!d.nif||d.nif===S.nif)return null;
   let res=null;
   d.movs.map(apMov).filter(Boolean).forEach(m=>{
@@ -1480,7 +1534,7 @@ async function apDocsReleer(ids){
     const b=await apDocArchivo(d);if(!b){r.falta++;continue;}
     const info=await apDocLeerPdf(await b.arrayBuffer());
     if(!S.nif&&info.prop)S.nif=info.prop;
-    ['imps','fechas','nifs','lei','cl','emi','nif','tot','nfac','iban','con'].forEach(k=>{d[k]=info[k];});
+    ['imps','fechas','nifs','lei','cl','hg','emi','nif','tot','nfac','iban','con'].forEach(k=>{d[k]=info[k];});
     if(d.movs.length)apDocTrasAsociar(d);
     r.n++;
   }
@@ -1510,7 +1564,9 @@ function apDocPalabras(t){return[...new Set(norm(t).split(' ').filter(w=>w.lengt
 function apDocCandidatos(d,max){
   const usados=apDocsPorMov(),dia=x=>Date.parse(x+'T12:00:00Z');
   const refs=[...new Set([d.f,...(d.fechas||[]).slice(0,4)].filter(Boolean))].map(dia),t0=d.f?dia(d.f):null;
-  const imps=new Set(d.imps||[]),tot=d.tot||0,pal=apDocPalabras(d.emi||''),ficha=d.nif?S.terceros.find(e=>e.nif===d.nif):null;
+  const imps=new Set(d.imps||[]),tot=d.tot||0,pal=apDocPalabras(d.emi||'');
+  /* la ficha del 347 del proveedor: por su NIF o, sin NIF (hojas de gastos), por su nombre */
+  const ficha=d.nif?S.terceros.find(e=>e.nif===d.nif):d.emi?S.terceros.find(e=>e.n&&norm(e.n)===norm(d.emi)):null;
   return S.movs.filter(m=>!d.movs.includes(m.id)).map(m=>{
     const v=Math.abs(cents(m.imp)),esTot=!!tot&&v===tot,imp=esTot||imps.has(v);
     const t=dia(m.f),dias=refs.length?Math.min(...refs.map(x=>Math.abs(t-x)/864e5)):999;
@@ -1523,7 +1579,7 @@ function apDocCandidatos(d,max){
 }
 /* Por qué se propone un pago: «mismo importe · misma cuenta · 13 días después» */
 function apDocRazones(x,d){
-  const r=[x.tot?'mismo total':x.imp?'un importe de la factura':'',x.cuenta?'misma cuenta (IBAN)':'',x.ter?'mismo NIF':'',x.nom?'mismo nombre':''].filter(Boolean);
+  const r=[x.tot?(x.uni?'el único pago con ese importe':'mismo total'):x.imp?'un importe de la factura':'',x.cuenta?'misma cuenta (IBAN)':'',x.ter?(d&&d.nif?'mismo NIF':'la cuenta de «'+d.emi+'»'):'',x.nom?'mismo nombre':''].filter(Boolean);
   if(x.dias<999){const dd=Math.round(x.dias);r.push(dd===0?'mismo día':dd+(dd===1?' día':' días')+(d&&d.f?(x.m.f>=d.f?' después':' antes'):''));}
   return r.join(' · ');
 }
@@ -1540,7 +1596,14 @@ function apDocSugerencia(d){
 function apDocSeguro(d){
   if(d.movs.length||!d.tot)return null;
   const c=apDocCandidatos(d,4).filter(x=>x.tot&&(x.cuenta||x.ter||x.nom)&&x.dias<=120);
-  return c.length===1?c[0]:null;   // el candidato (con sus razones)
+  if(c.length===1)return c[0];   // el candidato (con sus razones)
+  /* una hoja de gastos no trae la cuenta: basta con que sea el ÚNICO pago con ese total, desde la fecha de la hoja y en
+     los 120 días siguientes, y que no tenga ya otro documento */
+  if(d.hg&&!c.length){
+    const t0=d.f||'',u=apDocCandidatos(d,40).filter(x=>x.tot&&x.m.imp<0&&x.dias<=120&&x.m.f>=t0);
+    if(u.length===1&&!apDocsPorMov().has(u[0].m.id))return{...u[0],uni:1};
+  }
+  return null;
 }
 /* ── Descargar un archivo: en claude.ai con la capacidad «downloads»; abriendo el HTML suelto, como una descarga normal ── */
 async function apDescargar(nombre,data){
@@ -2262,6 +2325,7 @@ function apMovsLista(){
   const todos=ls.length>0&&ls.every(m=>MSEL.has(m.id));
   AP_VARIAS_CTAS=apCuentas().length>1;AP_DOCS_MOV=apDocsPorMov();
   el.innerHTML=`<div class="sumline"><b>${N(ls.length)}</b> movimiento${ls.length===1?'':'s'} · cargos <b>${E(-g/100)}</b> · abonos <b>${ES(i/100)}</b>${ne?` · ⚡ <b>${N(ne)}</b> extraordinario${ne===1?'':'s'} (${ES(ve/100)})`:''}${MF.cat==='_'&&ls.length?' · elige el concepto de cada uno o pulsa 🪄 para crear un filtro':''}${MF.t==='sj'&&ls.length?' · pulsa 📎 para adjuntar su factura, o ✏️ si un pago no lleva justificante':''}</div>
+    ${apPropHTML(ls)}
     ${MSEL.size?apBulkBar():''}
     ${ls.length?`<div class="tbl-wrap"><table class="mv-tbl"><thead><tr>
       <th><input type="checkbox" title="Seleccionar los ${N(ls.length)} movimientos de la lista" aria-label="Seleccionar todos" ${todos?'checked':''} onchange="apSelTodos(this.checked)"></th>
@@ -2272,6 +2336,37 @@ function apMovsLista(){
   apSugHTML();
 }
 function apFiltroDe(id){return S.reglas.find(r=>r.id===id)||null;}
+/* 💡 Propuestas aprendidas de lo ya clasificado (apPropuestas): con «❓ Sin clasificar», la lista; si no, un aviso.
+   Si a ese tercero siempre se le clasificó igual → 🪄 crear el filtro (para los próximos también). Si se le pagaron cosas
+   distintas → se ponen a mano los pendientes en el concepto que elija el usuario (un filtro cambiaría los otros). */
+let AP_PROPS=[];
+function apPropHTML(ls){
+  const todas=apPropuestas();
+  if(MF.cat!=='_'){
+    const n=todas.reduce((s,p)=>s+p.pend.length,0);
+    return n&&!MF.cat&&!MF.q?`<div class="note prop-av">💡 <b>${N(n)}</b> movimiento${n===1?'':'s'} sin clasificar se ${n===1?'puede':'pueden'} clasificar aprendiendo de los que ya lo están (también de las notas escritas en el PDF). <button class="lnk" id="prop-ver" onclick="MF.cat='_';MF.pag=100;renderMovs()">Ver las propuestas</button></div>`:'';
+  }
+  const en=new Set(ls.map(m=>m.id));
+  AP_PROPS=todas.map(p=>({...p,pend:p.pend.filter(m=>en.has(m.id))})).filter(p=>p.pend.length);
+  if(!AP_PROPS.length)return'';
+  const lbl=c=>esc(apCatLbl(c,true));
+  return`<div class="note prop"><b>💡 Propuestas aprendidas de lo ya clasificado</b> <span class="mut">(a mano, con filtros, con facturas o por las notas escritas en el PDF)</span>
+    <ul class="prop-l">${AP_PROPS.map((p,i)=>{
+      const igual=!p.otros.length,pv=p.pend.slice(0,4).map(m=>FD(m.f)+' '+ES(m.imp)).join(' · ')+(p.pend.length>4?' y '+N(p.pend.length-4)+' más':'');
+      return`<li id="prop-${i}"><b>${esc(p.ter)}</b>: ${igual?(p.de===1?'la vez anterior fue':'las '+N(p.de)+' veces anteriores fue'):N(p.veces)+' de '+N(p.de)+' veces fue'} <b>${lbl(p.cat)}</b>${igual?'':' ('+p.otros.map(([c,n])=>N(n)+' '+lbl(c)).join(', ')+')'}${p.notas.length?' · notas: '+p.notas.map(t=>'«'+esc(t.slice(0,40))+'»').join(', '):''}.
+        <small>Sin clasificar: ${pv}</small>
+        <div class="acts">${igual?`<button class="btn btn-sm bp-btn" id="prop-fil-${i}" onclick="apPropFiltro(${i})">🪄 Crear el filtro</button>`
+          :`<select class="fin" id="prop-cat-${i}" aria-label="Concepto">${apCatOpts(p.cat)}</select><button class="btn btn-sm bp-btn" id="prop-man-${i}" onclick="apPropAMano(${i})">✋ Ponerlo${p.pend.length===1?'':'s'} ahí</button>`}
+          <button class="btn btn-sm" onclick="apPropNo(${i})">No</button></div></li>`;}).join('')}</ul></div>`;
+}
+function apPropFiltro(i){const p=AP_PROPS[i];if(p)apReglaModal({txt:p.txt,campo:'todo',signo:p.signo,imp:null,cat:p.cat,on:true},null);}
+function apPropAMano(i){
+  const p=AP_PROPS[i],sel=document.getElementById('prop-cat-'+i);if(!p||!sel)return;
+  const cat=sel.value;if(!cat){toast('Elige el concepto',false);return;}
+  p.pend.forEach(m=>{m.cat=cat;m.man=1;m.reg='';});
+  stor();apMovsLista();toast('✋ '+N(p.pend.length)+' movimiento'+(p.pend.length===1?'':'s')+' en '+apCatLbl(cat,true)+' (puestos a mano)');
+}
+function apPropNo(i){const p=AP_PROPS[i];if(p){AP_PROP_NO.add(p.k);apMovsLista();}}
 function apFilaMov(m){
   const r=m.reg?apFiltroDe(m.reg):null,p=apParDe(m.cat);
   const how=m.man?`<span class="badge bw" title="Puesto a mano: los filtros no lo cambian">✋ a mano</span> <button class="ico-btn" title="Volver a clasificarlo con los filtros" onclick="apAuto('${m.id}')">↺</button>`
@@ -2548,7 +2643,7 @@ function apFilaDoc(d){
     :sug?`<div class="doc-mov sug"><span>💡 ¿Es este? ${apMovCorto(sug)}</span><button class="btn btn-sm bp-btn" onclick="apDocAsociar('${d.id}','${sug.id}')">Asociar</button></div>`
     :`<span class="gold">Sin pago</span> <button class="btn btn-sm" onclick="apDocModal('${d.id}')">Elegir el pago…</button>`;
   return`<tr id="doc-${d.id}"><td class="mono" style="white-space:nowrap"><b>${esc(d.num)}</b></td>
-    <td class="con"><button class="lnk doc-nom" onclick="apDocVer('${d.id}')" title="Ver el documento">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.nom)}</button>${dat?`<small class="doc-dat">${d.cl==='jus'?'🧾 Justificante · ':''}${dat}</small>`:''}${d.nota?`<small class="nota">📝 ${esc(d.nota)}</small>`:''}${desc?`<small class="kol">⚠ el total de la factura no es lo pagado (${E(desc/100)})</small>`:''}${d.a||d.loc?'':'<small class="kol">⚠ falta el archivo: recupéralo de un ZIP</small>'}</td>
+    <td class="con"><button class="lnk doc-nom" onclick="apDocVer('${d.id}')" title="Ver el documento">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.nom)}</button>${dat?`<small class="doc-dat">${d.hg?'🚗 Hoja de gastos · ':d.cl==='jus'?'🧾 Justificante · ':''}${dat}</small>`:''}${d.nota?`<small class="nota">📝 ${esc(d.nota)}</small>`:''}${desc?`<small class="kol">⚠ el total de la factura no es lo pagado (${E(desc/100)})</small>`:''}${d.a||d.loc?'':'<small class="kol">⚠ falta el archivo: recupéralo de un ZIP</small>'}</td>
     <td style="white-space:nowrap">${FD(d.f)}</td><td class="doc-pago">${pago}</td>
     <td class="acts-c"><button class="ico-btn" title="Ver" onclick="apDocVer('${d.id}')">👁</button><button class="ico-btn" title="Datos de la factura, nota y pagos" onclick="apDocModal('${d.id}')">✏️</button><button class="ico-btn" title="Descargar" onclick="apDocBajar('${d.id}')">⬇️</button></td></tr>`;
 }
@@ -2556,13 +2651,13 @@ function apDoc(id){return S.docs.find(d=>d.id===id)||null;}
 /* Resumen de un documento recién añadido: lo leído, su pago (y por qué), lo apuntado en el 347 y el concepto */
 function apDocResumen(d,res,porque){
   const ms=d.movs.map(apMov).filter(Boolean),r=res||{};
-  const cab=`<b>${esc(d.num)}</b> · ${d.cl==='fac'?'Factura':d.cl==='jus'?'Justificante':'Documento'}${d.emi?' de <b>'+esc(d.emi)+'</b>':''}${d.nif?' (NIF <span class="mono">'+esc(d.nif)+'</span>)':''}${d.nfac?' nº '+esc(d.nfac):''}${d.f?' del '+FD(d.f):''}${d.tot?' · total <b>'+E(d.tot/100)+'</b>':''}`;
+  const cab=`<b>${esc(d.num)}</b> · ${d.hg?'Hoja de gastos':d.cl==='fac'?'Factura':d.cl==='jus'?'Justificante':'Documento'}${d.emi?' de <b>'+esc(d.emi)+'</b>':''}${d.nif?' (NIF <span class="mono">'+esc(d.nif)+'</span>)':''}${d.nfac?' nº '+esc(d.nfac):''}${d.f?' del '+FD(d.f):''}${d.tot?' · total <b>'+E(d.tot/100)+'</b>':''}`;
   const l=[cab];
   if(ms.length)l.push('🔗 '+(porque?'Asociada sola a su pago: ':'Pago: ')+ms.map(apMovCorto).join(' · ')+(porque?' <span class="mut">('+esc(porque)+')</span>':''));
   else{const s=apDocSugerencia(d);l.push(s?`💡 ¿Es este pago? ${apMovCorto(s)} <button class="btn btn-sm bp-btn" onclick="apDocAsociar('${d.id}','${s.id}')">Asociar</button>`:`Sin pago: <button class="btn btn-sm" onclick="apDocModal('${d.id}')">Elegir el pago…</button>`);}
   if(r.ter)l.push('🧾 Modelo 347: '+esc(r.ter)+(r.junta?' (junto con lo que ya tenía ese NIF)':''));
   if(r.aviso)l.push('<span class="kol">⚠ '+esc(r.aviso)+'</span>');
-  if(r.cat)l.push('🏷️ El pago pasa a «'+esc(r.cat)+'» por lo que dice la factura');
+  if(r.cat)l.push('🏷️ El pago pasa a «'+esc(r.cat)+'» por lo que dice '+(d.hg?'la hoja de gastos':'la factura'));
   const desc=apDocDescuadre(d);if(desc)l.push(`<span class="kol">⚠ El total de la factura (${E(d.tot/100)}) no es lo pagado (${E(desc/100)})</span>`);
   return'<li>'+l.join('<br>')+'</li>';
 }
@@ -2705,6 +2800,7 @@ function apDocGuardar(id){
   if(totT&&(tv==null||!tv)){toast('El total no es un importe válido',false);return;}
   const nifOk=nifT?apNifValido(nifT):'';
   Object.assign(d,{num:num2,f:f||d.f,nota,cl,emi,nif:nifOk||nifT,nfac,tot:tv?cents(Math.abs(tv)):0});
+  if(cl!=='jus')d.hg=0;   // si la pasas a factura, deja de tratarse como hoja de gastos
   const r=apDocTrasAsociar(d);
   closeModal();DOC_Q='';stor();goTab(TAB);
   toast('✓ Factura guardada'+(num2!==num?' · con la fecha de '+num2.slice(0,4)+' pasa a ser la '+num2:'')+(r.ter?' · Modelo 347: '+r.ter:'')+(r.cat?' · '+r.cat:''),true,r.ter||r.cat||num2!==num?5000:undefined);

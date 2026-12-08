@@ -14,7 +14,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev7';const AP_DATE='08-12-2026';
+const AP_VER='rev8';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -131,6 +131,11 @@ function apMigraciones(){
   if(!S.mig.rev7){
     S.mig.rev7=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'✏️ Novedad: en Movimientos, pulsa sobre la descripción para cambiarla y escribe tus notas en la nueva columna «Notas»';
+  }
+  /* rev8 · Propuestas aprendidas de lo ya clasificado (💡 en Movimientos): no cambia los datos; solo avisa */
+  if(!S.mig.rev8){
+    S.mig.rev8=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo')&&apPropuestas().length)AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'💡 Novedad: la app aprende de lo ya clasificado (y de las notas del PDF) y propone cómo clasificar lo que falta: míralo en Movimientos › Sin clasificar';
   }
   return hubo;
 }

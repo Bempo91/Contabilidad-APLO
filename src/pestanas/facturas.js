@@ -76,7 +76,7 @@ function apFilaDoc(d){
     :sug?`<div class="doc-mov sug"><span>💡 ¿Es este? ${apMovCorto(sug)}</span><button class="btn btn-sm bp-btn" onclick="apDocAsociar('${d.id}','${sug.id}')">Asociar</button></div>`
     :`<span class="gold">Sin pago</span> <button class="btn btn-sm" onclick="apDocModal('${d.id}')">Elegir el pago…</button>`;
   return`<tr id="doc-${d.id}"><td class="mono" style="white-space:nowrap"><b>${esc(d.num)}</b></td>
-    <td class="con"><button class="lnk doc-nom" onclick="apDocVer('${d.id}')" title="Ver el documento">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.nom)}</button>${dat?`<small class="doc-dat">${d.cl==='jus'?'🧾 Justificante · ':''}${dat}</small>`:''}${d.nota?`<small class="nota">📝 ${esc(d.nota)}</small>`:''}${desc?`<small class="kol">⚠ el total de la factura no es lo pagado (${E(desc/100)})</small>`:''}${d.a||d.loc?'':'<small class="kol">⚠ falta el archivo: recupéralo de un ZIP</small>'}</td>
+    <td class="con"><button class="lnk doc-nom" onclick="apDocVer('${d.id}')" title="Ver el documento">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.nom)}</button>${dat?`<small class="doc-dat">${d.hg?'🚗 Hoja de gastos · ':d.cl==='jus'?'🧾 Justificante · ':''}${dat}</small>`:''}${d.nota?`<small class="nota">📝 ${esc(d.nota)}</small>`:''}${desc?`<small class="kol">⚠ el total de la factura no es lo pagado (${E(desc/100)})</small>`:''}${d.a||d.loc?'':'<small class="kol">⚠ falta el archivo: recupéralo de un ZIP</small>'}</td>
     <td style="white-space:nowrap">${FD(d.f)}</td><td class="doc-pago">${pago}</td>
     <td class="acts-c"><button class="ico-btn" title="Ver" onclick="apDocVer('${d.id}')">👁</button><button class="ico-btn" title="Datos de la factura, nota y pagos" onclick="apDocModal('${d.id}')">✏️</button><button class="ico-btn" title="Descargar" onclick="apDocBajar('${d.id}')">⬇️</button></td></tr>`;
 }
@@ -84,13 +84,13 @@ function apDoc(id){return S.docs.find(d=>d.id===id)||null;}
 /* Resumen de un documento recién añadido: lo leído, su pago (y por qué), lo apuntado en el 347 y el concepto */
 function apDocResumen(d,res,porque){
   const ms=d.movs.map(apMov).filter(Boolean),r=res||{};
-  const cab=`<b>${esc(d.num)}</b> · ${d.cl==='fac'?'Factura':d.cl==='jus'?'Justificante':'Documento'}${d.emi?' de <b>'+esc(d.emi)+'</b>':''}${d.nif?' (NIF <span class="mono">'+esc(d.nif)+'</span>)':''}${d.nfac?' nº '+esc(d.nfac):''}${d.f?' del '+FD(d.f):''}${d.tot?' · total <b>'+E(d.tot/100)+'</b>':''}`;
+  const cab=`<b>${esc(d.num)}</b> · ${d.hg?'Hoja de gastos':d.cl==='fac'?'Factura':d.cl==='jus'?'Justificante':'Documento'}${d.emi?' de <b>'+esc(d.emi)+'</b>':''}${d.nif?' (NIF <span class="mono">'+esc(d.nif)+'</span>)':''}${d.nfac?' nº '+esc(d.nfac):''}${d.f?' del '+FD(d.f):''}${d.tot?' · total <b>'+E(d.tot/100)+'</b>':''}`;
   const l=[cab];
   if(ms.length)l.push('🔗 '+(porque?'Asociada sola a su pago: ':'Pago: ')+ms.map(apMovCorto).join(' · ')+(porque?' <span class="mut">('+esc(porque)+')</span>':''));
   else{const s=apDocSugerencia(d);l.push(s?`💡 ¿Es este pago? ${apMovCorto(s)} <button class="btn btn-sm bp-btn" onclick="apDocAsociar('${d.id}','${s.id}')">Asociar</button>`:`Sin pago: <button class="btn btn-sm" onclick="apDocModal('${d.id}')">Elegir el pago…</button>`);}
   if(r.ter)l.push('🧾 Modelo 347: '+esc(r.ter)+(r.junta?' (junto con lo que ya tenía ese NIF)':''));
   if(r.aviso)l.push('<span class="kol">⚠ '+esc(r.aviso)+'</span>');
-  if(r.cat)l.push('🏷️ El pago pasa a «'+esc(r.cat)+'» por lo que dice la factura');
+  if(r.cat)l.push('🏷️ El pago pasa a «'+esc(r.cat)+'» por lo que dice '+(d.hg?'la hoja de gastos':'la factura'));
   const desc=apDocDescuadre(d);if(desc)l.push(`<span class="kol">⚠ El total de la factura (${E(d.tot/100)}) no es lo pagado (${E(desc/100)})</span>`);
   return'<li>'+l.join('<br>')+'</li>';
 }
@@ -233,6 +233,7 @@ function apDocGuardar(id){
   if(totT&&(tv==null||!tv)){toast('El total no es un importe válido',false);return;}
   const nifOk=nifT?apNifValido(nifT):'';
   Object.assign(d,{num:num2,f:f||d.f,nota,cl,emi,nif:nifOk||nifT,nfac,tot:tv?cents(Math.abs(tv)):0});
+  if(cl!=='jus')d.hg=0;   // si la pasas a factura, deja de tratarse como hoja de gastos
   const r=apDocTrasAsociar(d);
   closeModal();DOC_Q='';stor();goTab(TAB);
   toast('✓ Factura guardada'+(num2!==num?' · con la fecha de '+num2.slice(0,4)+' pasa a ser la '+num2:'')+(r.ter?' · Modelo 347: '+r.ter:'')+(r.cat?' · '+r.cat:''),true,r.ter||r.cat||num2!==num?5000:undefined);

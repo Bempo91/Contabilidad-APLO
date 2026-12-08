@@ -11,12 +11,14 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   tú a mano.
 - **Movimientos**: la descripción es la del banco, pero puedes cambiarla (pulsando sobre ella) para poner de qué se
   trata; la del banco se sigue viendo debajo. En la columna **Notas** están las notas escritas sobre el PDF y las tuyas.
+- **Aprende de lo ya clasificado**: si a una cuenta se le pagó siempre lo mismo (por ejemplo, según las notas del
+  tesorero anterior), propone clasificar igual los pagos nuevos a esa cuenta.
 - **Resumen**: ingresos y gastos por partida y concepto, resultado del año, estado de cuentas (saldo inicial →
   saldo final, comparado con el del banco), mes a mes y año a año. Se puede imprimir para la asamblea.
 - **Presupuesto** por partida para cada año, comparado con lo real (ejecutado, lo que queda, si alguna partida va
   por encima de lo previsto).
 - **Facturas**: guarda los PDF (o fotos) de facturas y justificantes y los numera por año. Lee en el PDF el proveedor,
-  su NIF, la fecha, el nº, el total y la cuenta donde se paga; con eso la asocia sola a su pago (o te lo propone), apunta
+  su NIF, la fecha, el nº, el total y la cuenta donde se paga (y las hojas de gastos: quién la firma, para qué y el total); con eso la asocia sola a su pago (o te lo propone), apunta
   el proveedor y su NIF en el Modelo 347 y clasifica el pago por lo que dice la factura. Dice qué pagos no tienen
   justificante y los descarga todos en un ZIP ordenado.
 - **Modelo 347**: quién pasa de 3.005,06 € al año (pagos y cobros, por trimestres), con nombre y NIF de cada tercero

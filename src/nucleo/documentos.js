@@ -85,7 +85,7 @@ async function apDocsAnadir(files,movId){
       if(!S.nif&&info.prop){S.nif=info.prop;r.nifPropio=info.prop;}
       const fd=info.ff||(m?m.f:apHoy());
       const d={id:apId('d'),nom:String(f.name||'documento').slice(0,120),tipo,tam:buf.byteLength,num:apDocNum(fd.slice(0,4)),f:fd,movs:m?[m.id]:[],nota:'',h,
-        imps:info.imps,fechas:info.fechas,nifs:info.nifs,lei:info.lei,cl:info.cl,emi:info.emi,nif:info.nif,tot:info.tot,nfac:info.nfac,iban:info.iban,con:info.con,alta:apAhora()};
+        imps:info.imps,fechas:info.fechas,nifs:info.nifs,lei:info.lei,cl:info.cl,hg:info.hg,emi:info.emi,nif:info.nif,tot:info.tot,nfac:info.nfac,iban:info.iban,con:info.con,alta:apAhora()};
       /* sin pago elegido: si uno encaja seguro (mismo total y misma cuenta, NIF o nombre, y no hay otro igual), se asocia solo */
       if(!m){const s=apDocSeguro(d);if(s){d.movs.push(s.m.id);r.auto.push(d.id);r.porque[d.id]=apDocRazones(s,d);}}
       S.docs.push(d);   // ya en la lista: al clasificar el pago se lee lo que dice la factura
@@ -110,6 +110,14 @@ function apDocTrasAsociar(d){
    factura. Nunca cambia un nombre o un NIF ya puestos: si la ficha tiene otro NIF, lo avisa. Si ya hay una ficha con
    ese NIF (el mismo proveedor, que el banco escribe de otra forma), el pago se junta con ella. */
 function apDocA347(d){
+  /* hoja de gastos: no se declara (no es una factura), pero el nombre de quien la firma se le pone a la ficha de su cuenta
+     (si aún no tiene nombre): así se le reconoce en las listas y su próxima hoja se asocia sola */
+  if(d.hg&&d.emi){
+    let res=null;
+    d.movs.map(apMov).filter(Boolean).forEach(m=>{const t=apTercero(m,apTerMapa());if(!t||t.k==='§BANCO')return;
+      const e=t.e||apTerFicha(t.id);if(e&&!e.n){e.n=d.emi;res={ter:(/^ES\d{22}$/.test(t.k)?'la cuenta '+apIbanFmt(t.k):'«'+t.k+'»')+' queda a nombre de «'+d.emi+'»'};}});
+    return res;
+  }
   if(d.cl!=='fac'||!d.nif||d.nif===S.nif)return null;
   let res=null;
   d.movs.map(apMov).filter(Boolean).forEach(m=>{
@@ -137,7 +145,7 @@ async function apDocsReleer(ids){
     const b=await apDocArchivo(d);if(!b){r.falta++;continue;}
     const info=await apDocLeerPdf(await b.arrayBuffer());
     if(!S.nif&&info.prop)S.nif=info.prop;
-    ['imps','fechas','nifs','lei','cl','emi','nif','tot','nfac','iban','con'].forEach(k=>{d[k]=info[k];});
+    ['imps','fechas','nifs','lei','cl','hg','emi','nif','tot','nfac','iban','con'].forEach(k=>{d[k]=info[k];});
     if(d.movs.length)apDocTrasAsociar(d);
     r.n++;
   }
@@ -167,7 +175,9 @@ function apDocPalabras(t){return[...new Set(norm(t).split(' ').filter(w=>w.lengt
 function apDocCandidatos(d,max){
   const usados=apDocsPorMov(),dia=x=>Date.parse(x+'T12:00:00Z');
   const refs=[...new Set([d.f,...(d.fechas||[]).slice(0,4)].filter(Boolean))].map(dia),t0=d.f?dia(d.f):null;
-  const imps=new Set(d.imps||[]),tot=d.tot||0,pal=apDocPalabras(d.emi||''),ficha=d.nif?S.terceros.find(e=>e.nif===d.nif):null;
+  const imps=new Set(d.imps||[]),tot=d.tot||0,pal=apDocPalabras(d.emi||'');
+  /* la ficha del 347 del proveedor: por su NIF o, sin NIF (hojas de gastos), por su nombre */
+  const ficha=d.nif?S.terceros.find(e=>e.nif===d.nif):d.emi?S.terceros.find(e=>e.n&&norm(e.n)===norm(d.emi)):null;
   return S.movs.filter(m=>!d.movs.includes(m.id)).map(m=>{
     const v=Math.abs(cents(m.imp)),esTot=!!tot&&v===tot,imp=esTot||imps.has(v);
     const t=dia(m.f),dias=refs.length?Math.min(...refs.map(x=>Math.abs(t-x)/864e5)):999;
@@ -180,7 +190,7 @@ function apDocCandidatos(d,max){
 }
 /* Por qué se propone un pago: «mismo importe · misma cuenta · 13 días después» */
 function apDocRazones(x,d){
-  const r=[x.tot?'mismo total':x.imp?'un importe de la factura':'',x.cuenta?'misma cuenta (IBAN)':'',x.ter?'mismo NIF':'',x.nom?'mismo nombre':''].filter(Boolean);
+  const r=[x.tot?(x.uni?'el único pago con ese importe':'mismo total'):x.imp?'un importe de la factura':'',x.cuenta?'misma cuenta (IBAN)':'',x.ter?(d&&d.nif?'mismo NIF':'la cuenta de «'+d.emi+'»'):'',x.nom?'mismo nombre':''].filter(Boolean);
   if(x.dias<999){const dd=Math.round(x.dias);r.push(dd===0?'mismo día':dd+(dd===1?' día':' días')+(d&&d.f?(x.m.f>=d.f?' después':' antes'):''));}
   return r.join(' · ');
 }
@@ -197,7 +207,14 @@ function apDocSugerencia(d){
 function apDocSeguro(d){
   if(d.movs.length||!d.tot)return null;
   const c=apDocCandidatos(d,4).filter(x=>x.tot&&(x.cuenta||x.ter||x.nom)&&x.dias<=120);
-  return c.length===1?c[0]:null;   // el candidato (con sus razones)
+  if(c.length===1)return c[0];   // el candidato (con sus razones)
+  /* una hoja de gastos no trae la cuenta: basta con que sea el ÚNICO pago con ese total, desde la fecha de la hoja y en
+     los 120 días siguientes, y que no tenga ya otro documento */
+  if(d.hg&&!c.length){
+    const t0=d.f||'',u=apDocCandidatos(d,40).filter(x=>x.tot&&x.m.imp<0&&x.dias<=120&&x.m.f>=t0);
+    if(u.length===1&&!apDocsPorMov().has(u[0].m.id))return{...u[0],uni:1};
+  }
+  return null;
 }
 /* ── Descargar un archivo: en claude.ai con la capacidad «downloads»; abriendo el HTML suelto, como una descarga normal ── */
 async function apDescargar(nombre,data){

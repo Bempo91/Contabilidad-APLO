@@ -10,7 +10,7 @@
    - Cuentas: un IBAN («ES12 3001 …») o un número de cuenta de 20 dígitos con sus dígitos de control bien (Caja
      Almendralejo da así algunas transferencias: «TRANSFERENCIA INT / A 3001…», sin «ES» delante) → IBAN.
    Las fotos no se leen (no hay reconocimiento de texto): se rellenan a mano en ✏️. */
-const AP_LEI=6;   // versión del lector: las facturas leídas con una anterior se pueden volver a leer (🔎)
+const AP_LEI=7;   // versión del lector: las facturas leídas con una anterior se pueden volver a leer (🔎)
 const AP_DNI_LETRAS='TRWAGMYFPDXBNJZSQVHLCKE';
 /* NIF, NIE o CIF válido y limpio («01234567L», «X1234567L», «B10123453»), o '' si no lo es */
 function apNifValido(s){
@@ -122,7 +122,7 @@ function apDocNifsPos(s){
 /* Filas que hablan de la propia asociación (por su nombre) */
 function apDocEsPropia(txt){
   const n=norm(txt),o=norm(S&&S.org||'');
-  return /\bAPLO\b|\bA P LO\b|LICENCIA (DE )?OPERACION/.test(n)||(o.length>=4&&o!=='APLO'&&n.includes(o));
+  return /\bAPLO\b|\bA P LO\b|LICENCIA (DE )?OPERACION|PERSONAL CON LICENCIA/.test(n)||(o.length>=4&&o!=='APLO'&&n.includes(o));
 }
 const AP_DOC_DIREC=/^(C|CL|CALLE|AVDA|AV|AVENIDA|PLAZA|PZA|PL|PASEO|PS|PSO|CTRA|CARRETERA|CAMINO|URB|URBANIZACION|POLIGONO|POL|RONDA|TRAVESIA)\b.*\d|^\d{5}\b|^(TLF|TEL|TELF|TELEFONO|MOVIL|FAX|EMAIL|E MAIL|CORREO|WEB|WWW|HTTP)\b|@|^(CP|C P)\b/;
 const AP_DOC_TITULO=/^(FACTURA|FACTURAS|FRA|INVOICE|TICKET|TIQUE|ALBARAN|PRESUPUESTO|RECIBO|JUSTIFICANTE|COMPROBANTE|PROFORMA|ABONO|RECTIFICATIVA|SIMPLIFICADA|ORIGINAL|COPIA|DUPLICADO|DE|SERVICIOS?|N|NO|NUM|NUMERO|FECHA|PAGINA|PAG|CLIENTE|DATOS|EMISOR|PROVEEDOR|DESTINATARIO|NIF|CIF|DNI|NIE|VAT|\d+| )+$/;
@@ -130,7 +130,7 @@ const AP_DOC_TITULO=/^(FACTURA|FACTURAS|FRA|INVOICE|TICKET|TIQUE|ALBARAN|PRESUPU
 function apDocAnalizar(entrada){
   const filas=Array.isArray(entrada)?entrada:String(entrada||'').split('\n').filter(s=>s.trim()).map((s,i)=>({pg:0,y:i*12,fs:10,segs:[{s:s.trim(),x0:0,x1:500,fs:10}],s:s.trim()}));
   const todo=filas.map(f=>f.s).join('\n'),N0=norm(todo);
-  const info={lei:AP_LEI,cl:'',emi:'',nif:'',prop:'',tot:0,ff:'',nfac:'',iban:'',con:'',imps:[],fechas:[],nifs:[]};
+  const info={lei:AP_LEI,cl:'',hg:0,emi:'',nif:'',prop:'',tot:0,ff:'',nfac:'',iban:'',con:'',imps:[],fechas:[],nifs:[]};
   if(!filas.length)return info;
   /* importes y fechas */
   const imps=new Set();filas.forEach(f=>apDocImportes(f.s).forEach(x=>imps.add(x.v)));
@@ -140,6 +140,9 @@ function apDocAnalizar(entrada){
   /* tipo de documento */
   const jus=/\b(JUSTIFICANTE|COMPROBANTE)\b/.test(N0)&&/\b(ORDENANTE|BENEFICIARIO)\b/.test(N0);
   info.cl=jus?'jus':/\b(FACTURA|FRA|INVOICE)\b/.test(N0)?'fac':/\b(JUSTIFICANTE|COMPROBANTE|RECIBO|TICKET|TIQUE|ORDEN DE TRANSFERENCIA)\b/.test(N0)?'jus':'';
+  /* HOJA DE GASTOS (la que rellena un miembro para que le devuelvan lo que adelantó: kilómetros, comidas, hotel…): es un
+     justificante (no va al 347); quien la firma va en «D.:» o «Nombre:» y para qué, en «Objeto del gasto» o «Motivo» */
+  if(/\b(HOJA|NOTA|LIQUIDACION|RELACION|PARTE)( DE)?( JUSTIFICACION| LIQUIDACION)?( DE)? GASTOS\b/.test(N0)){info.cl='jus';info.hg=1;}
   /* el valor de una etiqueta: en el trozo de la etiqueta (detrás de ella) y los de su derecha; si no hay, en la fila
      de debajo, en el trozo que cae bajo la etiqueta */
   const valor=(i,re,saca)=>{
@@ -196,6 +199,13 @@ function apDocAnalizar(entrada){
   if(S&&S.nif&&info.nifs.includes(S.nif))info.prop=S.nif;
   const otro=nifFila.find(x=>!propias.has(x.n));
   if(info.cl!=='jus'&&otro){info.nif=otro.n;info.emi=apDocNombreJunto(filas,otro.i,otro.n);}
+  if(info.hg){
+    const lb=/^(D|DA|DNA|DON|DONA|NOMBRE|SOLICITANTE|INTERESADO|PERCEPTOR|BENEFICIARIO|EMPLEADO|TRABAJADOR)\b/;
+    for(let i=0;i<filas.length&&!info.emi;i++)if(lb.test(norm(filas[i].s))){const v=valor(i,lb,t=>{const x=t.split('   ').map(apDocLimpiaNombre).find(Boolean);return x&&!apDocEsPropia(x)?[x]:[];});if(v.length)info.emi=v[0];}   // el nombre puede ir en otra casilla
+    const lo=/\b(OBJETO|MOTIVO|FINALIDAD)( DEL (GASTO|VIAJE|DESPLAZAMIENTO))?\b/;let obj='';
+    for(let i=0;i<filas.length&&!obj;i++)if(lo.test(norm(filas[i].s))){const v=valor(i,lo,t=>{const x=t.split('   ').map(apDocLimpiaCon).find(x=>/[A-Za-zÁÉÍÓÚÑáéíóúñ]{3}/.test(x));return x?[x]:[];});if(v.length)obj=v[0];}
+    info.con='Hoja de gastos'+(obj?' · '+obj:'');   // «HOJA GASTOS» lo lee el filtro de serie de las hojas de gastos
+  }
   if(!info.emi){
     const lb=info.cl==='jus'?/\b(BENEFICIARIO|DESTINATARIO|A FAVOR DE)\b/:/\b(EMISOR|PROVEEDOR|RAZON SOCIAL)\b/;
     for(let i=0;i<filas.length&&!info.emi;i++)if(lb.test(norm(filas[i].s))){const v=valor(i,lb,t=>{const x=apDocLimpiaNombre(t.split('   ')[0]);return x?[x]:[];});if(v.length)info.emi=v[0];}

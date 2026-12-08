@@ -98,3 +98,28 @@ function apSugerir(m){
   if(!toks.length)return norm(m.con).split(' ').filter(t=>t&&!/^[0-9]+$/.test(t)).slice(0,2).join(' ');
   return toks.slice(0,3).join(' ');   // hasta tres palabras: «RTE HUERTA EXTREM», «HOTEL ATOCHA», nombre y apellidos de un Bizum
 }
+/* PROPUESTAS APRENDIDAS: para los movimientos sin clasificar, mira a quién van (su identificador de tercero: el IBAN o
+   el nombre del comercio, apTerceroAuto) y cómo se clasificaron los demás movimientos con ese mismo tercero y signo
+   (a mano, con filtros, con facturas o por las notas escritas en el PDF). Así, las notas del tesorero anterior sobre
+   unos años sirven para los años sin notas: si a una cuenta se le pagaron siempre calendarios, el pago nuevo a esa
+   cuenta también lo es. Devuelve [{k, ter (nombre), cat (el concepto más repetido), veces, de, otros:[[cat,n]…],
+   notas:[…], pend:[movimientos sin clasificar], txt (texto del filtro), signo}]. Nada cambia hasta que el usuario acepta. */
+let AP_PROP_NO=new Set();   // propuestas descartadas («No») en esta sesión
+function apPropuestas(){
+  const g=new Map(),mp=apTerMapa();
+  S.movs.forEach(m=>{
+    const a=apTerceroAuto(m);if(!a||a.k==='§BANCO'||!m.imp)return;
+    const s=m.imp<0?'g':'i',k=a.k+'|'+s;
+    if(!g.has(k))g.set(k,{k,ik:a.k,signo:s,hechos:[],pend:[],m});
+    const x=g.get(k);if(m.cat)x.hechos.push(m);else if(!m.man)x.pend.push(m);
+  });
+  const out=[];
+  g.forEach(x=>{
+    if(!x.pend.length||!x.hechos.length||AP_PROP_NO.has(x.k))return;
+    const cu=new Map();x.hechos.forEach(m=>cu.set(m.cat,(cu.get(m.cat)||0)+1));
+    const orden=[...cu].sort((a,b)=>b[1]-a[1]),[cat,veces]=orden[0];
+    const notas=[...new Set(x.hechos.filter(m=>m.cat===cat).map(m=>apObsUtil(m)||m.des||'').filter(Boolean))].slice(0,3);
+    out.push({k:x.k,ter:apTercero(x.m,mp).n,cat,veces,de:x.hechos.length,otros:orden.slice(1),notas,pend:x.pend.sort(apCrono),txt:x.ik,signo:x.signo});
+  });
+  return out.sort((a,b)=>b.pend.length-a.pend.length||Math.abs(b.pend.reduce((s,m)=>s+m.imp,0))-Math.abs(a.pend.reduce((s,m)=>s+m.imp,0)));
+}

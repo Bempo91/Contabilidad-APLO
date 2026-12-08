@@ -63,6 +63,11 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    filtros leen también `des` (en «todo»): al cambiarla, el movimiento se vuelve a clasificar si no está puesto a mano.
    La columna «Notas» enseña la del extracto (🖍️ `m.obs`, la escrita sobre el PDF, `apObsUtil`) y la del usuario
    (📝 `m.nota`, que se escribe pulsando en la celda; los filtros no la leen). En la fila: Intro guarda, Esc deshace.
+   **💡 Propuestas aprendidas** (rev8, `apPropuestas` en `filtros_motor.js`, se ven en Movimientos): para lo sin
+   clasificar, mira a quién va (`apTerceroAuto`: IBAN o comercio, y el signo) y cómo se clasificó lo demás de ese mismo
+   tercero (a mano, filtros, facturas o las notas del PDF). Así las notas de 2022-2024 sirven para 2025 en adelante. Si
+   siempre fue igual → «🪄 Crear el filtro» (ventana del filtro, con su vista previa); si fue de varias cosas → «✋ Ponerlos
+   ahí» solo para los pendientes (un filtro cambiaría los otros). «No» las oculta en esa sesión (`AP_PROP_NO`).
 5. **🎯 Presupuesto** (`src/pestanas/presupuesto.js`): lo que aprueba la asamblea para cada año, por partida
    (`S.presu = {'2026': {idPartida: euros}}`), comparado con lo real: ejecutado, lo que queda y una barra con una
    rayita en la parte del año que ha pasado (dorado si un gasto va por delante; rojo si se pasa). «📋 Copiar el de
@@ -88,6 +93,13 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
      punto también), IBAN donde se paga (`iban`) y concepto (`con`). El NIF de la asociación (`S.nif`, en Ajustes) no
      es el del proveedor: si está vacío, se apunta solo con el que va junto al nombre de la asociación. `lei` = versión
      del lector (`AP_LEI`): las leídas con una anterior se vuelven a leer con «🔎 Leerlas ahora».
+   - **Hojas de gastos** (rev8, `hg`=1, `AP_LEI` 7): «HOJA DE (JUSTIFICACIÓN DE) GASTOS», «NOTA/LIQUIDACIÓN DE GASTOS»… Son
+     justificantes (`cl` `jus`, no van al 347); `emi` = quien la firma («D.:», «Nombre:»…, que puede ir en otra casilla),
+     `con` = «Hoja de gastos · <Objeto del gasto / Motivo>» (así la lee el filtro de serie s26 → Hojas de gastos de viaje).
+     No traen cuenta: se asocian solas si hay UN ÚNICO pago con ese total desde la fecha de la hoja y en 120 días
+     (`apDocSeguro`, razón «el único pago con ese importe»). Al asociarla, la ficha del 347 de esa cuenta toma el nombre de
+     quien firma (si no tenía), y con eso su próxima hoja también encaja por la cuenta (`apDocCandidatos`: ficha por NIF
+     o, sin NIF, por nombre).
    - **Casar con el pago** (`apDocCandidatos`): mismo total, misma cuenta (un número de cuenta de 20 dígitos sin IBAN,
      como «TRANSFERENCIA INT / A 3001…», cuenta como su IBAN: `apCccIban`, `apCuentasEnTexto`), mismo NIF (ficha del
      tercero), mismo nombre (sin palabras genéricas como HOTEL o RESTAURANTE) y cercanía de fechas. Si uno encaja
@@ -189,6 +201,7 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   el filtro s22 (`AP_PALABRAS_REV6`: «OBSEQUIO NAVIDENO»…) y, en las fichas del 347, el IBAN de los pagos con número de
   cuenta de 20 dígitos (antes se identificaban por su nombre: `apTerceroAuto(m,true)`). **rev7** (`S.mig.rev7`): solo
   el aviso de la novedad (descripción propia `m.des` y columna «Notas»; `des` solo existe si el usuario la escribe).
+  **rev8** (`S.mig.rev8`): solo el aviso de las propuestas aprendidas (si hay alguna). Los documentos ganan `hg`.
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s26`, el último es s26): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
