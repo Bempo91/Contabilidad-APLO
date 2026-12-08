@@ -12,7 +12,13 @@ const AP_CAR={h:null,ok:false,datosNuevos:null,hcache:new Map(),en:new Map(),err
 const AP_CAR_FACT='Facturas',AP_CAR_QUIT='Quitadas',AP_CAR_DATOS='contabilidad_aplo_datos.json';
 /* Abierta como archivo (no dentro de claude.ai) pero en un navegador que no deja elegir carpetas (Firefox, Safari…) */
 function apCarNavegadorNo(){let top=false;try{top=window.self===window.top;}catch(_){}return top&&typeof window.showDirectoryPicker!=='function';}
-const AP_CAR_CHROME='este navegador no deja que una página guarde en tus carpetas: ábrela con <b>Chrome o Edge</b> (botón derecho sobre el archivo de la app › «Abrir con» › Google Chrome o Microsoft Edge)';
+/* Cómo conseguir que el navegador deje elegir la carpeta. Brave la trae apagada de serie (por privacidad): se enciende
+   en brave://flags (File System Access API). Firefox y Safari no la tienen. */
+function apCarEsBrave(){return!!(navigator.brave&&typeof navigator.brave.isBrave==='function');}
+function apCarChrome(){
+  if(apCarEsBrave())return'<b>Brave</b> trae apagada de serie la opción que deja guardar en carpetas. Para encenderla (solo una vez): copia <span class="mono">brave://flags/#file-system-access-api</span> en la barra de direcciones, pon «<b>File System Access API</b>» en <b>Enabled</b> y pulsa «Relaunch» (Brave se reinicia). Después vuelve a abrir la app y elige la carpeta. O ábrela con Chrome o Edge';
+  return'este navegador no deja que una página guarde en tus carpetas: ábrela con <b>Chrome o Edge</b> (botón derecho sobre el archivo de la app › «Abrir con»)';
+}
 function apCarPosible(){let top=false;try{top=window.self===window.top;}catch(_){}return top&&typeof window.showDirectoryPicker==='function';}
 function apCarIdb(){
   return new Promise((res,rej)=>{try{const q=indexedDB.open('ap_carpeta',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}catch(e){rej(e);}});
@@ -38,7 +44,7 @@ async function apCarpetaUsar(h){
   return apCarpetaOrdenar();
 }
 async function apCarpetaElegir(){
-  if(!apCarPosible()){toast('Para elegir una carpeta abre la app desde tu ordenador con Chrome o Edge',false,6000);return;}
+  if(!apCarPosible()){toast(apCarEsBrave()&&apCarNavegadorNo()?'En Brave hay que encender antes la opción «File System Access API» en brave://flags (lo explica el aviso de 📎 Facturas)':'Para elegir una carpeta abre la app desde tu ordenador con Chrome o Edge',false,9000);return;}
   let h;
   try{h=await window.showDirectoryPicker({id:'aplo-tesoreria',mode:'readwrite',startIn:'documents'});}
   catch(e){if(!e||e.name!=='AbortError')toast('No se ha podido usar esa carpeta'+(e&&e.message?': '+e.message:''),false);return;}
@@ -184,8 +190,8 @@ function apCarpetaHTML(){
  └ 📁 ${AP_CAR_FACT}
     └ 📁 2026${S.carOrden==='a'?'':'\n       └ 📁 Viajes y representación'}
 ${S.carOrden==='a'?'       ':'          '}└ 📄 2026-003 HOTEL ATOCHA 142,50 €.pdf</pre>`;
-  if(!apCarPosible())return`<p class="mtext">📁 <b>Carpeta de la tesorería</b>: para tener la app, los datos y las facturas ordenadas en subcarpetas en tu ordenador o en Google Drive, guarda la app (<b>${esc(apNombreApp())}</b>) en esa carpeta y ábrela desde el ordenador con <b>Chrome o Edge</b>. Desde ahí podrás elegir la carpeta${apCarNavegadorNo()?': '+AP_CAR_CHROME:' (aquí, dentro de claude.ai, el navegador no lo permite)'}. Mientras tanto, «📦 Descargar todas (ZIP)» te da las facturas con el mismo orden.</p>`;
-  if(!AP_CAR.h)return`<p class="mtext" style="margin-bottom:8px">📁 <b>Carpeta de la tesorería</b>: elige una carpeta de tu ordenador o de Google Drive (con «Google Drive para ordenador» aparece como una unidad más, por ejemplo «G:\\Mi unidad\\APLO\\02. Tesorería y contabilidad») y la app guardará en ella los datos y cada factura, ordenada en subcarpetas:</p>${ej}
+  if(!apCarPosible())return`<p class="mtext">📁 <b>Carpeta de la tesorería</b>: para tener la app, los datos y las facturas ordenadas en subcarpetas en tu ordenador o en Google Drive, guarda la app (<b>${esc(apNombreApp())}</b>) en esa carpeta y ábrela desde el ordenador con <b>Chrome o Edge</b>. Desde ahí podrás elegir la carpeta${apCarNavegadorNo()?': '+apCarChrome():' (aquí, dentro de claude.ai, el navegador no lo permite)'}. Mientras tanto, «📦 Descargar todas (ZIP)» te da las facturas con el mismo orden.</p>`;
+  if(!AP_CAR.h)return`<p class="mtext" style="margin-bottom:8px">📁 <b>Carpeta de la tesorería</b>: elige una carpeta de tu ordenador o de Google Drive (con «Google Drive para ordenador» aparece como una unidad más, por ejemplo «G:\\Mi unidad\\APLO\\02. Tesorería y contabilidad») — una carpeta, no la unidad entera: el navegador no deja usar «C:\\» ni «G:\\», sí por ejemplo «C:\\APLO\\Tesorería» — y la app guardará en ella los datos y cada factura, ordenada en subcarpetas:</p>${ej}
     <div class="factions" style="justify-content:flex-start;margin-top:8px"><button class="btn bp-btn" id="car-elegir" onclick="apCarpetaElegir()">📁 Elegir la carpeta de la tesorería</button></div>`;
   if(!AP_CAR.ok)return`<p class="mtext">📁 Carpeta de la tesorería: <b>«${esc(AP_CAR.h.name)}»</b> (desconectada: el navegador pide permiso cada vez que abres la app).</p>
     <div class="factions" style="justify-content:flex-start;margin-top:8px"><button class="btn bp-btn" onclick="apCarpetaConectar()">Conectar</button><button class="btn btn-sm" onclick="apCarpetaElegir()">Elegir otra</button><button class="btn btn-sm" onclick="apCarpetaOlvidar()">Dejar de usarla</button></div>`;

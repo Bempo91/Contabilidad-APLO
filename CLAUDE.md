@@ -244,8 +244,11 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   migración; los documentos ganan `esc`, `ocr` y `man` (y `AP_LEI` 8 vuelve a leer las facturas antiguas). **rev12**: sin
   migración; avisos claros de que, sin carpeta elegida, las facturas están solo en el navegador (`#doc-alm` y
   `apDocCarTexto`, con el botón «📁 Elegir la carpeta de la app») y, si el navegador no deja elegir carpetas
-  (`apCarNavegadorNo`: abierta como archivo en Firefox, Safari…), que la abra con Chrome o Edge (`AP_CAR_CHROME`). **rev13**: sin migración
-  (los pagos más cercanos a la fecha de la factura, en ✏️).
+  (`apCarNavegadorNo`: abierta como archivo en Firefox, Safari…), que la abra con Chrome o Edge (`apCarChrome()`). **rev13**: sin migración
+  (los pagos más cercanos a la fecha de la factura, en ✏️). **rev14**: sin migración; en **Brave** (`apCarEsBrave`:
+  `navigator.brave`), que trae apagada la File System Access API, los avisos explican cómo encenderla
+  (`brave://flags/#file-system-access-api` → Enabled → Relaunch: `apCarChrome()`), y se avisa de que la raíz de una
+  unidad («C:\», «G:\») no se puede elegir (Chromium la bloquea): una carpeta dentro.
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue

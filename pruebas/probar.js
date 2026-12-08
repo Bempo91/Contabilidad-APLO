@@ -623,6 +623,11 @@ async function main(){
     const e2=await pag.evaluate(()=>{const d=S.docs[1];return{d:[d.esc,d.ocr,d.tot,d.movs.length,d.lei],res:document.getElementById('doc-res').innerText,id:d.id};});
     ok(JSON.stringify(e2.d)==='[1,0,0,0,0]'&&e2.res.includes('no se ha podido leer'),'si no se puede leer el escaneo, queda sin datos y lo dice (escribe tú los datos) '+JSON.stringify(e2.d));
     ok(await pag.evaluate(()=>!apDocsPorLeer().length),'en esta sesión no vuelve a salir en «facturas por leer»');
+    /* 2b. en Brave (que trae apagada la opción de guardar en carpetas) explica cómo encenderla */
+    const brave=await pag.evaluate(async()=>{const sdp=window.showDirectoryPicker;Object.defineProperty(navigator,'brave',{value:{isBrave:async()=>true},configurable:true});window.showDirectoryPicker=undefined;
+      goTab('docs');await new Promise(r=>setTimeout(r,300));const t=document.getElementById('doc-alm').innerText;
+      delete navigator.brave;window.showDirectoryPicker=sdp;goTab('docs');return t;});
+    ok(brave.includes('brave://flags/#file-system-access-api')&&brave.includes('Enabled'),'en Brave, explica cómo encender la opción de guardar en carpetas');
     /* 3. mientras escribes el total (y la nota) en ✏️, abajo salen los pagos que encajan */
     await pag.evaluate(id=>apDocModal(id),e2.id);
     ok((await pag.innerText('#dc-cand')).includes('Escribe el total'),'sin datos, pide el total y la fecha');
