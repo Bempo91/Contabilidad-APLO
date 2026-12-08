@@ -156,6 +156,9 @@ ul.doc-movs li{display:flex;align-items:center;justify-content:space-between;gap
 .ico-btn.doc-on sup{font-size:9px;margin-left:1px}
 @media(max-width:720px){.doc-cab{flex-direction:column}.doc-mini{width:100%}}
 
+/* Carpeta de la tesorería */
+pre.car-arbol{font-family:var(--fmono);font-size:12px;line-height:1.55;color:var(--tx2);background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre}
+
 /* Ajustes */
 .cat-tbl td.c347{text-align:center}
 .cat-tbl td.c347 input{width:16px;height:16px;accent-color:var(--gold)}

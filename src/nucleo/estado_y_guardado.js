@@ -3,7 +3,8 @@
      cats:[{id,p,n,t}] (los conceptos; t se copia de su partida), reglas:[…], movs:[…], lotes:[…],
      presu:{'2026':{idPartida:euros}} (presupuesto de cada año por partida),
      terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js),
-     docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte), nid, mig:{} }
+     docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte),
+     carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      obs (observaciones), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
      div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
@@ -12,7 +13,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev3';const AP_DATE='02-12-2026';
+const AP_VER='rev4';const AP_DATE='08-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -29,7 +30,7 @@ function apNuevo(){
   /* mismo orden de campos que apNorm (si no, la copia guardada y la abierta no serían idénticas) */
   const o={v:1,org:'APLO',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
-    movs:[],lotes:[],presu:{},terceros:[],docs:[],nid:100,mig:{}};
+    movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -51,7 +52,7 @@ function apNorm(d){
     movs:Array.isArray(d.movs)?d.movs:[],lotes:Array.isArray(d.lotes)?d.lotes:[],
     presu:d.presu&&typeof d.presu==='object'&&!Array.isArray(d.presu)?d.presu:{},
     terceros:Array.isArray(d.terceros)?d.terceros:[],
-    docs:Array.isArray(d.docs)?d.docs:[],
+    docs:Array.isArray(d.docs)?d.docs:[],carOrden:d.carOrden==='a'?'a':'ap',
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
   o.docs.forEach(x=>{x.movs=Array.isArray(x.movs)?x.movs:[];x.nota=x.nota||'';x.num=String(x.num||'');x.imps=Array.isArray(x.imps)?x.imps:[];x.fechas=Array.isArray(x.fechas)?x.fechas:[];x.nifs=Array.isArray(x.nifs)?x.nifs:[];});
   o.terceros.forEach(x=>{x.claves=Array.isArray(x.claves)?x.claves:[];x.n=x.n||'';x.nif=x.nif||'';x.no=x.no?1:0;x.mot=x.mot||'';});
@@ -100,13 +101,19 @@ function apMigraciones(){
     S.mig.rev3=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'📎 Novedad: pestaña «Facturas» para guardar los PDF de las facturas y asociarlos a sus pagos';
   }
+  /* rev4 · Carpeta de la tesorería: cómo se ordenan las facturas en subcarpetas (por año y partida, de entrada) */
+  if(!S.mig.rev4){
+    if(S.carOrden!=='a')S.carOrden='ap';
+    S.mig.rev4=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'📁 Novedad: elige una carpeta de tu ordenador u OneDrive (en ⚙️ Ajustes o 📎 Facturas) y la app guardará allí los datos y las facturas ordenadas';
+  }
   return hubo;
 }
 function apState(){return JSON.stringify(S);}
 function stor(){
   try{localStorage.setItem(AP_LS,apState());}catch(e){toast('No se pudo guardar en el navegador (almacenamiento lleno)',false);}
   try{localStorage.setItem('ap_ts',apAhora());}catch(e){}
-  updTs();updDirty();renderNav();
+  updTs();updDirty();renderNav();apCarpetaOrdenarPronto();
 }
 function updTs(){const e=document.getElementById('ts');if(!e)return;let t='';try{t=localStorage.getItem('ap_ts')||'';}catch(_){}e.textContent=t?'Último cambio: '+t:'';}
 
@@ -157,6 +164,8 @@ function apDownload(json,nombre){
 /* Guarda la copia: 1) Chrome/Edge: archivo elegido (se recuerda) · 2) visor de artefactos · 3) descarga normal */
 async function apSaveFile(forcePick){
   const json=JSON.stringify(apBackupPayload(),null,1);
+  /* con la carpeta de la tesorería conectada, los datos se guardan en ella */
+  if(AP_CAR.ok&&!forcePick){try{await apCarGuardarDatos(json);return{ok:true,via:'carpeta',name:AP_CAR.h.name};}catch(e){console.warn('Carpeta:',e);}}
   if(typeof window.showSaveFilePicker==='function'){
     let h=forcePick?null:(AP_FILE_HANDLE||await apHandleGet());
     for(let i=0;i<2;i++){
@@ -195,6 +204,7 @@ function apSave(ev){
     AP_SAVING=false;AP_FILE_PENDING=!r.ok;updDirty();
     let msg;
     if(!okLocal)msg='No se pudo fijar el punto de restauración (almacenamiento del navegador lleno)';
+    else if(r.ok&&r.via==='carpeta')msg='💾 Guardado en tu carpeta «'+r.name+'» ('+AP_CAR_DATOS+')';
     else if(r.ok&&r.via==='file')msg='💾 Guardado · archivo «'+r.name+'» actualizado';
     else if(r.ok)msg='💾 Guardado · copia descargada ('+r.name+')';
     else if(r.cancelled)msg='Guardado en el navegador, pero NO se guardó el archivo (cancelado). Pulsa Guardar otra vez';

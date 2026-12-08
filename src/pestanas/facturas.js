@@ -31,14 +31,17 @@ function renderFacturas(){
     </div>
     ${docs.length?`<div class="tbl-wrap"><table class="doc-tbl"><thead><tr><th>Nº</th><th>Documento</th><th>Fecha</th><th>Pago</th><th></th></tr></thead><tbody>${docs.map(d=>apFilaDoc(d)).join('')}</tbody></table></div>`
       :`<div class="note">${S.docs.length?'No hay facturas con estos filtros.':'Todavía no hay ninguna factura. Arrástralas al recuadro de arriba o, en 📋 Movimientos, pulsa 📎 en un pago.'}</div>`}
-    <details class="card"><summary class="tbl-hd" style="cursor:pointer"><h3>Copia de las facturas y más opciones</h3></summary><div class="card-bd">
-      <p class="mtext" style="margin-bottom:10px">Los PDF no van dentro de la copia 💾 (pesarían mucho): descárgalos de vez en cuando en un ZIP. Sale ordenado por año y número («2026/2026-003 HOTEL ATOCHA 142,50 €.pdf»), así que también sirve para la gestoría o para subirlo a Drive. Con «Recuperar» se vuelven a meter en la app (por ejemplo, en otro ordenador después de abrir la copia 💾).</p>
+    <details class="card"${AP_CAR.ok?'':' open'}><summary class="tbl-hd" style="cursor:pointer"><h3>📁 Carpeta de la tesorería y copia de las facturas</h3></summary><div class="card-bd">
+      ${apCarpetaHTML()}
+      <div class="stitle">Copia en un ZIP</div>
+      <p class="mtext" style="margin-bottom:10px">Los PDF no van dentro de la copia 💾 (pesarían mucho). El ZIP sale con el mismo orden que la carpeta («2026/Viajes y representación/2026-003 HOTEL ATOCHA 142,50 €.pdf»): sirve de copia de seguridad, para la gestoría o para subirlo a Drive. Con «Recuperar» se vuelven a meter en la app (por ejemplo, en otro ordenador después de abrir la copia 💾).</p>
       <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn" id="doc-zip-btn" onclick="apDocsZipDescargar()" ${S.docs.length?'':'disabled'}>📦 Descargar todas (ZIP)</button><button class="btn" onclick="document.getElementById('doc-zip').click()">📂 Recuperar de un ZIP</button><button class="btn btn-sm" onclick="apDocsLimpiar()">🧹 Liberar espacio</button></div></div></details>`;
   const d=document.getElementById('doc-drop');
   ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('on');}));
   ['dragleave','drop'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove('on');}));
   d.addEventListener('drop',e=>{const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length)apDocsSubir(fs);});
   apAssets().then(as=>{const el=document.getElementById('doc-alm');if(!el)return;
+    if(AP_CAR.ok){el.className='note ok';el.innerHTML='📁 Las facturas se guardan en tu carpeta <b>«'+esc(AP_CAR.h.name)+'»</b>, ordenadas por año'+(S.carOrden==='a'?'':' y partida')+' en «'+AP_CAR_FACT+'» (y una copia en el navegador). Si cambias el pago o la partida de una, se mueve sola.';return;}
     el.className='note '+(as?'ok':'');
     el.innerHTML=as?'☁️ Las facturas se guardan en <b>claude.ai</b>, junto a esta app: no se pierden aunque borres el navegador y las ves desde cualquier ordenador. Aun así, descarga el ZIP de vez en cuando (abajo).'
       :'💻 Las facturas se guardan en <b>este navegador</b>. Descarga el ZIP de vez en cuando (abajo): si se borra el navegador, con él las recuperas.';});

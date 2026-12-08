@@ -85,6 +85,18 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    - **📦 ZIP** (escrito y leído por la propia app, sin comprimir): «AAAA/AAAA-NNN Tercero importe.pdf» y
      `facturas_aplo.json` (id, nº, archivo), que sirve para devolver cada archivo a su factura con «📂 Recuperar de un
      ZIP» (también lee ZIP comprimidos si el navegador tiene `DecompressionStream`).
+   - **📁 Carpeta de la tesorería** (`src/nucleo/carpeta.js`): una carpeta del ordenador o de OneDrive que el usuario
+     elige con «📁 Elegir la carpeta de la tesorería» (Ajustes o Facturas). Solo con Chrome o Edge y la app abierta
+     como archivo desde el ordenador (`showDirectoryPicker`; dentro de claude.ai no se puede). La app guarda allí
+     `contabilidad_aplo_datos.json` (💾 Guardar) y cada factura en `Facturas/AAAA/Partida/AAAA-NNN Tercero importe.pdf`
+     (`S.carOrden`: `'ap'` año y partida, `'a'` solo año; el ZIP usa el mismo orden, `apDocNombreZip`). Cada archivo se
+     reconoce por el nº al principio del nombre (y su huella): `apCarpetaOrdenar` (se lanza sola tras cada cambio, desde
+     `stor()`) copia lo que falta, mueve lo que cambió de pago o partida, pasa a `Facturas/Quitadas` lo que ya no está en
+     la lista y quita las subcarpetas vacías; nunca borra nada que no haya movido. El navegador guarda también su copia
+     (IndexedDB) y la carpeta es el último recurso para leer (`apDocArchivo`). El acceso se recuerda (IndexedDB
+     `ap_carpeta`) pero el navegador pide permiso en cada sesión: aviso «Conectar» arriba (`apBannerCarpeta`). Si la
+     copia de datos de la carpeta es más nueva que el último guardado de este navegador (otro ordenador con OneDrive),
+     ofrece abrirla. Las pruebas la simulan con el almacén privado del navegador (OPFS), sirviendo la app por http.
    - Nunca se borra un archivo guardado sin que el usuario lo pida: «Quitar» solo saca la factura de la lista (así
      ↩️ Deshacer funciona) y «🧹 Liberar espacio» borra los archivos del navegador que ya no son de ninguna factura
      y, de claude.ai, solo los de facturas quitadas en ese mismo navegador (`ap_docs_quitados`), porque en otro
@@ -100,7 +112,8 @@ src/orden.txt      orden de montaje de las piezas (¡importa!)
 src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
 src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
-                   filtros, terceros (Modelo 347), documentos (facturas: almacén, lectura del PDF, ZIP), navegación,
+                   filtros, terceros (Modelo 347), documentos (facturas: almacén, lectura del PDF, ZIP), carpeta de
+                   la tesorería, navegación,
                    gráfico de columnas, datos de ejemplo, arranque
 src/pestanas/      resumen, movimientos, facturas, presupuesto, modelo347, importar/ (leer archivo, entender el
                    extracto, PDF, pestaña), filtros, ajustes
@@ -143,7 +156,7 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   (se anota en `S.mig`); se ejecuta al cargar y al abrir una copia. Los campos de `apNuevo` van en el mismo orden
   que los de `apNorm` (si no, una copia abierta no sería idéntica a la guardada). Migraciones hechas: **rev2**
   (`S.mig.rev2`): `n347` en cada partida (según `AP_NO347`), `S.presu` y `S.terceros`. **rev3** (`S.mig.rev3`):
-  `S.docs` (facturas).
+  `S.docs` (facturas). **rev4** (`S.mig.rev4`): `S.carOrden` (`'ap'`).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s26`, el último es s26): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -165,8 +178,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
    ejemplo y un extracto INVENTADO con el formato del PDF de Caja Almendralejo (lo imprime Chromium), con
    comprobaciones concretas de cifras por partida y concepto, cuadre, repetidos, filtros por IBAN, notas del PDF,
    apuntes a mano, extraordinarios, copia, deshacer, Ajustes, presupuesto, Modelo 347 y facturas (PDF inventados:
-   pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); la actualización desde la
-   rev. 1; y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
+   pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); la carpeta de la tesorería
+   (simulada); la actualización desde la rev. 1; y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
    «HTML suelto» (IndexedDB): el almacén de claude.ai (`assets`) no se puede probar aquí.
    - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
      `node pruebas/probar.js --actualizar`; cualquier otra es un fallo que hay que arreglar.

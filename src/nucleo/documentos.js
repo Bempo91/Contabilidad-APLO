@@ -6,6 +6,7 @@
    · En la app de claude.ai, en el almacén de archivos del artefacto (capacidad «assets»): dura aunque se borre el
      navegador y se ve desde cualquier ordenador.
    · Abriendo el archivo HTML suelto (o si ese almacén no está), en el IndexedDB de este navegador.
+   · Y si hay una CARPETA DE LA TESORERÍA conectada (src/nucleo/carpeta.js), además en ella, ordenada en subcarpetas.
    «📦 Descargar todas (ZIP)» las empaqueta ordenadas por año y número, con una lista (facturas_aplo.json) que sirve
    para recuperarlas con «📂 Recuperar de un ZIP». Nunca se borra un archivo guardado sin que el usuario lo pida
    (🧹 Liberar espacio), así Deshacer no deja facturas sin su PDF. */
@@ -32,18 +33,22 @@ async function apIdb(modo,fn){
   const db=await apIdbDocs();
   return new Promise((res,rej)=>{const t=db.transaction('f',modo),q=fn(t.objectStore('f'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});
 }
-/* Guarda el archivo de un documento: primero en claude.ai; si no se puede, en este navegador. Devuelve 'nube' o 'local' */
+/* Guarda el archivo de un documento: primero en claude.ai; si no se puede, en este navegador; y además en la carpeta
+   de la tesorería, si está conectada. Devuelve 'nube' o 'local' */
 async function apDocGuardarArchivo(d,buf){
+  let donde='local';
   const as=await apAssets();
   if(as&&d.tipo){
-    try{const r=await as.upload(new Blob([buf],{type:d.tipo}),{type:d.tipo});d.a=r.id;return'nube';}
+    try{const r=await as.upload(new Blob([buf],{type:d.tipo}),{type:d.tipo});d.a=r.id;donde='nube';}
     catch(e){console.warn('No se pudo guardar en claude.ai:',e&&e.code);}
   }
-  await apIdb('readwrite',st=>st.put({t:d.tipo,b:buf.slice(0)},d.id));
-  d.loc=1;return'local';
+  if(donde==='local'){await apIdb('readwrite',st=>st.put({t:d.tipo,b:buf.slice(0)},d.id));d.loc=1;}
+  if(AP_CAR.ok){try{await apCarEscribir(apDocRutaCarpeta(d),buf.slice(0));}catch(e){console.warn('No se pudo guardar en la carpeta:',e);}}
+  return donde;
 }
-/* El archivo de un documento (Blob) o null si no está en este navegador ni en claude.ai */
-async function apDocArchivo(d){
+/* El archivo de un documento (Blob) o null: del navegador o de claude.ai y, si no, de la carpeta de la tesorería */
+async function apDocArchivo(d){return(await apDocArchivoGuardado(d))||(await apCarArchivoDoc(d));}
+async function apDocArchivoGuardado(d){
   if(d.loc){try{const r=await apIdb('readonly',st=>st.get(d.id));if(r&&r.b)return new Blob([r.b],{type:r.t||d.tipo});}catch(_){}}
   if(d.a){try{const r=await fetch('/_blob/'+d.a);if(r.ok)return await r.blob();}catch(_){}}
   return null;
@@ -134,13 +139,19 @@ async function apDescargar(nombre,data){
     document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(()=>URL.revokeObjectURL(a.href),8000);return true;
   }catch(e){toast('No se pudo descargar «'+nombre+'»',false);return false;}
 }
-/* Nombre ordenado de un documento: «2026/2026-003 HOTEL ATOCHA 142,50 €.pdf». Quién: el nombre del tercero; si es
-   solo una cuenta sin nombre, la nota, el concepto del pago o, por último, el nombre del archivo */
+/* Nombre ordenado de un documento: «2026/Viajes y representación/2026-003 HOTEL ATOCHA 142,50 €.pdf» (con
+   S.carOrden 'a', sin la partida). Quién: el nombre del tercero; si es solo una cuenta sin nombre, la nota, el
+   concepto del pago o, por último, el nombre del archivo. Lo usan el ZIP y la carpeta de la tesorería. */
+function apDocCarpeta(d){
+  const y=apDocAnio(d)||'Sin fecha';if(S.carOrden==='a')return y;
+  const m=d.movs.map(apMov).find(Boolean),p=m?apParDe(m.cat):null;
+  return y+'/'+apNomArchivo(!m?'Sin asociar':p?p.n:'Sin clasificar');
+}
 function apDocNombreZip(d){
   const mp=apTerMapa(),m=d.movs.map(apMov).find(Boolean),t=m?apTercero(m,mp):null,c=m&&apCat(m.cat);
   const quien=(t&&t.n&&!/^Cuenta ES/.test(t.n)&&t.k!=='§BANCO'?t.n:d.nota||(c?c.n:'')||String(d.nom).replace(/\.[a-z0-9]+$/i,'')).slice(0,50);
   const imp=m?' '+N(Math.abs(m.imp),2)+' €':'';
-  return(apDocAnio(d)||'sin fecha')+'/'+(d.num+' '+quien+imp).replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim()+'.'+apDocExt(d);
+  return apDocCarpeta(d)+'/'+apNomArchivo(d.num+' '+quien+imp)+'.'+apDocExt(d);
 }
 /* ── ZIP (sin comprimir: los PDF ya van comprimidos) ── */
 let AP_CRC=null;

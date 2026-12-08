@@ -7,6 +7,7 @@ function apInit(){
   initTheme();load();apVerChip();apInitSaved();updTs();
   document.getElementById('imp-file').addEventListener('change',e=>{importData(e.target.files[0]);e.target.value='';});
   goTab('resumen');
+  apCarpetaIniciar();
   if(AP_NOVEDAD)setTimeout(()=>toast(AP_NOVEDAD,true,7000),300);
 }
 apInit();

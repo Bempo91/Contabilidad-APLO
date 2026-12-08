@@ -23,7 +23,7 @@ Qué hace:
   4. Falla si aparece cualquier error de JavaScript o si falla alguna comprobación concreta.
   OJO: el repositorio es público. Aquí solo van datos inventados; las cifras reales van en pruebas/privado/.
 */
-const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
+const fs=require('fs'),path=require('path'),{execFileSync,spawn}=require('child_process');
 const RAIZ=path.resolve(__dirname,'..'),PR=__dirname,TMP=path.join(PR,'tmp'),PRIV=path.join(PR,'privado');
 const ACTUALIZAR=process.argv.includes('--actualizar');
 const FECHA_FIJA='2026-12-02T12:00:00+01:00';
@@ -105,7 +105,7 @@ function escribirExcel(lista,archivo){
 async function abrir(chromium,archivo='contabilidad_aplo.html'){
   const nav=await chromium.launch();
   const ctx=await nav.newContext({viewport:{width:1440,height:1000},locale:'es-ES',timezoneId:'Europe/Madrid',acceptDownloads:true});
-  await ctx.route('**/*',r=>{const u=r.request().url();if(u.startsWith('file:'))return r.continue();
+  await ctx.route('**/*',r=>{const u=r.request().url();if(u.startsWith('file:')||u.startsWith('http://127.0.0.1:'))return r.continue();
     if(u.includes('xlsx.full.min.js'))return r.fulfill({path:XLSX_JS,contentType:'application/javascript'});
     if(u.endsWith('/pdf.min.js'))return r.fulfill({path:PDF_JS,contentType:'application/javascript'});
     if(u.endsWith('/pdf.worker.min.js'))return r.fulfill({path:PDF_WK,contentType:'application/javascript'});
@@ -115,7 +115,7 @@ async function abrir(chromium,archivo='contabilidad_aplo.html'){
   pag.on('console',m=>{if(m.type()==='error'&&!/ERR_|Failed to load resource/.test(m.text()))errores.push('console: '+m.text());});
   await pag.addInitScript('window.showSaveFilePicker=undefined;');
   await pag.clock.setFixedTime(new Date(FECHA_FIJA));
-  await pag.goto('file://'+path.join(RAIZ,'dist',archivo));
+  await pag.goto(/^http/.test(archivo)?archivo:'file://'+path.join(RAIZ,'dist',archivo));
   await pag.waitForFunction('typeof goTab==="function"&&!!document.getElementById("nav").children.length');
   return{nav,pag,errores};
 }
@@ -362,6 +362,7 @@ async function main(){
     const fHot=path.join(TMP,'factura_hotel.pdf'),fGes=path.join(TMP,'factura_gestoria.pdf'),fTic=path.join(TMP,'tique_parking.png');
     await escribirPdf(chromium,htmlFactura('HOTEL PRUEBA SL','B11111111','16/04/2026','Habitación doble','140,00 €'),fHot);
     await escribirPdf(chromium,htmlFactura('GESTORÍA PRUEBA SL','B22222222','08/03/2025','Presentación del modelo 347','36,30 €'),fGes);
+    await escribirPdf(chromium,htmlFactura('CORREOS PRUEBA','B33333333','07/01/2026','Apartado postal','88,72 €'),path.join(TMP,'factura_correos.pdf'));
     {const nv=await chromium.launch(),pp=await nv.newPage({viewport:{width:300,height:200}});await pp.setContent('<p style="font:20px Arial">PARKING CENTRO · 12,30 €</p>');await pp.screenshot({path:fTic});await nv.close();}
     const sj0=await pag.evaluate(()=>{MF={...MF_DEF,t:'sj'};return apMovsFiltrados().length;});
     await pag.evaluate(()=>{FF={y:'',e:'',q:''};goTab('docs');});
@@ -388,7 +389,7 @@ async function main(){
     const[dlz]=await Promise.all([pag.waitForEvent('download'),pag.evaluate(()=>apDocsZipDescargar())]);
     const zip=path.join(TMP,'facturas.zip');await dlz.saveAs(zip);
     const zl=JSON.parse(execFileSync('python3',['-c','import zipfile,sys,json;z=zipfile.ZipFile(sys.argv[1]);print(json.dumps({"err":z.testzip(),"n":z.namelist(),"m":len(json.loads(z.read("facturas_aplo.json"))["docs"])}))',zip],{encoding:'utf8'}));
-    ok(zl.err===null&&zl.m===3&&JSON.stringify(zl.n)===JSON.stringify(['2025/2025-001 MACONSA TGN SLU 36,30 €.pdf','2026/2026-001 HOTEL PRUEBA 140,00 €.pdf','2026/2026-002 PARKING CENTRO 12,30 €.png','facturas_aplo.json']),'📦 el ZIP está bien hecho y ordenado por año y número: '+zl.n.join(' · '));
+    ok(zl.err===null&&zl.m===3&&JSON.stringify(zl.n)===JSON.stringify(['2025/Servicios profesionales/2025-001 MACONSA TGN SLU 36,30 €.pdf','2026/Viajes y representación/2026-001 HOTEL PRUEBA 140,00 €.pdf','2026/Viajes y representación/2026-002 PARKING CENTRO 12,30 €.png','facturas_aplo.json']),'📦 el ZIP está bien hecho y ordenado por año, partida y número: '+zl.n.join(' · '));
     const[dlc]=await Promise.all([pag.waitForEvent('download'),pag.click('#save-btn')]);
     const copiaD=path.join(TMP,'copia_docs.json');await dlc.saveAs(copiaD);
     {const p2=await abrir(chromium);
@@ -432,9 +433,50 @@ async function main(){
     ok(await pag.evaluate(()=>Array.isArray(S.docs)&&!S.docs.length&&S.mig.rev3===1),'rev3: llega la lista de facturas vacía');
     errTodos.push(...errores);await nav.close();}
 
+  console.log('7) Carpeta de la tesorería (simulada con el almacén privado del navegador, sirviendo la app por http)');
+  {const port=8700+Math.floor(Math.random()*250),srv=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1','--directory',path.join(RAIZ,'dist')],{stdio:'ignore'});
+    for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:'+port+'/contabilidad_aplo.html')).ok)break;}catch(_){}await new Promise(r=>setTimeout(r,100));}
+    const{nav,pag,errores}=await abrir(chromium,'http://127.0.0.1:'+port+'/contabilidad_aplo.html');
+    const listar=()=>pag.evaluate(async()=>{const out=[];async function rec(d,r){for await(const[n,h]of d.entries()){const x=r?r+'/'+n:n;if(h.kind==='directory')await rec(h,x);else out.push(x);}}await rec(await navigator.storage.getDirectory(),'');return out.sort();});
+    await pag.setInputFiles('#imp-file',path.join(TMP,'copia_docs.json'));await pag.waitForTimeout(500);
+    await pag.evaluate(()=>goTab('docs'));await pag.setInputFiles('#doc-zip',path.join(TMP,'facturas.zip'));await pag.waitForFunction('document.getElementById("doc-res").innerText.includes("recuperados")',null,{timeout:20000});
+    ok(await pag.evaluate(()=>!!document.getElementById('car-elegir')),'sin carpeta, 📎 Facturas ofrece «📁 Elegir la carpeta de la tesorería»');
+    const c1=await pag.evaluate(async()=>{const r=await apCarpetaUsar(await navigator.storage.getDirectory());goTab('docs');return r;});
+    const F='Facturas/',ya=[F+'2025/Servicios profesionales/2025-001 MACONSA TGN SLU 36,30 €.pdf',F+'2026/Viajes y representación/2026-001 HOTEL PRUEBA 140,00 €.pdf',F+'2026/Viajes y representación/2026-002 PARKING CENTRO 12,30 €.png'];
+    ok(c1.escritos===3&&JSON.stringify(await listar())===JSON.stringify(ya),'al elegir la carpeta se copian las 3 facturas, ordenadas por año y partida: '+ya.map(x=>x.slice(9)).join(' · '));
+    ok(await pag.evaluate(()=>document.getElementById('doc-alm').innerText.includes('se guardan en tu carpeta')),'📎 Facturas dice que se guardan en la carpeta');
+    await pag.click('#save-btn');await pag.waitForTimeout(600);
+    const g=await pag.evaluate(async()=>{const f=await apCarLeer(AP_CAR_DATOS);return{n:JSON.parse(await f.text()).datos.docs.length,t:document.getElementById('toast').innerText};});
+    ok(g.n===3&&g.t.includes('Guardado en tu carpeta'),'💾 Guardar deja los datos en la carpeta (contabilidad_aplo_datos.json)');
+    await pag.evaluate(async()=>{const d=S.docs.find(d=>d.num==='2026-002');d.movs=[S.movs.find(m=>/MACONSA/.test(m.con)&&m.f.startsWith('2026')).id];stor();await apCarpetaOrdenar();});
+    const l2=await listar();
+    ok(l2.includes(F+'2026/Servicios profesionales/2026-002 MACONSA TGN SLU 36,30 €.png')&&!l2.some(x=>x.includes('PARKING')),'al cambiar el pago de una factura, su archivo se mueve y se renombra solo');
+    await pag.evaluate(async()=>{apCarOrden('a');await apCarpetaOrdenar();});
+    const l3=await listar();
+    ok(l3.filter(x=>x.startsWith(F)).join('|')===[F+'2025/2025-001 MACONSA TGN SLU 36,30 €.pdf',F+'2026/2026-001 HOTEL PRUEBA 140,00 €.pdf',F+'2026/2026-002 MACONSA TGN SLU 36,30 €.png'].join('|'),'«Solo año»: las facturas pasan a Facturas/AAAA y las subcarpetas vacías desaparecen');
+    await pag.evaluate(async()=>{S.docs=S.docs.filter(d=>d.num!=='2026-001');stor();await apCarpetaOrdenar();});
+    ok((await listar()).includes(F+'Quitadas/2026-001 HOTEL PRUEBA 140,00 €.pdf'),'una factura quitada de la lista pasa a Facturas/Quitadas (no se borra)');
+    await pag.evaluate(async()=>{apUndoDo();await apCarpetaOrdenar();});
+    ok(JSON.stringify((await listar()).filter(x=>x.startsWith(F)))===JSON.stringify(ya),'↩️ Deshacer lo devuelve todo: la factura sale de Quitadas y cada archivo vuelve a su sitio');
+    await pag.evaluate(()=>goTab('docs'));await pag.setInputFiles('#doc-file',path.join(TMP,'factura_correos.pdf'));await pag.waitForFunction('S.docs.length===4',null,{timeout:20000});
+    ok((await listar()).some(x=>/^Facturas\/2026\/Sin asociar\/2026-003 /.test(x)),'una factura nueva se guarda al momento en la carpeta (en «Sin asociar» hasta que tiene pago)');
+    await pag.click('#doc-sug-ok');await pag.evaluate(async()=>{await apCarpetaOrdenar();});
+    const l4=await listar();
+    ok(l4.includes(F+'2026/Administración y oficina/2026-003 SOCIEDAD ESTATAL DE CORREOS 88,72 €.pdf')&&!l4.some(x=>x.includes('Sin asociar')),'al asociarla a su pago, pasa a 2026/Administración y oficina');
+    const lee=await pag.evaluate(async()=>{await apIdb('readwrite',st=>st.clear());const r=[];for(const d of S.docs)r.push(((await apDocArchivo(d))||{}).size===d.tam);return r;});
+    ok(lee.length===4&&lee.every(Boolean),'sin la copia del navegador, cada factura se lee de la carpeta (comprobando que es el mismo archivo)');
+    await pag.waitForTimeout(2300);
+    await pag.evaluate(async()=>{const j=JSON.parse(await (await apCarLeer(AP_CAR_DATOS)).text());j.datos.org='APLO OTRO ORDENADOR';j.fecha='09/12/26, 10:00';await apCarEscribir(AP_CAR_DATOS,JSON.stringify(j));await apCarMirarDatos();goTab('resumen');});
+    ok(await pag.evaluate(()=>!!document.getElementById('car-abrir')),'si en la carpeta hay datos más nuevos (guardados desde otro ordenador), lo avisa');
+    await pag.click('#car-abrir');await pag.waitForTimeout(500);
+    ok(await pag.evaluate(()=>S.org==='APLO OTRO ORDENADOR'&&!document.getElementById('car-abrir')),'y «📂 Abrir los de la carpeta» los carga');
+    await pag.evaluate(()=>{AP_CAR.ok=false;goTab('resumen');});
+    ok(await pag.evaluate(()=>!!document.getElementById('car-conectar')),'sin permiso (al abrir la app otro día), avisa con un botón «Conectar»');
+    errTodos.push(...errores);await nav.close();srv.kill();}
+
   const real=path.join(PRIV,'extracto_aplo.pdf');
   if(fs.existsSync(real)){
-    console.log('7) Escenario «datos» (el extracto real, pruebas/privado/extracto_aplo.pdf)');
+    console.log('8) Escenario «datos» (el extracto real, pruebas/privado/extracto_aplo.pdf)');
     const{nav,pag,errores}=await abrir(chromium);
     await importar(pag,real);await pag.click('#imp-ok');
     const r=await pag.evaluate(()=>{const cu=apCuadre({y:'',m:''});return{n:S.movs.length,sin:S.movs.filter(m=>!m.cat).length,saltos:cu?cu.saltos.length:-1,ini:cu&&cu.ini,fin:cu&&cu.fin};});
@@ -455,7 +497,7 @@ async function main(){
       ok(JSON.stringify(m)===JSON.stringify(e.m347),'Modelo 347 del extracto real: terceros a declarar por año '+JSON.stringify(m));}
     await pag.evaluate(()=>{RF={y:'2026',m:'',ma:'t',det:true};});
     comparar('datos',await fotos(pag),path.join(PRIV,'referencias'));errTodos.push(...errores);await nav.close();
-  }else console.log('7) Escenario «datos»: omitido (no hay pruebas/privado/extracto_aplo.pdf)');
+  }else console.log('8) Escenario «datos»: omitido (no hay pruebas/privado/extracto_aplo.pdf)');
 
   if(errTodos.length){FALLOS++;console.log('  ✗ errores de JavaScript:\n      '+errTodos.slice(0,10).join('\n      '));}
   console.log('\nRESULTADO: '+(FALLOS?'✗ HAY DIFERENCIAS O FALLOS ('+FALLOS+') (revisar arriba)':'✓ TODO CORRECTO'));

@@ -63,7 +63,7 @@ function apPeriodoTxt(){return RF.m?MESES[+RF.m-1]+' de '+RF.y:RF.y?'el año '+R
 /* «Cuentas del año 2025» · «Cuentas de marzo de 2025» · «Cuentas de todo el historial» */
 function apTituloCuentas(){return(S.org?S.org+' · ':'')+('Cuentas de '+apPeriodoTxt()).replace(/^Cuentas de el /,'Cuentas del ');}
 function apBannerEjemplo(){
-  return S.movs.some(m=>m.src==='ejemplo')?`<div class="note warn">👀 Estás viendo <b>datos de ejemplo</b> inventados para que pruebes la app. Se quitan solos al importar tu primer extracto. <button class="lnk" onclick="apQuitarEjemplo()">Quitar el ejemplo ahora</button></div>`:'';
+  return apBannerCarpeta()+(S.movs.some(m=>m.src==='ejemplo')?`<div class="note warn">👀 Estás viendo <b>datos de ejemplo</b> inventados para que pruebes la app. Se quitan solos al importar tu primer extracto. <button class="lnk" onclick="apQuitarEjemplo()">Quitar el ejemplo ahora</button></div>`:'');
 }
 function renderResumen(){
   const c=document.getElementById('content');

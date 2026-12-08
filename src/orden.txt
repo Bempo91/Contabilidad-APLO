@@ -11,6 +11,7 @@ nucleo/copia.js
 nucleo/filtros_motor.js
 nucleo/terceros.js
 nucleo/documentos.js
+nucleo/carpeta.js
 nucleo/navegacion.js
 nucleo/graficos.js
 pestanas/resumen.js

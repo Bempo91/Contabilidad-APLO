@@ -20,6 +20,8 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   y la lista preparada para copiarla y enviarla a la gestoría.
 
 Es un único archivo, [`dist/contabilidad_aplo.html`](dist/contabilidad_aplo.html): se abre con doble clic en el
-navegador. Los datos se quedan en el navegador; **💾 Guardar** descarga una copia de seguridad.
+navegador. Los datos se quedan en el navegador; **💾 Guardar** descarga una copia de seguridad. Con Chrome o Edge
+puedes elegir una **carpeta de la tesorería** (en tu ordenador u OneDrive): la app guarda allí los datos y las
+facturas, ordenadas en subcarpetas por año y partida.
 
 Para programadores: ver [`CLAUDE.md`](CLAUDE.md) y [`MAPA.md`](MAPA.md).

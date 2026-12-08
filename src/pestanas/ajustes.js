@@ -23,6 +23,7 @@ function renderAjustes(){
     </div></div>
     <div class="card"><div class="tbl-hd"><h3>💾 Los datos</h3></div><div class="card-bd">
       <p class="mtext" style="margin-bottom:12px">Se guardan solo en este navegador. Pulsa <b>💾 Guardar</b> de vez en cuando: descarga una copia (contabilidad_aplo_datos.json) que puedes abrir con 📂 en otro ordenador o si borras el navegador. Así también se la puedes pasar a quien te releve en la tesorería. Los PDF de las facturas no van en esta copia: descárgalos en un ZIP desde 📎 Facturas.</p>
+      <div class="stitle">📁 Carpeta de la tesorería</div>${apCarpetaHTML()}<div class="stitle"></div>
       <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn" onclick="apSave()">💾 Guardar copia</button><button class="btn" onclick="document.getElementById('imp-file').click()">📂 Abrir una copia</button></div>
       <div class="stitle">Más opciones</div>
       <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn btn-sm" onclick="apRestaurarSerie()">🔄 Recuperar los filtros de serie</button>
