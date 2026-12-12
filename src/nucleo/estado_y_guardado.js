@@ -4,7 +4,12 @@
      presu:{'2026':{idPartida:euros}} (presupuesto de cada año por partida),
      terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js),
      docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte),
-     carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería), nid, mig:{} }
+     carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería),
+     dom (domicilio de la asociación), loc (localidad, para fechar actas y certificados), cargos:{pres,secr,teso} (nombres de
+     quien preside, la secretaría y la tesorería: firman actas y certificados),
+     socios:[…], cuotas:{…} (censo de afiliados y cuotas de APLO y de FELO: ver src/nucleo/afiliados.js),
+     actas:[…] (actas de asambleas y reuniones: ver src/pestanas/actas.js),
+     fisc:{'2026':{clave:{e:'hecho'|'no'|'',f,nota}}} (calendario fiscal: src/pestanas/fiscal.js), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      des (descripción puesta por el usuario; si no existe, se ve la del banco: apDes(m)),
      obs (observaciones o nota escrita sobre el PDF: van en la columna «Notas»), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
@@ -14,7 +19,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev15';const AP_DATE='12-12-2026';
+const AP_VER='rev16';const AP_DATE='12-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -34,7 +39,8 @@ function apNuevo(){
   /* mismo orden de campos que apNorm (si no, la copia guardada y la abierta no serían idénticas) */
   const o={v:1,org:'APLO',nif:'',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
-    movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',nid:100,mig:{}};
+    movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',
+    dom:'',loc:'',cargos:{pres:'',secr:'',teso:''},socios:[],cuotas:apCuotasNorm(null),actas:[],fisc:{},nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -57,7 +63,13 @@ function apNorm(d){
     presu:d.presu&&typeof d.presu==='object'&&!Array.isArray(d.presu)?d.presu:{},
     terceros:Array.isArray(d.terceros)?d.terceros:[],
     docs:Array.isArray(d.docs)?d.docs:[],carOrden:d.carOrden==='a'?'a':'ap',
+    dom:String(d.dom||''),loc:String(d.loc||''),cargos:{pres:'',secr:'',teso:''},
+    socios:Array.isArray(d.socios)?d.socios:[],cuotas:apCuotasNorm(d.cuotas),actas:Array.isArray(d.actas)?d.actas:[],
+    fisc:d.fisc&&typeof d.fisc==='object'&&!Array.isArray(d.fisc)?d.fisc:{},
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
+  if(d.cargos&&typeof d.cargos==='object')['pres','secr','teso'].forEach(k=>{o.cargos[k]=String(d.cargos[k]||'');});
+  o.socios=o.socios.map((x,i)=>{const s=apSocioNorm(x);if(!s.id)s.id='so_'+i;return s;});
+  o.actas=o.actas.map(apActaNorm);
   o.docs.forEach(x=>{x.movs=Array.isArray(x.movs)?x.movs:[];x.nota=x.nota||'';x.num=String(x.num||'');x.imps=Array.isArray(x.imps)?x.imps:[];x.fechas=Array.isArray(x.fechas)?x.fechas:[];x.nifs=Array.isArray(x.nifs)?x.nifs:[];});
   o.terceros.forEach(x=>{x.claves=Array.isArray(x.claves)?x.claves:[];x.n=x.n||'';x.nif=x.nif||'';x.no=x.no?1:0;x.mot=x.mot||'';});
   o.movs.forEach(m=>{
@@ -154,6 +166,11 @@ function apMigraciones(){
     S.mig.rev9=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🤝 Novedad: concepto «Reuniones con la empresa (MPT)» en Viajes y representación, y más notas de FELO reconocidas'+(n?' ('+N(n)+(n===1?' movimiento clasificado':' movimientos clasificados')+')':'');
   }
+  if(!S.mig.rev16){
+    /* rev16: censo de afiliados y cuotas, actas y calendario fiscal (los campos nuevos los pone apNorm) */
+    S.mig.rev16=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'👥 Novedades: pestañas «Afiliados» (censo y cuotas de APLO y de FELO), «Actas» (convocatorias, actas y acuerdos) y «Fiscalidad» (calendario de impuestos y certificados para la Renta)';
+  }
   return hubo;
 }
 /* Añade a un filtro de serie las opciones que aún no tiene (si el usuario lo borró, no hace nada) */
@@ -196,18 +213,18 @@ function updDirty(){
   chip.title=(d?'Hay cambios desde el último guardado':fp?'Los cambios están en el navegador, pero la copia no se guardó en un archivo: pulsa Guardar':'Todo guardado')+(SAVED_TS?' · último guardado: '+SAVED_TS:'');
   ub.disabled=!d;sb.classList.toggle('save-on',d||fp);
 }
-function apIdb(){
+function apIdbArch(){   // el archivo de la copia (otra base de datos que la de las facturas, apIdb)
   return new Promise((res,rej)=>{
     try{const q=indexedDB.open('ap_files',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}
     catch(e){rej(e);}
   });
 }
 async function apHandleGet(){
-  try{const db=await apIdb();return await new Promise(r=>{const t=db.transaction('h').objectStore('h').get(apK('file'));t.onsuccess=()=>r(t.result||null);t.onerror=()=>r(null);});}
+  try{const db=await apIdbArch();return await new Promise(r=>{const t=db.transaction('h').objectStore('h').get(apK('file'));t.onsuccess=()=>r(t.result||null);t.onerror=()=>r(null);});}
   catch(e){return null;}
 }
 async function apHandlePut(h){
-  try{const db=await apIdb();await new Promise((r,j)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(h,apK('file'));t.oncomplete=r;t.onerror=()=>j(t.error);});}catch(e){}
+  try{const db=await apIdbArch();await new Promise((r,j)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(h,apK('file'));t.oncomplete=r;t.onerror=()=>j(t.error);});}catch(e){}
 }
 function apDownload(json,nombre){
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

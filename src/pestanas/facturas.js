@@ -408,13 +408,14 @@ async function apDocsZipLeer(file){
 /* 🧹 Borra para siempre los archivos guardados que ya no son de ninguna factura de la lista: los de este navegador y,
    de los de claude.ai, solo los de facturas quitadas en este navegador (en otro ordenador puede haber otra lista) */
 async function apDocsLimpiar(){
-  const ids=new Set(S.docs.map(d=>d.id)),as=new Set(S.docs.map(d=>d.a).filter(Boolean));
+  const arch=S.actas.flatMap(a=>a.arch);   // las actas firmadas van en el mismo almacén: no se tocan
+  const ids=new Set([...S.docs.map(d=>d.id),...arch.map(x=>x.id)]),as=new Set([...S.docs,...arch].map(d=>d.a).filter(Boolean));
   let loc=[],nube=[],quit=[];
   try{loc=(await apIdb('readonly',st=>st.getAllKeys())||[]).filter(k=>!ids.has(k));}catch(_){}
   try{quit=JSON.parse(localStorage.getItem('ap_docs_quitados')||'[]');}catch(_){}
   const A=await apAssets();if(A)nube=quit.filter(id=>!as.has(id)).map(id=>({id}));
-  if(!loc.length&&!nube.length){toast('No hay nada que limpiar: todos los archivos guardados son de alguna factura');return;}
-  apConfirm('🧹 Liberar espacio','Hay <b>'+N(loc.length+nube.length)+'</b> archivo(s) guardado(s) que ya no son de ninguna factura de la lista (las que quitaste). Se borran <b>para siempre</b>: si alguna la quieres recuperar, pulsa antes ↩️ Deshacer o abre la copia 💾 donde estaba.','Borrar para siempre',async()=>{
+  if(!loc.length&&!nube.length){toast('No hay nada que limpiar: todos los archivos guardados son de alguna factura o acta');return;}
+  apConfirm('🧹 Liberar espacio','Hay <b>'+N(loc.length+nube.length)+'</b> archivo(s) guardado(s) que ya no son de ninguna factura de la lista ni de ningún acta (los que quitaste). Se borran <b>para siempre</b>: si alguna la quieres recuperar, pulsa antes ↩️ Deshacer o abre la copia 💾 donde estaba.','Borrar para siempre',async()=>{
     for(const k of loc){try{await apIdb('readwrite',st=>st.delete(k));}catch(_){}}
     for(const x of nube){try{await A.delete(x.id);}catch(_){}}
     try{localStorage.setItem('ap_docs_quitados',JSON.stringify(quit.filter(id=>as.has(id))));}catch(_){}

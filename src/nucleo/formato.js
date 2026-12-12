@@ -70,3 +70,5 @@ function ovBgClick(e){return e.target===e.currentTarget&&(OV_DOWN===null||OV_DOW
 
 /* Identificadores únicos para movimientos, filtros, partidas, conceptos e importaciones */
 function apId(pref){S.nid=(S.nid||1)+1;return pref+S.nid.toString(36);}
+/* Id que no choca aunque otra persona cree cosas a la vez (actas y afiliados, que con servidor guarda también la secretaría) */
+function apIdUnico(pref){return pref+Date.now().toString(36)+Math.random().toString(36).slice(2,5);}

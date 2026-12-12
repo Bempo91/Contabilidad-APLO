@@ -398,6 +398,43 @@ table.srv-tbl input,table.srv-tbl select{width:100%;min-width:120px;background:v
 table.srv-tbl select:disabled{opacity:.6}
 tr.srv-nuevo td{background:rgba(232,168,44,.10)}
 textarea.srv-copia{width:100%;height:220px;font-family:var(--fmono);font-size:11px}
+/* Afiliados, actas y fiscalidad (rev. 16) */
+.frow input.grow,.frow select{background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--tx);font-family:var(--ff)}
+.frow input.grow{flex:1}
+.af-tbl tr.af-baja td{color:var(--tx3)}
+.af-tbl tr.af-baja td:nth-child(2){text-decoration:line-through}
+ul.af-cuotas{list-style:none;margin:0 0 8px;padding:0;font-size:13px}
+ul.af-cuotas li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--bdr)}
+.af-add{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.af-add input,.af-add select{background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--tx);font-family:var(--ff);min-width:0;flex:1}
+.ac-horas{grid-template-columns:repeat(4,minmax(0,1fr))}
+details.ac-censo{margin-top:6px;font-size:13px}
+details.ac-censo summary{cursor:pointer;color:var(--gold)}
+#ac-censo-l{max-height:220px;overflow:auto;columns:2;margin:8px 0;padding:6px;border:1px solid var(--bdr);border-radius:8px}
+#ac-censo-l label{display:flex;break-inside:avoid}
+.ac-acu{display:flex;gap:8px;margin-bottom:10px}
+.ac-acu-n{font-weight:600;padding-top:8px;min-width:20px}
+.ac-acu-c{flex:1;min-width:0}
+.ac-acu-c textarea{width:100%;background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13.5px;color:var(--tx);font-family:var(--ff);resize:vertical}
+.ac-acu-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:12px;color:var(--tx2)}
+.ac-acu-f input{background:var(--srf2);border:1px solid var(--bdr);border-radius:6px;padding:3px 6px;font-size:12.5px;color:var(--tx);font-family:var(--ff)}
+.ac-acu-f .ac-si,.ac-acu-f .ac-no,.ac-acu-f .ac-abs{width:48px}
+.ac-acu-f .ac-resp{width:140px}
+ul.ac-arch{list-style:none;padding:0;margin:0}
+ul.ac-arch li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0}
+table.fi-tbl td{vertical-align:top}
+.fi-ico{font-size:20px;width:34px}
+.fi-d{font-size:12.5px;color:var(--tx2);margin-top:3px;line-height:1.45;max-width:640px}
+.fi-nota{font-size:12.5px;margin-top:4px}
+.fi-f{white-space:nowrap}
+.fi-e select{background:var(--srf2);border:1px solid var(--bdr);border-radius:6px;padding:4px 6px;font-size:12.5px;color:var(--tx);font-family:var(--ff)}
+tr.fi-tarde td{background:color-mix(in srgb,var(--neg) 9%,transparent)}
+tr.fi-pronto td{background:color-mix(in srgb,var(--gold) 9%,transparent)}
+tr.fi-ok td:nth-child(2) b{color:var(--tx2)}
+table.fi-cond{width:100%;border-collapse:collapse;font-size:13px}
+table.fi-cond td{padding:6px 8px;border-bottom:1px solid var(--bdr)}
+@media(max-width:700px){.ac-horas{grid-template-columns:1fr 1fr}#ac-censo-l{columns:1}}
+.af-cuo td:first-child{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -512,6 +549,8 @@ function ovBgClick(e){return e.target===e.currentTarget&&(OV_DOWN===null||OV_DOW
 
 /* Identificadores únicos para movimientos, filtros, partidas, conceptos e importaciones */
 function apId(pref){S.nid=(S.nid||1)+1;return pref+S.nid.toString(36);}
+/* Id que no choca aunque otra persona cree cosas a la vez (actas y afiliados, que con servidor guarda también la secretaría) */
+function apIdUnico(pref){return pref+Date.now().toString(36)+Math.random().toString(36).slice(2,5);}
 /* DATOS INICIALES: partidas, conceptos y filtros de serie de APLO
    Cada movimiento se clasifica en un CONCEPTO, y cada concepto pertenece a una PARTIDA (el capítulo de las
    cuentas: Cuotas de afiliados, Viajes y representación, Servicios profesionales…). El tipo va en la partida:
@@ -632,7 +671,12 @@ const AP_REGLAS_SERIE=[
      presu:{'2026':{idPartida:euros}} (presupuesto de cada año por partida),
      terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js),
      docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte),
-     carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería), nid, mig:{} }
+     carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería),
+     dom (domicilio de la asociación), loc (localidad, para fechar actas y certificados), cargos:{pres,secr,teso} (nombres de
+     quien preside, la secretaría y la tesorería: firman actas y certificados),
+     socios:[…], cuotas:{…} (censo de afiliados y cuotas de APLO y de FELO: ver src/nucleo/afiliados.js),
+     actas:[…] (actas de asambleas y reuniones: ver src/pestanas/actas.js),
+     fisc:{'2026':{clave:{e:'hecho'|'no'|'',f,nota}}} (calendario fiscal: src/pestanas/fiscal.js), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      des (descripción puesta por el usuario; si no existe, se ve la del banco: apDes(m)),
      obs (observaciones o nota escrita sobre el PDF: van en la columna «Notas»), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
@@ -642,7 +686,7 @@ const AP_REGLAS_SERIE=[
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev15';const AP_DATE='12-12-2026';
+const AP_VER='rev16';const AP_DATE='12-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -662,7 +706,8 @@ function apNuevo(){
   /* mismo orden de campos que apNorm (si no, la copia guardada y la abierta no serían idénticas) */
   const o={v:1,org:'APLO',nif:'',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
-    movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',nid:100,mig:{}};
+    movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',
+    dom:'',loc:'',cargos:{pres:'',secr:'',teso:''},socios:[],cuotas:apCuotasNorm(null),actas:[],fisc:{},nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -685,7 +730,13 @@ function apNorm(d){
     presu:d.presu&&typeof d.presu==='object'&&!Array.isArray(d.presu)?d.presu:{},
     terceros:Array.isArray(d.terceros)?d.terceros:[],
     docs:Array.isArray(d.docs)?d.docs:[],carOrden:d.carOrden==='a'?'a':'ap',
+    dom:String(d.dom||''),loc:String(d.loc||''),cargos:{pres:'',secr:'',teso:''},
+    socios:Array.isArray(d.socios)?d.socios:[],cuotas:apCuotasNorm(d.cuotas),actas:Array.isArray(d.actas)?d.actas:[],
+    fisc:d.fisc&&typeof d.fisc==='object'&&!Array.isArray(d.fisc)?d.fisc:{},
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
+  if(d.cargos&&typeof d.cargos==='object')['pres','secr','teso'].forEach(k=>{o.cargos[k]=String(d.cargos[k]||'');});
+  o.socios=o.socios.map((x,i)=>{const s=apSocioNorm(x);if(!s.id)s.id='so_'+i;return s;});
+  o.actas=o.actas.map(apActaNorm);
   o.docs.forEach(x=>{x.movs=Array.isArray(x.movs)?x.movs:[];x.nota=x.nota||'';x.num=String(x.num||'');x.imps=Array.isArray(x.imps)?x.imps:[];x.fechas=Array.isArray(x.fechas)?x.fechas:[];x.nifs=Array.isArray(x.nifs)?x.nifs:[];});
   o.terceros.forEach(x=>{x.claves=Array.isArray(x.claves)?x.claves:[];x.n=x.n||'';x.nif=x.nif||'';x.no=x.no?1:0;x.mot=x.mot||'';});
   o.movs.forEach(m=>{
@@ -782,6 +833,11 @@ function apMigraciones(){
     S.mig.rev9=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🤝 Novedad: concepto «Reuniones con la empresa (MPT)» en Viajes y representación, y más notas de FELO reconocidas'+(n?' ('+N(n)+(n===1?' movimiento clasificado':' movimientos clasificados')+')':'');
   }
+  if(!S.mig.rev16){
+    /* rev16: censo de afiliados y cuotas, actas y calendario fiscal (los campos nuevos los pone apNorm) */
+    S.mig.rev16=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'👥 Novedades: pestañas «Afiliados» (censo y cuotas de APLO y de FELO), «Actas» (convocatorias, actas y acuerdos) y «Fiscalidad» (calendario de impuestos y certificados para la Renta)';
+  }
   return hubo;
 }
 /* Añade a un filtro de serie las opciones que aún no tiene (si el usuario lo borró, no hace nada) */
@@ -824,18 +880,18 @@ function updDirty(){
   chip.title=(d?'Hay cambios desde el último guardado':fp?'Los cambios están en el navegador, pero la copia no se guardó en un archivo: pulsa Guardar':'Todo guardado')+(SAVED_TS?' · último guardado: '+SAVED_TS:'');
   ub.disabled=!d;sb.classList.toggle('save-on',d||fp);
 }
-function apIdb(){
+function apIdbArch(){   // el archivo de la copia (otra base de datos que la de las facturas, apIdb)
   return new Promise((res,rej)=>{
     try{const q=indexedDB.open('ap_files',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}
     catch(e){rej(e);}
   });
 }
 async function apHandleGet(){
-  try{const db=await apIdb();return await new Promise(r=>{const t=db.transaction('h').objectStore('h').get(apK('file'));t.onsuccess=()=>r(t.result||null);t.onerror=()=>r(null);});}
+  try{const db=await apIdbArch();return await new Promise(r=>{const t=db.transaction('h').objectStore('h').get(apK('file'));t.onsuccess=()=>r(t.result||null);t.onerror=()=>r(null);});}
   catch(e){return null;}
 }
 async function apHandlePut(h){
-  try{const db=await apIdb();await new Promise((r,j)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(h,apK('file'));t.oncomplete=r;t.onerror=()=>j(t.error);});}catch(e){}
+  try{const db=await apIdbArch();await new Promise((r,j)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(h,apK('file'));t.oncomplete=r;t.onerror=()=>j(t.error);});}catch(e){}
 }
 function apDownload(json,nombre){
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
@@ -1176,6 +1232,154 @@ function apTerSeparar(id,k){
   e.claves=e.claves.filter(x=>x!==k);if(!e.claves.length)S.terceros=S.terceros.filter(t=>t!==e);
   stor();goTab(TAB);apTerModal(e.claves.length?id:'k:'+k);toast('Separado: «'+apTerLbl(k)+'» vuelve a ir aparte');
 }
+/* AFILIADOS Y CUOTAS: el censo de la sección y lo que se espera cobrar (cuota de afiliado) y pagar a FELO (cuota
+   federativa por afiliado), comparado con lo que de verdad aparece en el banco.
+   S.socios = [{id, n (nombre y apellidos), dni, num (nº de afiliado), alta (aaaa-mm-dd o '' si no se sabe), baja ('' = de
+     alta), pago ('nom' descontada en nómina · 'ban' por el banco · 'no' no paga cuota), iban (si paga por el banco: para
+     reconocer sus transferencias), email, tel, obs}]
+   S.cuotas = {aplo:[{desde:'aaaa-mm', imp: € al mes por afiliado}], felo:[{desde:'aaaa', imp: € al año por afiliado}],
+     fcuenta ('ini' afiliados a 1 de enero · 'fin' a 31 de diciembre · 'med' media del año), desf (0 · 1 = la empresa ingresa
+     las cuotas de la nómina al mes siguiente)}
+   Un afiliado cuenta en un mes si estuvo de alta algún día de ese mes. Los nombres de los afiliados son datos especialmente
+   protegidos (RGPD): solo van en S (el navegador, la copia 💾 y el servidor de la asociación), nunca en el código. */
+const AP_PAGOS={nom:'Nómina',ban:'Banco',no:'No paga'};
+function apSocioNorm(s){
+  return{id:s.id||'',n:String(s.n||'').trim(),dni:String(s.dni||'').toUpperCase().replace(/[\s.\-]/g,''),num:String(s.num||'').trim(),
+    alta:s.alta||'',baja:s.baja||'',pago:AP_PAGOS[s.pago]?s.pago:'nom',iban:String(s.iban||'').toUpperCase().replace(/\s/g,''),
+    email:String(s.email||'').trim(),tel:String(s.tel||'').trim(),obs:String(s.obs||'').trim()};
+}
+function apCuotasNorm(c){
+  c=c&&typeof c==='object'?c:{};
+  const lista=(a,re)=>(Array.isArray(a)?a:[]).filter(x=>x&&re.test(String(x.desde))&&+x.imp>=0).map(x=>({desde:String(x.desde),imp:r2(x.imp)})).sort((a,b)=>a.desde<b.desde?-1:1);
+  return{aplo:lista(c.aplo,/^\d{4}-\d{2}$/),felo:lista(c.felo,/^\d{4}$/),fcuenta:['ini','fin','med'].includes(c.fcuenta)?c.fcuenta:'ini',desf:c.desf?1:0};
+}
+function apSocio(id){return S.socios.find(s=>s.id===id)||null;}
+/* Último día de un mes «aaaa-mm» */
+function apFinMes(ym){const[y,m]=ym.split('-').map(Number);return ym+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');}
+/* ¿De alta en esa fecha? ¿Algún día de ese mes? */
+function apSocioActivo(s,f){return(!s.alta||s.alta<=f)&&(!s.baja||s.baja>f);}
+function apSocioEnMes(s,ym){return(!s.alta||s.alta<=apFinMes(ym))&&(!s.baja||s.baja>=ym+'-01');}
+function apSociosEn(f){return S.socios.filter(s=>apSocioActivo(s,f));}
+/* Cuota de afiliado vigente en un mes (€ al mes) y cuota FELO de un año (€ por afiliado) */
+function apCuotaMes(ym){let v=null;S.cuotas.aplo.forEach(c=>{if(c.desde<=ym)v=c.imp;});return v;}
+function apCuotaFelo(y){let v=null;S.cuotas.felo.forEach(c=>{if(c.desde<=y)v=c.imp;});return v;}
+/* Meses de alta de un afiliado en un año (los que cuentan para la cuota) */
+function apSocioMeses(s,y){return Array.from({length:12},(_,i)=>y+'-'+String(i+1).padStart(2,'0')).filter(ym=>apSocioEnMes(s,ym));}
+/* Lo que se espera cobrar en un mes, en céntimos: por nómina y por el banco */
+function apCuotaEsperada(ym){
+  const c=apCuotaMes(ym),o={nom:0,ban:0,n:0,nNom:0,nBan:0};
+  S.socios.forEach(s=>{if(!apSocioEnMes(s,ym))return;o.n++;if(s.pago==='no')return;
+    if(s.pago==='ban')o.nBan++;else o.nNom++;if(c!=null)o[s.pago==='ban'?'ban':'nom']+=cents(c);});
+  return o;
+}
+/* Cuotas recibidas en un mes (lo clasificado en la partida «Cuotas de afiliados»), en céntimos; con desf, las de la
+   nómina se cuentan en el mes anterior al del ingreso */
+function apCuotaRecibida(ym){
+  const o={nom:0,ban:0,otr:0};
+  const sig=(()=>{const[y,m]=ym.split('-').map(Number);return m===12?(y+1)+'-01':y+'-'+String(m+1).padStart(2,'0');})();
+  S.movs.forEach(m=>{
+    const c=apCat(m.cat);if(!c||c.p!=='cuotas')return;
+    const mesNom=S.cuotas.desf?sig:ym;
+    if(m.cat==='cuo_nom'){if(m.f.startsWith(mesNom))o.nom+=cents(m.imp);}
+    else if(m.f.startsWith(ym)){if(m.cat==='cuo_dir')o.ban+=cents(m.imp);else o.otr+=cents(m.imp);}
+  });
+  return o;
+}
+/* Afiliados que cuentan para la cuota de FELO de un año, según S.cuotas.fcuenta */
+function apSociosFelo(y){
+  const fc=S.cuotas.fcuenta;
+  if(fc==='fin')return apSociosEn(y+'-12-31').length;
+  if(fc==='med'){const t=S.socios.reduce((a,s)=>a+apSocioMeses(s,y).length,0);return Math.round(t/12*100)/100;}
+  return apSociosEn(y+'-01-01').length;
+}
+function apFeloEsperada(y){return apFeloDe(S.socios,S.cuotas,y);}
+/* Cuota de FELO esperada con un censo y unas cuotas cualesquiera (para sumar secciones) */
+function apFeloDe(socios,cuotas,y){
+  let c=null;cuotas.felo.forEach(x=>{if(x.desde<=y)c=x.imp;});if(c==null)return null;
+  const en=f=>socios.filter(s=>apSocioActivo(s,f)).length;
+  const n=cuotas.fcuenta==='fin'?en(y+'-12-31'):cuotas.fcuenta==='med'?socios.reduce((a,s)=>a+apSocioMeses(s,y).length,0)/12:en(y+'-01-01');
+  return Math.round(n*cents(c));
+}
+/* Pagado a FELO en un año (concepto «Cuota de la federación»), en céntimos (positivo) */
+function apFeloPagada(y){return-S.movs.filter(m=>m.cat==='fed_cuo'&&m.f.startsWith(y)).reduce((a,m)=>a+cents(m.imp),0);}
+const AP_NOMBRE_NO=new Set(['DE','DEL','LA','LAS','LOS','Y','EL','D','DA','DO','DONA','DON','SR','SRA']);
+function apNombrePalabras(n){return norm(n).split(' ').filter(w=>w.length>1&&!AP_NOMBRE_NO.has(w));}
+/* Ingresos del banco que son de un afiliado: por su IBAN o porque traen su nombre (al menos nombre y un apellido) */
+function apSocioDeMov(m,idx){
+  if(!(m.imp>0)||m.src==='mano')return null;
+  idx=idx||apSociosIndice();
+  const a=apTerceroAuto(m);if(a&&idx.iban.has(a.k))return idx.iban.get(a.k);
+  const t=' '+norm([m.con,m.mov,m.obs].filter(Boolean).join(' '))+' ';
+  for(const x of idx.nom){if(x.ws.filter(w=>t.includes(' '+w+' ')).length>=x.min)return x.s;}
+  return null;
+}
+function apSociosIndice(){
+  const iban=new Map(),nom=[];
+  S.socios.forEach(s=>{
+    if(s.iban)iban.set(s.iban,s);
+    const ws=apNombrePalabras(s.n);if(ws.length>=2)nom.push({s,ws,min:Math.min(3,ws.length)});
+  });
+  nom.sort((a,b)=>b.ws.length-a.ws.length);
+  return{iban,nom};
+}
+/* Movimientos de cada afiliado (Map id → [movs]) en un año ('' = todos) */
+function apSociosMovs(y){
+  const idx=apSociosIndice(),out=new Map();
+  if(!idx.iban.size&&!idx.nom.length)return out;
+  S.movs.forEach(m=>{if(y&&!m.f.startsWith(y))return;const s=apSocioDeMov(m,idx);if(s){if(!out.has(s.id))out.set(s.id,[]);out.get(s.id).push(m);}});
+  return out;
+}
+/* Cuota de un año para el certificado de la Renta: lo que pagó por el banco (si paga así y hay ingresos suyos) o los
+   meses de alta por la cuota de cada mes. Devuelve {c (céntimos), meses, por: 'banco' | 'cuota'} */
+function apSocioCuotaAnio(s,y,movs){
+  if(s.pago==='no')return{c:0,meses:0,por:'no'};
+  const meses=apSocioMeses(s,y);
+  if(s.pago==='ban'&&movs&&movs.length)return{c:movs.reduce((a,m)=>a+cents(m.imp),0),meses:meses.length,por:'banco'};
+  return{c:meses.reduce((a,ym)=>a+cents(apCuotaMes(ym)||0),0),meses:meses.length,por:'cuota'};
+}
+/* ── Importar la lista de afiliados de un Excel o CSV ──
+   La cabecera se busca por nombre (Nombre, Apellidos, DNI, Nº, Alta, Baja, Correo, Teléfono, Pago, IBAN, Observaciones). */
+const AP_SOC_COLS=[
+  ['n',/^(NOMBRE Y APELLIDOS|APELLIDOS Y NOMBRE|NOMBRE APELLIDOS|APELLIDOS NOMBRE|NOMBRE COMPLETO|AFILIADO|AFILIADA|AFILIADO A|NOMBRE)$/],
+  ['ap',/^(APELLIDOS|PRIMER APELLIDO|APELLIDO|APELLIDO 1|APELLIDO1)$/],
+  ['ap2',/^(SEGUNDO APELLIDO|APELLIDO 2|APELLIDO2)$/],
+  ['dni',/^(DNI|NIF|DNI NIF|NIF DNI|DOCUMENTO|NIE|DNI NIE)$/],
+  ['num',/^(N|NO|NUM|NUMERO|N AFILIADO|NUMERO AFILIADO|NUMERO DE AFILIADO|N DE AFILIADO|CODIGO|N SOCIO|NUMERO DE SOCIO|SOCIO)$/],
+  ['alta',/^(ALTA|FECHA ALTA|FECHA DE ALTA|F ALTA|INGRESO|FECHA INGRESO|FECHA DE INGRESO|FECHA AFILIACION)$/],
+  ['baja',/^(BAJA|FECHA BAJA|FECHA DE BAJA|F BAJA)$/],
+  ['email',/^(EMAIL|E MAIL|CORREO|CORREO ELECTRONICO|MAIL)$/],
+  ['tel',/^(TELEFONO|MOVIL|TLF|TFNO|TEL|TELEFONO MOVIL)$/],
+  ['pago',/^(PAGO|FORMA DE PAGO|FORMA PAGO|COBRO|MODO DE PAGO|CUOTA)$/],
+  ['iban',/^(IBAN|CUENTA|N CUENTA|NUMERO DE CUENTA|CUENTA BANCARIA)$/],
+  ['obs',/^(OBSERVACIONES|NOTAS|NOTA|COMENTARIOS)$/]];
+function apSocCabecera(filas){
+  for(let i=0;i<Math.min(filas.length,20);i++){
+    const r=(filas[i]||[]).map(c=>norm(String(c==null?'':c)).replace(/[º°ª]/g,'').trim()),map={};
+    r.forEach((t,j)=>{const k=AP_SOC_COLS.find(([,re])=>re.test(t));if(k&&map[k[0]]==null)map[k[0]]=j;});
+    if(map.n!=null||(map.ap!=null&&map.dni!=null))return{fila:i,map};
+  }
+  return null;
+}
+function apSocParsear(filas){
+  const cab=apSocCabecera(filas);if(!cab)return null;
+  const M=cab.map,cel=(r,k)=>M[k]==null?'':String(r[M[k]]==null?'':r[M[k]]).trim(),out=[];
+  for(let i=cab.fila+1;i<filas.length;i++){
+    const r=filas[i]||[];
+    let n=cel(r,'n');const ap=[cel(r,'ap'),cel(r,'ap2')].filter(Boolean).join(' ');
+    if(ap)n=n?n+' '+ap:ap;
+    n=n.replace(/\s+/g,' ').trim();
+    if(/^([^,]+),\s*(.+)$/.test(n))n=n.replace(/^([^,]+),\s*(.+)$/,'$2 $1');   // «Apellidos, Nombre» → «Nombre Apellidos»
+    if(!n||!/[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(n))continue;
+    const fv=v=>{if(v==null||v==='')return'';return apFecha(typeof v==='number'?v:String(v))||'';};
+    const pv=norm(cel(r,'pago'));
+    out.push(apSocioNorm({n,dni:cel(r,'dni'),num:cel(r,'num'),alta:fv(M.alta!=null?r[M.alta]:''),baja:fv(M.baja!=null?r[M.baja]:''),
+      email:cel(r,'email'),tel:cel(r,'tel'),iban:apIban(cel(r,'iban'))||'',obs:cel(r,'obs'),
+      pago:/NOMINA/.test(pv)?'nom':/BANC|TRANSF|DOMICIL|RECIBO|CUENTA/.test(pv)?'ban':/^(NO|EXENT|SIN)/.test(pv)?'no':'nom'}));
+  }
+  return{lista:out,cols:Object.keys(M)};
+}
+/* ¿Es el mismo afiliado? Por DNI o, si no hay, por el nombre completo */
+function apSocioIgual(a,b){if(a.dni&&b.dni)return a.dni===b.dni;return norm(a.n)===norm(b.n);}
 /* LECTOR DE FACTURAS: saca de un PDF lo que hace falta para asociarlo a su pago y para el Modelo 347:
    quién la hace (el proveedor; o el cliente, si la factura es de la asociación) y su NIF, el tipo de documento, la
    fecha y el nº de la factura, el total, el IBAN donde se paga y el concepto.
@@ -2066,7 +2270,9 @@ async function apCarpetaOrdenarYa(){
    - datos: una fila por sección con todos sus datos (lo mismo que S en el navegador), su versión y quién la cambió.
      Se guarda con guardar(sección, datos, versión que tenía): si otra persona guardó antes, da «conflicto».
    - historial: copias anteriores de cada sección (como mucho una cada media hora; se guardan las 100 últimas).
-   - el almacén «facturas» (privado): los PDF, en una carpeta por sección («trillo/…»).
+   - el almacén «facturas» (privado): los PDF, en una carpeta por sección («trillo/…»; las actas firmadas, en «trillo/actas/…»).
+   - guardar_parte(sección, 'actas' | 'socios', valor, versión): la secretaría cambia solo las actas o el censo
+     (en miembros.edita, «trillo:actas», «trillo:socios»).
    Los permisos los comprueba el servidor (Row Level Security), no la app. */
 const AP_SRV_SQL=`-- Contabilidad APLO · base de datos en Supabase
 -- Pega todo este código en «SQL Editor» y pulsa «Run». Se puede volver a ejecutar sin problema.
@@ -2113,6 +2319,15 @@ language sql stable security definer set search_path = public as $f$
     and (m.admin or p_sec = any(m.edita) or (not p_escribir and p_sec = any(m.ve))))
 $f$;
 
+-- La secretaría cambia solo partes de una sección: «almaraz:actas» (las actas) y «almaraz:socios» (el censo) en edita
+create or replace function public.puede_parte(p_sec text, p_parte text) returns boolean
+language sql stable security definer set search_path = public as $f$
+  select public.puede(p_sec, true) or exists(select 1 from public.miembros m where m.id = auth.uid()
+    and (p_sec || ':' || p_parte) = any(m.edita))
+$f$;
+-- (la secretaría de la revisión 15 pasa a «Secretaría general»: actas y censo de las dos secciones)
+update public.miembros set edita = array['almaraz:actas','almaraz:socios','trillo:actas','trillo:socios'] where edita = array['actas','afiliados'];
+
 -- Cada persona que se registra queda «sin acceso» hasta que el administrador se lo da (la primera, administradora)
 create or replace function public.nuevo_miembro() returns trigger
 language plpgsql security definer set search_path = public as $f$
@@ -2145,6 +2360,29 @@ begin
     where d.version = p_version
   returning d.version into v;
   if v is null then raise exception 'conflicto'; end if;
+  return v;
+end
+$f$;
+
+-- Guardar solo una parte (actas o censo) de una sección, también con su versión
+create or replace function public.guardar_parte(p_sec text, p_parte text, p_valor jsonb, p_version integer) returns integer
+language plpgsql security definer set search_path = public as $f$
+declare v integer; quien text;
+begin
+  if p_parte not in ('actas', 'socios') then raise exception 'parte desconocida: %', p_parte using errcode = '22023'; end if;
+  if not public.puede_parte(p_sec, p_parte) then
+    raise exception 'sin permiso para cambiar % de %', p_parte, p_sec using errcode = '42501';
+  end if;
+  select coalesce(nullif(m.nombre, ''), m.email) into quien from public.miembros m where m.id = auth.uid();
+  update public.datos d set datos = jsonb_set(d.datos, array[p_parte], p_valor, true), version = d.version + 1, cambiado = now(), por = coalesce(quien, '')
+    where d.seccion = p_sec and d.version = p_version
+    returning d.version into v;
+  if v is null then
+    if not exists(select 1 from public.datos d where d.seccion = p_sec) then
+      raise exception 'La sección % aún no tiene datos en el servidor: que su tesorería entre una vez', p_sec using errcode = 'P0002';
+    end if;
+    raise exception 'conflicto';
+  end if;
   return v;
 end
 $f$;
@@ -2188,19 +2426,26 @@ revoke all on function public.guardar(text, jsonb, integer) from public, anon;
 grant execute on function public.guardar(text, jsonb, integer) to authenticated;
 grant execute on function public.es_admin() to authenticated;
 grant execute on function public.puede(text, boolean) to authenticated;
+revoke all on function public.guardar_parte(text, text, jsonb, integer) from public, anon;
+grant execute on function public.guardar_parte(text, text, jsonb, integer) to authenticated;
+grant execute on function public.puede_parte(text, text) to authenticated;
 
 -- Facturas: almacén privado, una carpeta por sección
 insert into storage.buckets(id, name, public) values ('facturas', 'facturas', false) on conflict (id) do nothing;
 drop policy if exists aplo_facturas_ver on storage.objects;
 create policy aplo_facturas_ver on storage.objects for select to authenticated
   using (bucket_id = 'facturas' and public.puede((storage.foldername(name))[1], false));
+-- (las actas firmadas van en «sección/actas/…»: también las sube la secretaría)
 drop policy if exists aplo_facturas_subir on storage.objects;
 create policy aplo_facturas_subir on storage.objects for insert to authenticated
-  with check (bucket_id = 'facturas' and public.puede((storage.foldername(name))[1], true));
+  with check (bucket_id = 'facturas' and (public.puede((storage.foldername(name))[1], true)
+    or ((storage.foldername(name))[2] = 'actas' and public.puede_parte((storage.foldername(name))[1], 'actas'))));
 drop policy if exists aplo_facturas_cambiar on storage.objects;
 create policy aplo_facturas_cambiar on storage.objects for update to authenticated
-  using (bucket_id = 'facturas' and public.puede((storage.foldername(name))[1], true))
-  with check (bucket_id = 'facturas' and public.puede((storage.foldername(name))[1], true));
+  using (bucket_id = 'facturas' and (public.puede((storage.foldername(name))[1], true)
+    or ((storage.foldername(name))[2] = 'actas' and public.puede_parte((storage.foldername(name))[1], 'actas'))))
+  with check (bucket_id = 'facturas' and (public.puede((storage.foldername(name))[1], true)
+    or ((storage.foldername(name))[2] = 'actas' and public.puede_parte((storage.foldername(name))[1], 'actas'))));
 `;
 /* SERVIDOR: varias personas con la misma app (Supabase, gratis, en Europa).
    - Sin servidor (lo de siempre): los datos van en este navegador (localStorage 'ap_d1'…).
@@ -2210,18 +2455,22 @@ create policy aplo_facturas_cambiar on storage.objects for update to authenticat
      Cada cambio (stor) se sube solo al poco (apSrvPronto → guardar(sección, datos, versión)); si otra persona guardó
      antes, «conflicto» → ventana para elegir. Sin conexión, los cambios esperan en el navegador ('ap_pend@sección') y se
      suben al volver. En el navegador, cada sección tiene sus propias claves (apK: 'ap_d1@trillo'…).
-   - Las facturas van al almacén «facturas» del servidor: «sección/huella.pdf» (d.srv).
+   - Las facturas van al almacén «facturas» del servidor: «sección/huella.pdf» (d.srv); las actas firmadas, a «sección/actas/…».
+   - La secretaría cambia solo partes de la sección (actas, censo: guardar_parte) y, si dos personas cambian cosas
+     distintas a la vez, se juntan solas (apSrvJuntar).
    - Dentro de claude.ai no se puede (el visor no deja conectar con otros sitios): hay que abrir la app desde el ordenador.
    Configuración en localStorage: 'ap_srv' {url,key,off} · sesión 'ap_srv_ses' · última sección 'ap_srv_sec'. */
 const AP_SECCIONES=[{id:'almaraz',n:'Almaraz'},{id:'trillo',n:'Trillo'}];
+/* Papeles. En «edita», 'almaraz' = toda la sección; 'almaraz:actas' / 'almaraz:socios' = solo esa parte (la secretaría) */
+const AP_SRV_PARTES={actas:'las actas',socios:'el censo de afiliados'};
 const AP_PAPELES=[
   {id:'admin',n:'Tesorería general',d:'lo ve y lo cambia todo, y da acceso a los demás',admin:true,ve:[],edita:[]},
-  {id:'t_almaraz',n:'Tesorería de Almaraz',d:'ve y cambia solo Almaraz',ve:['almaraz'],edita:['almaraz']},
-  {id:'t_trillo',n:'Tesorería de Trillo',d:'ve y cambia solo Trillo',ve:['trillo'],edita:['trillo']},
-  {id:'secre',n:'Secretaría',d:'consulta las cuentas de las dos secciones (las actas y el censo llegarán en próximas revisiones)',ve:['almaraz','trillo'],edita:['actas','afiliados']},
-  {id:'consulta',n:'Presidencia / junta (consulta)',d:'ve las dos secciones sin cambiar nada',ve:['almaraz','trillo'],edita:[]},
+  ...AP_SECCIONES.map(s=>({id:'t_'+s.id,n:'Tesorería de '+s.n,d:'ve y cambia solo '+s.n,ve:[s.id],edita:[s.id]})),
+  ...AP_SECCIONES.map(s=>({id:'s_'+s.id,n:'Secretaría de '+s.n,d:'ve '+s.n+' y cambia solo sus actas y su censo de afiliados',ve:[s.id],edita:[s.id+':actas',s.id+':socios']})),
+  {id:'secre',n:'Secretaría general',d:'ve las dos secciones y cambia solo las actas y el censo de afiliados',ve:AP_SECCIONES.map(s=>s.id),edita:AP_SECCIONES.flatMap(s=>[s.id+':actas',s.id+':socios'])},
+  {id:'consulta',n:'Presidencia / junta (consulta)',d:'ve las dos secciones sin cambiar nada',ve:AP_SECCIONES.map(s=>s.id),edita:[]},
   {id:'no',n:'Sin acceso',d:'todavía no ve nada',ve:[],edita:[]}];
-let SRV={on:false,listo:false,url:'',key:'',ses:null,yo:null,sec:'',ver:0,por:'',cambiado:'',edita:false,
+let SRV={on:false,listo:false,url:'',key:'',ses:null,yo:null,sec:'',ver:0,por:'',cambiado:'',edita:false,partes:[],base:null,avisoParte:false,
   pend:false,t:null,subiendo:null,otraVez:false,otra:false,err:'',avisoLect:false,miembros:null,msg:''};
 
 /* ── Configuración y claves del navegador ── */
@@ -2250,6 +2499,7 @@ function apSrvMsg(j,st){
   if(/password.*(at least|characters)|weak.?password/i.test(m))return'La contraseña tiene que tener al menos 6 caracteres';
   if(/invalid api key|no api ?key/i.test(m))return'La clave del proyecto no es correcta';
   if(/^conflicto/.test(m))return'conflicto';
+  if(/could not find the function|guardar_parte|puede_parte/i.test(m))return'En el servidor falta el código de la revisión 16: en Supabase, «SQL Editor», pega otra vez el código de ⚙️ Ajustes y pulsa «Run»';
   if(/sin permiso|row-level security|permission denied/i.test(m))return'No tienes permiso para cambiar esto';
   if(/rate limit|too many/i.test(m))return'Demasiados intentos seguidos: espera un rato';
   return m||('error '+st+' del servidor');
@@ -2326,8 +2576,14 @@ async function apSrvTrasEntrar(){
   await apSrvAbrir(sec,true);
 }
 /* Secciones que ve la persona que ha entrado */
-function apSrvSecciones(){const y=SRV.yo;if(!y)return[];return AP_SECCIONES.filter(s=>y.admin||(y.ve||[]).includes(s.id)||(y.edita||[]).includes(s.id));}
+function apSrvSecciones(){const y=SRV.yo;if(!y)return[];return AP_SECCIONES.filter(s=>y.admin||(y.ve||[]).includes(s.id)||(y.edita||[]).some(e=>e===s.id||e.startsWith(s.id+':')));}
 function apSrvPuedeEditar(sec){const y=SRV.yo;return!!(y&&(y.admin||(y.edita||[]).includes(sec)));}
+/* Partes de la sección que puede cambiar quien no la cambia entera (la secretaría: ['actas','socios']) */
+function apSrvPartes(sec){const y=SRV.yo;if(!y||apSrvPuedeEditar(sec))return[];return Object.keys(AP_SRV_PARTES).filter(p=>(y.edita||[]).includes(sec+':'+p));}
+function apSrvSube(){return!!(SRV.edita||SRV.partes.length);}
+function apSrvPartesTxt(){return SRV.partes.map(p=>AP_SRV_PARTES[p]).join(' y ');}
+/* Lo que tiene el servidor (o lo que había al abrir), como objeto: sirve para saber qué ha cambiado cada uno */
+function apSrvPlano(d){return JSON.parse(JSON.stringify(apNorm(JSON.parse(JSON.stringify(d)))));}
 function apSrvPapel(y){
   if(!y)return null;
   const igual=(a,b)=>[...(a||[])].sort().join()===[...(b||[])].sort().join();
@@ -2336,7 +2592,7 @@ function apSrvPapel(y){
 /* Abre una sección: lo del servidor (o, si había cambios sin subir de este navegador, esos) */
 async function apSrvAbrir(sec,primera){
   if(SRV.sec&&SRV.sec!==sec&&SRV.pend)await apSrvSubirYa();
-  SRV.sec=sec;SRV.edita=apSrvPuedeEditar(sec);SRV.otra=false;SRV.err='';SRV.avisoLect=false;
+  SRV.sec=sec;SRV.edita=apSrvPuedeEditar(sec);SRV.partes=apSrvPartes(sec);SRV.otra=false;SRV.err='';SRV.avisoLect=false;SRV.avisoParte=false;SRV.base=null;
   try{localStorage.setItem('ap_srv_sec',sec);}catch(_){}
   let fila=null,red=false;
   try{const rs=await apSrvPide('/rest/v1/datos?select=datos,version,cambiado,por&seccion=eq.'+encodeURIComponent(sec));fila=rs&&rs[0]||null;}
@@ -2345,16 +2601,17 @@ async function apSrvAbrir(sec,primera){
   try{cache=localStorage.getItem('ap_d1@'+sec);const p=localStorage.getItem('ap_pend@'+sec);pend=p==null?null:+p;}catch(_){}
   let conflicto=false;
   if(red){
-    S=cache?apNorm(JSON.parse(cache)):apNuevo();SRV.ver=+(localStorage.getItem('ap_ver@'+sec)||0);SRV.pend=pend!=null&&SRV.edita;
+    S=cache?apNorm(JSON.parse(cache)):apNuevo();SRV.ver=+(localStorage.getItem('ap_ver@'+sec)||0);SRV.pend=pend!=null&&apSrvSube();
     SRV.err='Sin conexión: trabajas con la copia de este navegador';
-  }else if(pend!=null&&cache&&SRV.edita&&(!fila||pend===fila.version)){
+  }else if(pend!=null&&cache&&apSrvSube()&&(!fila||pend===fila.version)){
     S=apNorm(JSON.parse(cache));SRV.ver=fila?fila.version:0;SRV.pend=true;   // cambios de este navegador sin subir: se suben ahora
   }else{
-    if(pend!=null&&cache&&SRV.edita&&fila&&pend!==fila.version&&cache!==JSON.stringify(apNorm(fila.datos)))conflicto=cache;
+    if(pend!=null&&cache&&apSrvSube()&&fila&&pend!==fila.version&&cache!==JSON.stringify(apNorm(fila.datos)))conflicto=cache;
     S=fila?apNorm(fila.datos):apNuevo();SRV.ver=fila?fila.version:0;SRV.pend=false;
     try{localStorage.removeItem('ap_pend@'+sec);}catch(_){}
   }
   if(fila){SRV.por=fila.por||'';SRV.cambiado=fila.cambiado||'';}else{SRV.por='';SRV.cambiado='';}
+  if(!red)SRV.base=apSrvPlano(fila?fila.datos:apNuevo());
   apMigraciones();
   const txt=apState();
   try{localStorage.setItem('ap_d1@'+sec,txt);localStorage.setItem('ap_ver@'+sec,String(SRV.ver));}catch(_){}
@@ -2362,7 +2619,8 @@ async function apSrvAbrir(sec,primera){
   apSrvPunto(txt);
   SRV.listo=true;apSrvArriba(true);
   updTs();apVerChip();apSrvBarra();apSrvChip();goTab(primera?'resumen':TAB);
-  if(SRV.edita&&(SRV.pend||(fila&&txt!==JSON.stringify(apNorm(fila.datos)))))apSrvPronto();
+  if(SRV.edita&&!red&&(SRV.pend||!fila||txt!==JSON.stringify(apNorm(fila.datos))))apSrvPronto();   // sin fila: la sección se crea en el servidor
+  else if(SRV.pend&&SRV.partes.length)apSrvPronto();
   if(SRV.edita&&!red)apSrvSubirArchivos();
   if(conflicto)apSrvConflictoAlAbrir(conflicto);
   if(AP_NOVEDAD&&primera){setTimeout(()=>toast(AP_NOVEDAD,true,7000),300);}
@@ -2371,36 +2629,77 @@ function apSrvPunto(txt){SAVED_STR=txt;SAVED_TS=apAhora();apPersistSaved();updDi
 /* Después de cada cambio (stor, Deshacer): se sube al poco; si solo puede consultar, se avisa una vez */
 function apSrvTrasCambio(){
   if(!SRV.on||!SRV.listo)return;
-  if(!SRV.edita){if(!SRV.avisoLect){SRV.avisoLect=true;toast('👁 Solo consulta: lo que cambies aquí no se guarda en el servidor',false,6000);}apSrvChip();return;}
+  if(!apSrvSube()){if(!SRV.avisoLect){SRV.avisoLect=true;toast('👁 Solo consulta: lo que cambies aquí no se guarda en el servidor',false,6000);}apSrvChip();return;}
   apSrvPronto();
 }
 function apSrvPronto(){
-  if(!SRV.on||!SRV.listo||!SRV.edita)return;
+  if(!SRV.on||!SRV.listo||!apSrvSube())return;
   SRV.pend=true;
   try{if(localStorage.getItem('ap_pend@'+SRV.sec)==null)localStorage.setItem('ap_pend@'+SRV.sec,String(SRV.ver));}catch(_){}
   apSrvChip();clearTimeout(SRV.t);SRV.t=setTimeout(apSrvSubirYa,1200);
 }
 async function apSrvSubirYa(){
   clearTimeout(SRV.t);
-  if(!SRV.on||!SRV.pend||SRV.otra||!SRV.edita)return;
+  if(!SRV.on||!SRV.pend||SRV.otra||!apSrvSube())return;
   if(SRV.subiendo){SRV.otraVez=true;return SRV.subiendo;}
   const sec=SRV.sec,txt=apState();
   SRV.subiendo=(async()=>{
     try{
-      const v=await apSrvPide('/rest/v1/rpc/guardar',{body:'{"p_sec":'+JSON.stringify(sec)+',"p_datos":'+txt+',"p_version":'+(+SRV.ver||0)+'}'});
-      if(SRV.sec!==sec)return;
-      SRV.ver=+v;SRV.err='';SRV.por=(SRV.yo&&(SRV.yo.nombre||SRV.yo.email))||'';SRV.cambiado=new Date().toISOString();
+      if(SRV.edita){
+        const v=await apSrvPide('/rest/v1/rpc/guardar',{body:'{"p_sec":'+JSON.stringify(sec)+',"p_datos":'+txt+',"p_version":'+(+SRV.ver||0)+'}'});
+        if(SRV.sec!==sec)return;
+        SRV.ver=+v;SRV.base=apSrvPlano(JSON.parse(txt));
+      }else{
+        /* la secretaría: solo sus partes (actas, censo), cada una con guardar_parte */
+        const mio=apSrvPlano(JSON.parse(txt)),base=SRV.base;
+        const cambian=SRV.partes.filter(p=>!base||JSON.stringify(mio[p])!==JSON.stringify(base[p]));
+        const fuera=base?Object.keys(mio).filter(k=>!SRV.partes.includes(k)&&!AP_SRV_LIBRES.includes(k)&&JSON.stringify(mio[k])!==JSON.stringify(base[k])):[];
+        if(fuera.length&&!SRV.avisoParte){SRV.avisoParte=true;toast('👁 Con tu papel solo se guardan '+apSrvPartesTxt()+': lo demás que cambies se queda en este navegador',false,7000);}
+        for(const p of cambian){
+          const v=await apSrvPide('/rest/v1/rpc/guardar_parte',{body:'{"p_sec":'+JSON.stringify(sec)+',"p_parte":"'+p+'","p_valor":'+JSON.stringify(mio[p])+',"p_version":'+(+SRV.ver||0)+'}'});
+          if(SRV.sec!==sec)return;
+          SRV.ver=+v;if(SRV.base)SRV.base[p]=mio[p];
+        }
+      }
+      SRV.err='';SRV.por=(SRV.yo&&(SRV.yo.nombre||SRV.yo.email))||'';SRV.cambiado=new Date().toISOString();
       try{localStorage.setItem('ap_ver@'+sec,String(SRV.ver));}catch(_){}
-      if(apState()===txt){SRV.pend=false;try{localStorage.removeItem('ap_pend@'+sec);}catch(_){}}
+      if(apState()===txt||!SRV.edita&&!SRV.otraVez){SRV.pend=false;try{localStorage.removeItem('ap_pend@'+sec);}catch(_){}}
       else{try{localStorage.setItem('ap_pend@'+sec,String(SRV.ver));}catch(_){}}
     }catch(e){
-      if(e.message==='conflicto'){SRV.otra=true;apSrvConflicto();}
+      if(e.message==='conflicto'){if(SRV.sec===sec&&!(await apSrvJuntar())){SRV.otra=true;apSrvConflicto();}}
       else{SRV.err=e.red?'Sin conexión: se guardará al volver':e.message;clearTimeout(SRV.t);SRV.t=setTimeout(apSrvSubirYa,e.red?15000:60000);}
     }
   })();
   try{await SRV.subiendo;}finally{SRV.subiendo=null;}
   apSrvChip();
   if(SRV.otraVez){SRV.otraVez=false;if(SRV.pend&&!SRV.otra)return apSrvSubirYa();}
+}
+/* Conflicto: otra persona guardó la sección. Si lo suyo y lo mío no tocan lo mismo (p. ej. la secretaría cambió las
+   actas y la tesorería los movimientos), se juntan solos y se vuelve a subir. Devuelve true si se ha arreglado.
+   La tesorería solo junta sola si una de las dos ha cambiado únicamente partes sueltas (actas, censo, fiscalidad):
+   lo demás (movimientos, conceptos, filtros, facturas) depende entre sí y lo decide la persona. */
+const AP_SRV_LIBRES=['nid','mig'];
+const AP_SRV_SUELTAS=['actas','socios','fisc'];
+async function apSrvJuntar(){
+  const sec=SRV.sec;if(!SRV.base)return false;
+  let fila=null;try{const rs=await apSrvPide('/rest/v1/datos?select=datos,version,por,cambiado&seccion=eq.'+encodeURIComponent(sec));fila=rs&&rs[0];}catch(_){return false;}
+  if(!fila||SRV.sec!==sec)return false;
+  const base=SRV.base,mio=apSrvPlano(JSON.parse(apState())),suyo=apSrvPlano(fila.datos),igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const claves=[...new Set([...Object.keys(base),...Object.keys(mio),...Object.keys(suyo)])].filter(k=>!AP_SRV_LIBRES.includes(k));
+  const yoCambio=claves.filter(k=>!igual(mio[k],base[k])&&(SRV.edita||SRV.partes.includes(k))),elCambio=claves.filter(k=>!igual(suyo[k],base[k]));   // la secretaría: solo cuenta lo suyo (lo demás no se sube)
+  if(yoCambio.some(k=>elCambio.includes(k)&&!igual(mio[k],suyo[k])))return false;   // los dos han cambiado lo mismo
+  if(SRV.edita&&!yoCambio.every(k=>AP_SRV_SUELTAS.includes(k))&&!elCambio.every(k=>AP_SRV_SUELTAS.includes(k)))return false;
+  const junto=Object.assign({},suyo);yoCambio.forEach(k=>{junto[k]=mio[k];});
+  junto.nid=Math.max(+mio.nid||0,+suyo.nid||0);junto.mig=Object.assign({},suyo.mig,mio.mig);
+  S=apNorm(junto);SRV.ver=fila.version;SRV.base=suyo;SRV.por=fila.por||'';SRV.cambiado=fila.cambiado||'';
+  const txt=apState();try{localStorage.setItem(apK(AP_LS),txt);localStorage.setItem('ap_ver@'+sec,String(SRV.ver));}catch(_){}
+  apSrvPunto(txt);
+  try{goTab(TAB);}catch(_){}
+  toast('🔀 '+(fila.por||'Otra persona')+' ha cambiado «'+apSecNombre(sec)+'» a la vez: se han juntado sus cambios y los tuyos',true,6000);
+  SRV.pend=yoCambio.length>0;
+  if(SRV.pend){try{localStorage.setItem('ap_pend@'+sec,String(SRV.ver));}catch(_){}SRV.otraVez=true;}
+  else{try{localStorage.removeItem('ap_pend@'+sec);}catch(_){}}
+  return true;
 }
 /* Otra persona guardó la sección mientras tanto */
 async function apSrvConflicto(){
@@ -2414,7 +2713,7 @@ async function apSrvConflicto(){
 }
 async function apSrvCargarSuyos(){SRV.pend=false;SRV.otra=false;try{localStorage.removeItem('ap_pend@'+SRV.sec);}catch(_){}apSrvPantalla('cargando');await apSrvAbrir(SRV.sec);toast('⬇️ Cargados los datos del servidor',true);}
 async function apSrvSubirEncima(){
-  try{const rs=await apSrvPide('/rest/v1/datos?select=version&seccion=eq.'+encodeURIComponent(SRV.sec));SRV.ver=rs&&rs[0]?rs[0].version:0;}catch(e){toast(e.message,false);return;}
+  try{const rs=await apSrvPide('/rest/v1/datos?select=datos,version&seccion=eq.'+encodeURIComponent(SRV.sec));SRV.ver=rs&&rs[0]?rs[0].version:0;SRV.base=rs&&rs[0]?apSrvPlano(rs[0].datos):null;}catch(e){toast(e.message,false);return;}
   SRV.otra=false;SRV.pend=true;await apSrvSubirYa();if(!SRV.pend)toast('⬆️ Tus cambios están en el servidor',true);
 }
 /* Al abrir: este navegador tenía cambios sin subir, pero en el servidor hay otra versión más nueva */
@@ -2445,6 +2744,10 @@ async function apSrvSubirDoc(d,buf){
   const ruta=apSrvRutaDoc(d);
   await apSrvPide('/storage/v1/object/facturas/'+ruta.split('/').map(encodeURIComponent).join('/'),{body:new Blob([buf],{type:d.tipo||'application/octet-stream'}),h:{'Content-Type':d.tipo||'application/octet-stream','x-upsert':'true'}});
   d.srv=ruta;return ruta;
+}
+async function apSrvSubirRuta(ruta,buf,tipo){
+  await apSrvPide('/storage/v1/object/facturas/'+ruta.split('/').map(encodeURIComponent).join('/'),{body:new Blob([buf],{type:tipo||'application/octet-stream'}),h:{'Content-Type':tipo||'application/octet-stream','x-upsert':'true'}});
+  return ruta;
 }
 async function apSrvBajarDoc(d){return apSrvPide('/storage/v1/object/authenticated/facturas/'+String(d.srv).split('/').map(encodeURIComponent).join('/'),{blob:true});}
 /* Las facturas de esta sección que este navegador tiene y el servidor aún no (p. ej. las subidas sin conexión) */
@@ -2529,7 +2832,7 @@ function apSrvBarra(){
   const ves=apSrvSecciones(),p=apSrvPapel(SRV.yo);
   b.innerHTML=(ves.length>1?`<div class="srv-secs" role="tablist" aria-label="Sección">${ves.map(s=>`<button class="chp${s.id===SRV.sec?' on':''}" id="srv-sec-${s.id}" onclick="apSrvCambiarSeccion('${s.id}')">${esc(s.n)}</button>`).join('')}</div>`
       :`<div class="srv-secs"><span class="chp on">${esc(apSecNombre(SRV.sec))}</span></div>`)
-    +`<div class="srv-quien" title="${esc(p?p.n+': '+p.d:'')}">👤 ${esc(SRV.yo&&(SRV.yo.nombre||SRV.yo.email)||'')}${SRV.edita?'':' · 👁 consulta'}</div>`;
+    +`<div class="srv-quien" title="${esc(p?p.n+': '+p.d:'')}">👤 ${esc(SRV.yo&&(SRV.yo.nombre||SRV.yo.email)||'')}${SRV.edita?'':SRV.partes.length?' · ✏️ solo '+esc(apSrvPartesTxt()):' · 👁 consulta'}</div>`;
 }
 async function apSrvCambiarSeccion(id){if(id===SRV.sec)return;apSrvPantalla('cargando');await apSrvAbrir(id);}
 /* Lo que dice la etiqueta de arriba con servidor */
@@ -2537,7 +2840,7 @@ function apSrvChip(){
   if(!SRV.on||!SRV.listo)return;
   const chip=document.getElementById('dirty-chip');if(!chip)return;
   let t,mal=false;
-  if(!SRV.edita){t='👁 Solo consulta';}
+  if(!apSrvSube()){t='👁 Solo consulta';}
   else if(SRV.otra){t='⚠ Conflicto';mal=true;}
   else if(SRV.err){t='⚠ '+(/conexión/.test(SRV.err)?'Sin conexión':'Sin guardar');mal=true;}
   else if(SRV.pend||SRV.subiendo){t='⏳ Guardando…';}
@@ -2574,11 +2877,16 @@ function apSrvAjustesHTML(){
       <button class="btn btn-sm" onclick="apSrvSalir()">Salir</button><button class="btn btn-sm" onclick="apSrvApagar()">Usar sin servidor</button></div>
     ${SRV.edita&&local?(subido?`<p class="mut" style="font-size:12px;margin-top:10px">💻 Los datos de antes de usar el servidor (los de este navegador) ya se subieron a «${esc(apSecNombre(subido))}». <button class="lnk" id="srv-subir-local" onclick="apSrvSubirLocal()">Subirlos otra vez a «${esc(apSecNombre(SRV.sec))}»</button></p>`
       :`<div class="note" style="margin-top:10px">💻 En este navegador tienes los datos de antes de usar el servidor (${N(local.movs.length)} movimientos, ${N(local.docs.length)} facturas). <button class="btn btn-sm bp-btn" id="srv-subir-local" onclick="apSrvSubirLocal()">⬆️ Subirlos a «${esc(apSecNombre(SRV.sec))}»</button></div>`):''}
-    ${SRV.yo&&SRV.yo.admin?`<div class="stitle">👥 Personas</div><div id="srv-miembros"><p class="mut">⏳ Cargando…</p></div>
+    ${SRV.yo&&SRV.yo.admin?`<div id="srv-sql-aviso"></div><div class="stitle">👥 Personas</div><div id="srv-miembros"><p class="mut">⏳ Cargando…</p></div>
       <p class="mut" style="font-size:12px">Para añadir a alguien: pásale la app (el archivo .html) y el <b>código de conexión</b> (botón de arriba). En su ⚙️ Ajustes lo pega, pulsa «Conectar» y «Crear mi usuario»; entonces aparece aquí como «Sin acceso» y le eliges su papel.</p>`:''}
   </div></div>`;
 }
-function apSrvTrasAjustes(){if(SRV.on&&SRV.listo&&SRV.yo&&SRV.yo.admin)apSrvMiembrosCargar();}
+function apSrvTrasAjustes(){if(SRV.on&&SRV.listo&&SRV.yo&&SRV.yo.admin){apSrvMiembrosCargar();apSrvSqlAlDia();}}
+/* ¿Tiene el servidor el código de esta revisión? (la rev. 16 añade guardar_parte para la secretaría) */
+async function apSrvSqlAlDia(){
+  try{await apSrvPide('/rest/v1/rpc/puede_parte',{body:{p_sec:SRV.sec||'almaraz',p_parte:'actas'}});}
+  catch(e){if(e.red)return;const el=document.getElementById('srv-sql-aviso');if(el)el.innerHTML='<div class="note warn" style="margin-top:10px">⚠ El servidor tiene el código de una revisión anterior. Para los papeles de <b>secretaría</b> (que cambian solo las actas y el censo), pega otra vez el código: <button class="btn btn-sm" onclick="apSrvCopiarSql()">📋 Copiar el código para Supabase</button> → en Supabase, «SQL Editor», pégalo y pulsa «Run». No se borra nada.</div>';}
+}
 function apSrvPegarCodigo(v){const c=apSrvLeerCodigo(v);if(!c)return;document.getElementById('srv-url').value=c.url;document.getElementById('srv-key').value=c.key;}
 async function apSrvConectar(){
   const cod=apSrvLeerCodigo(document.getElementById('srv-url').value);
@@ -2619,7 +2927,13 @@ function apSrvMiembrosPintar(){
     const p=apSrvPapel(m),yo=m.id===SRV.yo.id;
     return`<tr${p&&p.id==='no'?' class="srv-nuevo"':''}><td>${esc(m.email)}</td><td><input value="${esc(m.nombre||'')}" placeholder="nombre" aria-label="Nombre de ${esc(m.email)}" onchange="apSrvMiembroPon('${m.id}',{nombre:this.value.trim().slice(0,60)})"></td>
       <td><select id="srv-papel-${m.id}" aria-label="Papel de ${esc(m.email)}" ${yo?'disabled title="No puedes quitarte a ti la tesorería general"':''} onchange="apSrvMiembroPapel('${m.id}',this.value)">${p?'':'<option value="" selected>Personalizado</option>'}${AP_PAPELES.map(x=>`<option value="${x.id}"${p&&p.id===x.id?' selected':''}>${esc(x.n)}</option>`).join('')}</select></td>
-      <td class="mut" style="font-size:12px">${m.admin?'todo':[(m.ve||[]).length?'ve '+m.ve.map(apSecNombre).join(', '):'',(m.edita||[]).filter(s=>AP_SECCIONES.some(x=>x.id===s)).length?'cambia '+m.edita.filter(s=>AP_SECCIONES.some(x=>x.id===s)).map(apSecNombre).join(', '):''].filter(Boolean).join(' · ')||'nada'}</td></tr>`;}).join('')}</tbody></table>`;
+      <td class="mut" style="font-size:12px">${apSrvMiembroResumen(m)}</td></tr>`;}).join('')}</tbody></table>`;
+}
+function apSrvMiembroResumen(m){
+  if(m.admin)return'todo';
+  const ed=m.edita||[],ve=(m.ve||[]).map(apSecNombre),todo=ed.filter(s=>AP_SECCIONES.some(x=>x.id===s)).map(apSecNombre);
+  const partes=AP_SECCIONES.map(s=>{const ps=Object.keys(AP_SRV_PARTES).filter(p=>ed.includes(s.id+':'+p));return ps.length?ps.map(p=>p==='socios'?'censo':p).join(' y ')+' de '+s.n:'';}).filter(Boolean);
+  return[ve.length?'ve '+ve.join(', '):'',todo.length?'cambia '+todo.join(', '):'',partes.length?'cambia '+partes.join(' · '):''].filter(Boolean).join(' · ')||'nada';
 }
 function apSrvMiembroPapel(id,pid){const p=AP_PAPELES.find(x=>x.id===pid);if(!p)return;apSrvMiembroPon(id,{admin:!!p.admin,ve:p.ve,edita:p.edita},p.n);}
 async function apSrvMiembroPon(id,cambio,papel){
@@ -2638,6 +2952,9 @@ const AP_TABS=[
   {id:'docs',ico:'📎',n:'Facturas',fn:()=>renderFacturas()},
   {id:'presu',ico:'🎯',n:'Presupuesto',fn:()=>renderPresupuesto()},
   {id:'m347',ico:'🧾',n:'Modelo 347',fn:()=>render347()},
+  {id:'afi',ico:'👥',n:'Afiliados',fn:()=>renderAfiliados()},
+  {id:'actas',ico:'📜',n:'Actas',fn:()=>renderActas()},
+  {id:'fisc',ico:'🏛️',n:'Fiscalidad',fn:()=>renderFiscal()},
   {id:'importar',ico:'📥',n:'Importar extracto',fn:()=>renderImportar()},
   {id:'filtros',ico:'🪄',n:'Filtros',fn:()=>renderFiltros()},
   {id:'ajustes',ico:'⚙️',n:'Ajustes',fn:()=>renderAjustes()},
@@ -2648,6 +2965,8 @@ function renderNav(){
   const sin=S.movs.filter(m=>!m.cat).length,nf=S.reglas.filter(r=>!r.serie).length;
   const chip={movs:S.movs.length?(sin?'<span class="chip warn" title="Movimientos sin clasificar">'+N(sin)+' ❓</span>':'<span class="chip">'+N(S.movs.length)+'</span>'):'',
     filtros:'<span class="chip" title="Tus filtros (además de los de serie)">'+N(nf)+'</span>',
+    afi:S.socios.length?'<span class="chip" title="Afiliados de alta hoy">'+N(apSociosEn(apHoy()).length)+'</span>':'',
+    actas:apAcuerdosPend()?'<span class="chip warn" title="Acuerdos pendientes">'+N(apAcuerdosPend())+' ⏳</span>':'',
     docs:S.docs.length?(S.docs.some(d=>!d.movs.length)?'<span class="chip warn" title="Facturas sin asociar a un pago">'+N(S.docs.filter(d=>!d.movs.length).length)+' ❓</span>':'<span class="chip">'+N(S.docs.length)+'</span>'):''};
   nav.innerHTML=AP_TABS.map(t=>`<div class="ni${TAB===t.id?' active':''}" onclick="goTab('${t.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')goTab('${t.id}')"><span class="ico">${t.ico}</span><span>${t.n}</span>${chip[t.id]||''}</div>`).join('');
 }
@@ -3039,6 +3358,33 @@ async function apImprimir(titulo){
   if(!dl){toast('Desde aquí no se puede imprimir: abre la app desde tu ordenador («'+apNombreApp()+'», con Chrome o Edge) y pulsa 🖨️',false,7000);return;}
   try{await dl.save({filename:nombre,data:apHtmlImprimir(titulo)});toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);}
   catch(e){toast('No se descargó el resumen para imprimir',false);}
+}
+/* Imprimir un documento suelto (acta, convocatoria, certificado, libro de actas…): html = el cuerpo.
+   Abriendo el archivo en el navegador se imprime desde un marco oculto; dentro del visor de claude.ai se descarga
+   como página («Acta 2026-01.html») que, al abrirla, sale lista para imprimir o guardar en PDF. */
+let AP_ULT_DOC='';   // el último documento preparado (lo miran las pruebas)
+const AP_DOC_CSS='body{font-family:Georgia,"Times New Roman",serif;color:#111;max-width:760px;margin:30px auto;padding:0 24px;line-height:1.55;font-size:15px}'+
+  'h1{font-size:21px;text-align:center;margin:0 0 4px}h2{font-size:15px;text-align:center;font-weight:normal;margin:0 0 22px;color:#333}h3{font-size:15px;margin:20px 0 6px}'+
+  '.pre{white-space:pre-wrap}.firmas{display:flex;justify-content:space-between;gap:40px;margin-top:50px}.firmas>div{flex:1;text-align:center}'+
+  '.borr{color:#b00;font-weight:bold;letter-spacing:3px;text-align:center}.salto{page-break-after:always;break-after:page;height:1px}'+
+  'table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:4px 8px;text-align:left}td.n{text-align:right;white-space:nowrap}'+
+  '.cab{font-size:12.5px;color:#444;margin-bottom:26px}.pie{font-size:11.5px;color:#555;margin-top:30px}@page{margin:18mm}';
+function apDocHtml(titulo,html){
+  return'<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+esc(titulo)+'</title><style>'+AP_DOC_CSS+'</style></head><body>'+html+'</body></html>';
+}
+async function apImprimirDoc(titulo,html){
+  const doc=apDocHtml(titulo,html);AP_ULT_DOC=doc;
+  let enVisor=false;try{enVisor=window.self!==window.top;}catch(_){enVisor=true;}
+  if(!enVisor){
+    let fr=document.getElementById('ap-print-fr');if(fr)fr.remove();
+    fr=document.createElement('iframe');fr.id='ap-print-fr';fr.setAttribute('aria-hidden','true');fr.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(fr);
+    fr.onload=()=>{try{fr.contentWindow.focus();fr.contentWindow.print();}catch(_){apDescargar(apNomArchivo(titulo)+'.html',new Blob([doc],{type:'text/html'}));}};
+    fr.srcdoc=doc;return;
+  }
+  const nombre=apNomArchivo(titulo)+'.html';
+  const ok=await apDescargar(nombre,new Blob([doc.replace('</body>','<script>setTimeout(function(){window.print();},500)<\/script></body>')],{type:'text/html'}));
+  if(ok)toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);
 }
 /* MOVIMIENTOS: lista con buscador y filtros, cambio de concepto a mano, selección múltiple, crear un filtro a
    partir de un movimiento, marcar como extraordinario (⚡), editar, añadir a mano (p. ej. pagos en efectivo) y borrar.
@@ -3792,13 +4138,14 @@ async function apDocsZipLeer(file){
 /* 🧹 Borra para siempre los archivos guardados que ya no son de ninguna factura de la lista: los de este navegador y,
    de los de claude.ai, solo los de facturas quitadas en este navegador (en otro ordenador puede haber otra lista) */
 async function apDocsLimpiar(){
-  const ids=new Set(S.docs.map(d=>d.id)),as=new Set(S.docs.map(d=>d.a).filter(Boolean));
+  const arch=S.actas.flatMap(a=>a.arch);   // las actas firmadas van en el mismo almacén: no se tocan
+  const ids=new Set([...S.docs.map(d=>d.id),...arch.map(x=>x.id)]),as=new Set([...S.docs,...arch].map(d=>d.a).filter(Boolean));
   let loc=[],nube=[],quit=[];
   try{loc=(await apIdb('readonly',st=>st.getAllKeys())||[]).filter(k=>!ids.has(k));}catch(_){}
   try{quit=JSON.parse(localStorage.getItem('ap_docs_quitados')||'[]');}catch(_){}
   const A=await apAssets();if(A)nube=quit.filter(id=>!as.has(id)).map(id=>({id}));
-  if(!loc.length&&!nube.length){toast('No hay nada que limpiar: todos los archivos guardados son de alguna factura');return;}
-  apConfirm('🧹 Liberar espacio','Hay <b>'+N(loc.length+nube.length)+'</b> archivo(s) guardado(s) que ya no son de ninguna factura de la lista (las que quitaste). Se borran <b>para siempre</b>: si alguna la quieres recuperar, pulsa antes ↩️ Deshacer o abre la copia 💾 donde estaba.','Borrar para siempre',async()=>{
+  if(!loc.length&&!nube.length){toast('No hay nada que limpiar: todos los archivos guardados son de alguna factura o acta');return;}
+  apConfirm('🧹 Liberar espacio','Hay <b>'+N(loc.length+nube.length)+'</b> archivo(s) guardado(s) que ya no son de ninguna factura de la lista ni de ningún acta (los que quitaste). Se borran <b>para siempre</b>: si alguna la quieres recuperar, pulsa antes ↩️ Deshacer o abre la copia 💾 donde estaba.','Borrar para siempre',async()=>{
     for(const k of loc){try{await apIdb('readwrite',st=>st.delete(k));}catch(_){}}
     for(const x of nube){try{await A.delete(x.id);}catch(_){}}
     try{localStorage.setItem('ap_docs_quitados',JSON.stringify(quit.filter(id=>as.has(id))));}catch(_){}
@@ -3941,6 +4288,641 @@ async function apCopiar347(){
   catch(e){openModal(`<div class="mtitle">📋 Lista para la gestoría<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
     <p class="mtext" style="margin-bottom:10px">No he podido copiarla sola: selecciónala (Ctrl+A) y cópiala (Ctrl+C).</p><div class="fr"><textarea id="t347" rows="10" readonly>${esc(txt)}</textarea></div>`);
     const t=document.getElementById('t347');if(t){t.focus();t.select();}}
+}
+/* AFILIADOS: el censo de la sección (alta, baja, forma de pago…) y las cuotas: lo que se espera cobrar de los afiliados y
+   pagar a FELO, mes a mes y año a año, comparado con lo que dice el banco. Cálculos en src/nucleo/afiliados.js. */
+let AF={v:'censo',q:'',est:'alta',pago:'',y:null};
+let AF_IMP=null;   // lista leída de un Excel, pendiente de confirmar
+/* ¿Puede cambiar esta parte quien ha entrado? Sin servidor, siempre; con servidor, según su papel */
+function apPuedeCambiar(parte){return!SRV.on||!!SRV.edita||(SRV.partes||[]).includes(parte);}
+function apAvisoSoloVer(parte){return apPuedeCambiar(parte)?'':'<div class="note warn">👁 Tu papel solo te deja <b>consultar</b> esto: lo que cambies no se guarda en el servidor.</div>';}
+function apAfAnios(){const h=apHoy().slice(0,4);return[...new Set([...apAnios(),h])].sort().reverse();}
+function renderAfiliados(){
+  const c=document.getElementById('content');
+  if(!AF.y||!apAfAnios().includes(AF.y))AF.y=apHoy().slice(0,4);
+  const vista=`<div class="chips" role="group" aria-label="Vista"><button class="chp${AF.v==='censo'?' on':''}" id="af-v-censo" onclick="AF.v='censo';renderAfiliados()">👥 Censo</button><button class="chp${AF.v==='cuotas'?' on':''}" id="af-v-cuotas" onclick="AF.v='cuotas';renderAfiliados()">💶 Cuotas de APLO y FELO</button></div>`;
+  c.innerHTML=apBannerEjemplo()+apAvisoSoloVer('socios')+(AF.v==='cuotas'?apAfCuotasHTML(vista):apAfCensoHTML(vista))+'<div id="af-aplo"></div>';
+  if(AF.v!=='cuotas')apAfTablaPintar();
+  apAfAploRellenar();
+}
+/* ── Censo ── */
+function apAfCensoHTML(vista){
+  const hoy=apHoy(),y=hoy.slice(0,4),act=apSociosEn(hoy),cu=apCuotaMes(hoy.slice(0,7)),cf=apCuotaFelo(y);
+  const altas=S.socios.filter(s=>s.alta&&s.alta.startsWith(y)).length,bajas=S.socios.filter(s=>s.baja&&s.baja.startsWith(y)).length;
+  const porPago=k=>act.filter(s=>s.pago===k).length;
+  const sinCla=apAfSinClasificar();
+  return`<div class="frow">${vista}<span class="sp"></span>
+      <button class="btn btn-sm bp-btn" id="af-nuevo" onclick="apSocioModal('')">➕ Nuevo afiliado</button>
+      <button class="btn btn-sm" onclick="document.getElementById('af-file').click()" title="Una hoja de Excel o un CSV con una columna «Nombre» (y, si las tiene, Apellidos, DNI, Nº, Alta, Baja, Correo, Teléfono, Pago, IBAN)">📥 Importar lista</button>
+      <input type="file" id="af-file" accept=".xlsx,.xls,.csv,.txt,.html,.htm" hidden onchange="apAfImportar(this.files[0]);this.value=''">
+      ${S.socios.length?`<button class="btn btn-sm" onclick="apAfCopiar()" title="Para pegarla en una hoja de cálculo">📋 Copiar la lista</button><button class="btn btn-sm no-print" onclick="apAfImprimir()">🖨️ Imprimir</button>`:''}</div>
+    ${S.socios.length?'':`<div class="note">👥 Aquí va el <b>censo de afiliados</b> de la sección: quién está de alta, desde cuándo y cómo paga la cuota. Con él la app calcula las cuotas que deberían llegar cada mes y la cuota de <b>FELO</b> por afiliado, y reconoce en el banco las transferencias de cada afiliado (por su nombre o su IBAN). Puedes añadirlos uno a uno o <b>importar la lista</b> desde un Excel. Los nombres son datos protegidos: solo se guardan en este navegador, en tu copia 💾 y, si usáis servidor, en el de la asociación.</div>`}
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">De alta hoy</div><div class="kpi-val" id="af-n-alta">${N(act.length)}</div><div class="kpi-sub">${N(porPago('nom'))} por nómina · ${N(porPago('ban'))} por el banco${porPago('no')?' · '+N(porPago('no'))+' sin cuota':''}</div></div>
+      <div class="kpi"><div class="kpi-label">Altas y bajas en ${y}</div><div class="kpi-val">+${N(altas)} / −${N(bajas)}</div><div class="kpi-sub">${N(S.socios.length)} en la lista (con las bajas)</div></div>
+      <div class="kpi clk" onclick="AF.v='cuotas';renderAfiliados()"><div class="kpi-label">Cuota de afiliado</div><div class="kpi-val">${cu==null?'—':E(cu)}</div><div class="kpi-sub">${cu==null?'pon su importe en «Cuotas»':'al mes · '+E(cu*porPago('nom')+cu*porPago('ban'))+' al mes entre todos'}</div></div>
+      <div class="kpi clk" onclick="AF.v='cuotas';renderAfiliados()"><div class="kpi-label">Cuota de FELO</div><div class="kpi-val">${cf==null?'—':E(cf)}</div><div class="kpi-sub">${cf==null?'pon su importe en «Cuotas»':'por afiliado y año · '+E(apFeloEsperada(y)/100)+' en '+y}</div></div>
+    </div>
+    ${sinCla.length?`<div class="note warn">💡 <b>${N(sinCla.length)}</b> ${sinCla.length===1?'ingreso sin clasificar es':'ingresos sin clasificar son'} de afiliados (por su nombre o su IBAN): ${esc(sinCla.slice(0,3).map(([m,s])=>s.n+' '+E(m.imp)).join(' · '))}${sinCla.length>3?'…':''}<div class="acts"><button class="btn btn-sm bp-btn" id="af-clasificar" onclick="apAfClasificar()">✋ Ponerlos en «Cuotas pagadas directamente»</button></div></div>`:''}
+    ${S.socios.length?`<div class="tbl-wrap"><div class="tbl-hd"><h3>Censo de afiliados</h3>
+      <div class="frow" style="margin:0"><input id="af-q" class="grow" style="min-width:200px" placeholder="🔎 Buscar nombre, DNI, nº…" value="${esc(AF.q)}" oninput="AF.q=this.value;apAfTablaPintar()" aria-label="Buscar en el censo">
+      <select id="af-est" onchange="AF.est=this.value;apAfTablaPintar()" aria-label="Estado"><option value="alta"${AF.est==='alta'?' selected':''}>De alta</option><option value="baja"${AF.est==='baja'?' selected':''}>De baja</option><option value=""${!AF.est?' selected':''}>Todos</option></select>
+      <select id="af-pago" onchange="AF.pago=this.value;apAfTablaPintar()" aria-label="Forma de pago"><option value="">Cualquier pago</option>${Object.entries(AP_PAGOS).map(([k,v])=>`<option value="${k}"${AF.pago===k?' selected':''}>${v}</option>`).join('')}</select></div></div>
+      <div id="af-tabla"></div></div>
+      <p class="mut" style="font-size:12px">«Por el banco» son los ingresos de ${y} que traen el nombre del afiliado (al menos nombre y un apellido) o vienen de su IBAN. Para dar de baja a alguien, pon la fecha de baja en ✏️: así sigue contando en los meses en que estuvo de alta.</p>`:''}`;
+}
+function apAfFiltrados(){
+  const hoy=apHoy(),q=norm(AF.q);
+  return S.socios.filter(s=>{
+    if(AF.est==='alta'&&!apSocioActivo(s,hoy))return false;
+    if(AF.est==='baja'&&apSocioActivo(s,hoy))return false;
+    if(AF.pago&&s.pago!==AF.pago)return false;
+    if(q&&!norm([s.n,s.dni,s.num,s.email,s.obs].join(' ')).includes(q))return false;
+    return true;
+  }).sort((a,b)=>a.n.localeCompare(b.n,'es'));
+}
+function apAfTablaPintar(){
+  const el=document.getElementById('af-tabla');if(!el)return;
+  const y=apHoy().slice(0,4),lista=apAfFiltrados(),mv=apSociosMovs(y),hoy=apHoy();
+  if(!lista.length){el.innerHTML='<p class="mut" style="padding:14px 16px">Ningún afiliado con ese filtro.</p>';return;}
+  el.innerHTML=`<table class="af-tbl"><thead><tr><th>Nº</th><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th><th>Pago</th><th class="tn">Por el banco ${y}</th><th></th></tr></thead><tbody>${lista.map(s=>{
+    const ms=mv.get(s.id)||[],t=ms.reduce((a,m)=>a+cents(m.imp),0),baja=!apSocioActivo(s,hoy);
+    return`<tr class="${baja?'af-baja':''}"><td class="mono">${esc(s.num)}</td><td>${esc(s.n)}${s.obs?` <span class="mut" title="${esc(s.obs)}">📝</span>`:''}</td><td class="mono">${esc(s.dni)}</td>
+      <td>${s.alta?FD(s.alta):'<span class="mut">—</span>'}</td><td>${s.baja?FD(s.baja):''}</td><td>${AP_PAGOS[s.pago]}</td>
+      <td class="tn">${ms.length?`<button class="lnk" onclick="apAfVerMovs('${esc(s.id)}')">${E(t/100)} · ${N(ms.length)}</button>`:'<span class="mut">—</span>'}</td>
+      <td><button class="ico-btn" title="Editar" aria-label="Editar a ${esc(s.n)}" onclick="apSocioModal('${esc(s.id)}')">✏️</button></td></tr>`;}).join('')}</tbody>
+    <tfoot><tr><td colspan="8">${N(lista.length)} ${lista.length===1?'afiliado':'afiliados'}</td></tr></tfoot></table>`;
+}
+/* Ingresos sin clasificar que son de un afiliado: [[mov, socio]] */
+function apAfSinClasificar(){
+  if(!S.socios.length)return[];
+  const idx=apSociosIndice(),out=[];
+  S.movs.forEach(m=>{if(m.cat||m.man)return;const s=apSocioDeMov(m,idx);if(s)out.push([m,s]);});
+  return out;
+}
+function apAfClasificar(){
+  const l=apAfSinClasificar();if(!l.length)return;
+  l.forEach(([m])=>{m.cat='cuo_dir';m.man=1;m.reg='';});
+  stor();renderAfiliados();toast('✋ '+N(l.length)+(l.length===1?' ingreso puesto':' ingresos puestos')+' en «Cuotas pagadas directamente»');
+}
+function apAfVerMovs(id){
+  const s=apSocio(id);if(!s)return;
+  const ms=(apSociosMovs('').get(id)||[]).sort(apCrono).reverse();
+  openModal(`<div class="mtitle">👤 ${esc(s.n)}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext">Ingresos del banco que son suyos (traen su nombre${s.iban?' o vienen de su IBAN':''}):</p>
+    <table><thead><tr><th>Fecha</th><th>Descripción</th><th>Concepto</th><th class="tn">Importe</th></tr></thead><tbody>${ms.map(m=>`<tr><td>${FD(m.f)}</td><td>${esc(apDes(m))}</td><td>${esc(apCatLbl(m.cat))}</td><td class="tn">${E(m.imp)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="3">${N(ms.length)} ingresos</td><td class="tn">${E(ms.reduce((a,m)=>a+cents(m.imp),0)/100)}</td></tr></tfoot></table>
+    <div class="factions"><button class="btn" onclick="closeModal()">Cerrar</button></div>`);
+}
+/* Ventana de un afiliado (id '' = nuevo) */
+function apSocioModal(id){
+  const s=id?apSocio(id):apSocioNorm({alta:apHoy()});if(!s)return;
+  openModal(`<div class="mtitle">${id?'✏️ Afiliado':'➕ Nuevo afiliado'}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <div class="fr"><label for="so-n">Nombre y apellidos</label><input id="so-n" value="${esc(s.n)}" autofocus></div>
+    <div class="fgrid g3"><div class="fr"><label for="so-dni">DNI / NIE</label><input id="so-dni" value="${esc(s.dni)}"></div>
+      <div class="fr"><label for="so-num">Nº de afiliado</label><input id="so-num" value="${esc(s.num)}"></div>
+      <div class="fr"><label for="so-pago">Paga la cuota</label><select id="so-pago">${Object.entries(AP_PAGOS).map(([k,v])=>`<option value="${k}"${s.pago===k?' selected':''}>${k==='nom'?'Descontada en nómina':k==='ban'?'Por el banco (transferencia o recibo)':'No paga cuota'}</option>`).join('')}</select></div></div>
+    <div class="fgrid"><div class="fr"><label for="so-alta">Fecha de alta</label><input id="so-alta" type="date" value="${esc(s.alta)}"></div>
+      <div class="fr"><label for="so-baja">Fecha de baja</label><input id="so-baja" type="date" value="${esc(s.baja)}"><div class="hint">Vacía mientras siga de alta.</div></div></div>
+    <div class="fgrid"><div class="fr"><label for="so-email">Correo</label><input id="so-email" type="email" value="${esc(s.email)}"></div>
+      <div class="fr"><label for="so-tel">Teléfono</label><input id="so-tel" value="${esc(s.tel)}"></div></div>
+    <div class="fr"><label for="so-iban">IBAN desde el que paga (si paga por el banco)</label><input id="so-iban" value="${esc(s.iban?apIbanFmt(s.iban):'')}" placeholder="ES00 0000 0000 0000 0000 0000"><div class="hint">Con él la app reconoce sus transferencias aunque no lleven su nombre.</div></div>
+    <div class="fr"><label for="so-obs">Observaciones</label><input id="so-obs" value="${esc(s.obs)}"></div>
+    <div class="factions">${id?`<button class="btn bd-btn izq" onclick="apSocioBorrar('${esc(id)}')" title="Quitarlo de la lista (si se ha dado de baja, mejor pon la fecha de baja)">🗑 Borrar</button>`:''}<button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="so-ok" onclick="apSocioGuardar('${esc(id)}')">Guardar</button></div>`);
+}
+function apSocioGuardar(id){
+  const g=k=>document.getElementById('so-'+k).value;
+  const s=apSocioNorm({id:id||apIdUnico('so'),n:g('n'),dni:g('dni'),num:g('num'),alta:g('alta'),baja:g('baja'),pago:g('pago'),iban:apIban(g('iban'))||g('iban').replace(/\s/g,''),email:g('email'),tel:g('tel'),obs:g('obs')});
+  if(!s.n){toast('Escribe el nombre y los apellidos',false);return;}
+  if(s.baja&&s.alta&&s.baja<s.alta){toast('La fecha de baja es anterior a la de alta',false);return;}
+  if(s.iban&&!/^ES\d{22}$/.test(s.iban)){toast('El IBAN no parece completo: ES y 22 números',false);return;}
+  const otro=S.socios.find(x=>x.id!==s.id&&apSocioIgual(x,s));
+  if(otro&&!AF_REP){AF_REP=1;toast('⚠ Ya hay un afiliado '+(s.dni&&otro.dni===s.dni?'con ese DNI':'con ese nombre')+': '+otro.n+'. Pulsa «Guardar» otra vez si es otra persona.',false,7000);return;}
+  AF_REP=0;
+  const i=S.socios.findIndex(x=>x.id===s.id);if(i>=0)S.socios[i]=s;else S.socios.push(s);
+  closeModal();stor();renderAfiliados();toast(i>=0?'✓ Guardado':'➕ '+s.n+' añadido al censo');
+}
+let AF_REP=0;
+function apSocioBorrar(id){
+  const s=apSocio(id);if(!s)return;
+  apConfirm('🗑 Borrar del censo','Se quita a <b>'+esc(s.n)+'</b> de la lista. Si se ha dado de baja, es mejor poner su <b>fecha de baja</b>: así sigue contando en las cuotas de los meses en que estuvo de alta.','Borrar',()=>{S.socios=S.socios.filter(x=>x.id!==id);stor();renderAfiliados();toast('🗑 Borrado del censo');},true);
+}
+/* Importar la lista de un Excel o CSV */
+async function apAfImportar(f){
+  if(!f)return;
+  if(/\.pdf$/i.test(f.name)){toast('La lista tiene que ser un Excel o un CSV',false);return;}
+  let r;try{r=await apLeerArchivo(f);}catch(e){toast('⚠ '+e.message,false,7000);return;}
+  const p=apSocParsear(r.filas||[]);
+  if(!p||!p.lista.length){toast('No encuentro la lista: hace falta una columna con el título «Nombre» (o «Nombre y apellidos»)',false,7000);return;}
+  const nuevos=[],ya=[];
+  p.lista.forEach(s=>{const e=S.socios.find(x=>apSocioIgual(x,s))||nuevos.find(x=>apSocioIgual(x,s));if(e){if(S.socios.includes(e))ya.push([e,s]);}else nuevos.push(s);});
+  AF_IMP={nuevos,ya};
+  const nombres={n:'nombre',ap:'apellidos',ap2:'2º apellido',dni:'DNI',num:'nº',alta:'alta',baja:'baja',email:'correo',tel:'teléfono',pago:'pago',iban:'IBAN',obs:'observaciones'};
+  openModal(`<div class="mtitle">📥 Importar la lista de afiliados<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext">He leído <b>${N(p.lista.length)}</b> afiliados de «${esc(f.name)}» (columnas: ${esc(p.cols.map(k=>nombres[k]).join(', '))}).<br>
+    <b>${N(nuevos.length)}</b> nuevos${ya.length?` · <b>${N(ya.length)}</b> ya estaban en el censo (mismo DNI o nombre): se completan solo los datos que les falten`:''}.</p>
+    ${nuevos.length?`<table style="margin-top:10px"><thead><tr><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th><th>Pago</th></tr></thead><tbody>${nuevos.slice(0,8).map(s=>`<tr><td>${esc(s.n)}</td><td>${esc(s.dni)}</td><td>${s.alta?FD(s.alta):''}</td><td>${s.baja?FD(s.baja):''}</td><td>${AP_PAGOS[s.pago]}</td></tr>`).join('')}</tbody></table>${nuevos.length>8?`<p class="mut" style="font-size:12px">… y ${N(nuevos.length-8)} más.</p>`:''}`:''}
+    ${p.cols.includes('alta')?'':'<p class="mtext" style="margin-top:8px">⚠ La lista no trae la fecha de alta: cuentan como de alta desde siempre (puedes ponerla luego en ✏️).</p>'}
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="af-imp-ok" onclick="apAfImportarOk()"${nuevos.length||ya.length?'':' disabled'}>✅ Añadir ${N(nuevos.length)}${ya.length?' y completar '+N(ya.length):''}</button></div>`);
+}
+function apAfImportarOk(){
+  if(!AF_IMP)return;
+  let comp=0;
+  AF_IMP.ya.forEach(([e,s])=>{let c=0;['dni','num','alta','baja','email','tel','iban','obs'].forEach(k=>{if(!e[k]&&s[k]){e[k]=s[k];c=1;}});comp+=c;});
+  AF_IMP.nuevos.forEach(s=>{s.id=apIdUnico('so');S.socios.push(s);});
+  const n=AF_IMP.nuevos.length;AF_IMP=null;
+  closeModal();AF.v='censo';stor();renderAfiliados();toast('📥 '+N(n)+' afiliados añadidos'+(comp?' · '+N(comp)+' completados':''));
+}
+function apAfCopiar(){
+  const filas=[['Nº','Nombre','DNI','Alta','Baja','Pago','IBAN','Correo','Teléfono','Observaciones'].join('\t'),...apAfFiltrados().map(s=>[s.num,s.n,s.dni,FD(s.alta),FD(s.baja),AP_PAGOS[s.pago],s.iban,s.email,s.tel,s.obs].join('\t'))];
+  apSrvCopiar(filas.join('\n'),'📋 Lista copiada: pégala en una hoja de cálculo');
+}
+function apAfImprimir(){
+  const l=apAfFiltrados(),t=(S.org||'APLO')+(SRV.on&&SRV.sec?' '+apSecNombre(SRV.sec):'')+' · Censo de afiliados a '+FD(apHoy());
+  apImprimirDoc(t,`<h1>${esc(t)}</h1><table><thead><tr><th>Nº</th><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th><th>Pago</th></tr></thead><tbody>${l.map(s=>`<tr><td>${esc(s.num)}</td><td>${esc(s.n)}</td><td>${esc(s.dni)}</td><td>${FD(s.alta)}</td><td>${FD(s.baja)}</td><td>${AP_PAGOS[s.pago]}</td></tr>`).join('')}</tbody></table><p>${N(l.length)} afiliados.</p>`);
+}
+/* ── Cuotas ── */
+function apAfCuotasHTML(vista){
+  const ys=apAfAnios(),y=AF.y,cu=S.cuotas,meses=Array.from({length:12},(_,i)=>y+'-'+String(i+1).padStart(2,'0'));
+  const hoyYM=apHoy().slice(0,7);
+  const filas=meses.map(ym=>({ym,e:apCuotaEsperada(ym),r:apCuotaRecibida(ym),fut:ym>hoyYM}));
+  const tot=filas.filter(f=>!f.fut).reduce((a,f)=>({e:a.e+f.e.nom+f.e.ban,r:a.r+f.r.nom+f.r.ban+f.r.otr,en:a.en+f.e.nom,rn:a.rn+f.r.nom,eb:a.eb+f.e.ban,rb:a.rb+f.r.ban,ro:a.ro+f.r.otr}),{e:0,r:0,en:0,rn:0,eb:0,rb:0,ro:0});
+  const eur=x=>E(x/100),dif=(r,e)=>`<td class="tn ${r-e<0?'neg':r-e>0?'pos':'mut'}">${r||e?ES((r-e)/100):'—'}</td>`;
+  const fe=apFeloEsperada(y),fp=apFeloPagada(y),nf=apSociosFelo(y);
+  const fyears=ys.slice(0,6);
+  const lista=(k,unidad,tipo)=>cu[k].map((x,i)=>`<li><span>Desde <b>${tipo==='m'?mesLbl(x.desde):x.desde}</b>: ${E(x.imp)} ${unidad}</span><button class="ico-btn" title="Quitar" onclick="apCuotaQuitar('${k}',${i})">🗑</button></li>`).join('')||'<li class="mut">Sin importe todavía</li>';
+  return`<div class="frow">${vista}<span class="sp"></span><div class="chips" role="group" aria-label="Año">${ys.map(a=>`<button class="chp${a===y?' on':''}" onclick="AF.y='${a}';renderAfiliados()">${a}</button>`).join('')}</div></div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">Cuotas esperadas ${y}${y===hoyYM.slice(0,4)?' (hasta hoy)':''}</div><div class="kpi-val">${eur(tot.e)}</div><div class="kpi-sub">${apCuotaMes(meses[0])==null&&apCuotaMes(meses[11])==null?'falta el importe de la cuota':'afiliados de alta × cuota de cada mes'}</div></div>
+        <div class="kpi"><div class="kpi-label">Cuotas recibidas ${y}</div><div class="kpi-val pos" id="af-recibido">${eur(tot.r)}</div><div class="kpi-sub">partida «Cuotas de afiliados»</div></div>
+        <div class="kpi${tot.r-tot.e<0?' warn':''}"><div class="kpi-label">Diferencia</div><div class="kpi-val ${tot.r-tot.e<0?'neg':'pos'}" id="af-dif">${ES((tot.r-tot.e)/100)}</div><div class="kpi-sub">${tot.r-tot.e<0?'falta por llegar':'recibido de más'}</div></div>
+        <div class="kpi"><div class="kpi-label">FELO ${y}</div><div class="kpi-val" id="af-felo">${fe==null?'—':eur(fe)}</div><div class="kpi-sub">${fe==null?'falta la cuota de FELO':N(nf,2)+' afiliados × '+E(apCuotaFelo(y))+' · pagado '+eur(fp)}</div></div>
+      </div>
+      <div class="tbl-wrap"><div class="tbl-hd"><h3>Cuotas de afiliados mes a mes <span class="sub">· ${y}</span></h3></div>
+      <table class="af-cuo"><thead><tr><th>Mes</th><th class="tn">Afiliados</th><th class="tn">Esperado nómina</th><th class="tn">Recibido nómina</th><th class="tn">Esperado banco</th><th class="tn">Recibido banco</th><th class="tn" title="Atrasos y otras cuotas">Otras</th><th class="tn">Diferencia</th></tr></thead>
+      <tbody>${filas.map(f=>`<tr${f.fut?' class="mut"':''}><td>${mesLbl(f.ym)}</td><td class="tn">${N(f.e.n)}</td><td class="tn">${f.e.nom?eur(f.e.nom):'—'}</td><td class="tn">${f.r.nom?eur(f.r.nom):'—'}</td><td class="tn">${f.e.ban?eur(f.e.ban):'—'}</td><td class="tn">${f.r.ban?eur(f.r.ban):'—'}</td><td class="tn">${f.r.otr?eur(f.r.otr):''}</td>${f.fut?'<td></td>':dif(f.r.nom+f.r.ban+f.r.otr,f.e.nom+f.e.ban)}</tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total${y===hoyYM.slice(0,4)?' hasta hoy':''}</td><td></td><td class="tn">${eur(tot.en)}</td><td class="tn">${eur(tot.rn)}</td><td class="tn">${eur(tot.eb)}</td><td class="tn">${eur(tot.rb)}</td><td class="tn">${tot.ro?eur(tot.ro):''}</td>${dif(tot.r,tot.e)}</tr></tfoot></table></div>
+    <div class="two af-dos"><div>
+      <div class="tbl-wrap"><div class="tbl-hd"><h3>Cuota de FELO año a año</h3></div>
+      <table><thead><tr><th>Año</th><th class="tn" title="${esc(AP_FCUENTA[cu.fcuenta])}">Afiliados</th><th class="tn">Cuota por afiliado</th><th class="tn">A pagar</th><th class="tn">Pagado</th><th class="tn">Diferencia</th></tr></thead>
+      <tbody>${fyears.map(a=>{const e=apFeloEsperada(a),p=apFeloPagada(a);return`<tr><td>${a}</td><td class="tn">${N(apSociosFelo(a),2)}</td><td class="tn">${apCuotaFelo(a)==null?'—':E(apCuotaFelo(a))}</td><td class="tn">${e==null?'—':eur(e)}</td><td class="tn">${p?eur(p):'—'}</td>${e==null?'<td></td>':`<td class="tn ${p-e<0?'neg':p-e>0?'gold':'mut'}">${ES((p-e)/100)}</td>`}</tr>`;}).join('')}</tbody></table></div>
+      <p class="mut" style="font-size:12px">Un afiliado cuenta en un mes si estuvo de alta algún día de ese mes. «Recibido» es lo clasificado en la partida «Cuotas de afiliados» (nómina: «Cuotas descontadas en nómina»; banco: «Cuotas pagadas directamente»). Lo pagado a FELO es el concepto «Cuota de la federación»: si se paga el año siguiente, la diferencia sale en el año del pago.</p>
+    </div>
+    <div class="card"><div class="tbl-hd"><h3>💶 Importe de las cuotas</h3></div><div class="card-bd">
+      <div class="stitle" style="margin-top:0">Cuota de afiliado (€ al mes)</div>
+      <ul class="af-cuotas">${lista('aplo','al mes','m')}</ul>
+      <div class="af-add"><input id="cu-a-desde" type="month" value="${esc(hoyYM)}" aria-label="Desde el mes"><input id="cu-a-imp" inputmode="decimal" placeholder="€ al mes" aria-label="Cuota al mes"><button class="btn btn-sm" id="cu-a-ok" onclick="apCuotaAnadir('aplo')">➕ Añadir</button></div>
+      <div class="stitle">Cuota de FELO (€ por afiliado y año)</div>
+      <ul class="af-cuotas">${lista('felo','por afiliado y año','a')}</ul>
+      <div class="af-add"><input id="cu-f-desde" inputmode="numeric" value="${esc(y)}" aria-label="Desde el año" style="max-width:90px"><input id="cu-f-imp" inputmode="decimal" placeholder="€ por afiliado" aria-label="Cuota de FELO por afiliado"><button class="btn btn-sm" id="cu-f-ok" onclick="apCuotaAnadir('felo')">➕ Añadir</button></div>
+      <div class="fr" style="margin-top:12px"><label for="cu-fcuenta">Afiliados que cuentan para FELO</label><select id="cu-fcuenta" onchange="S.cuotas.fcuenta=this.value;stor();renderAfiliados()">${Object.entries(AP_FCUENTA).map(([k,v])=>`<option value="${k}"${cu.fcuenta===k?' selected':''}>${v}</option>`).join('')}</select></div>
+      <label class="chk"><input type="checkbox" id="cu-desf"${cu.desf?' checked':''} onchange="S.cuotas.desf=this.checked?1:0;stor();renderAfiliados()"> <span><b>La empresa ingresa las cuotas de la nómina al mes siguiente</b><span class="hint">Así lo que llega en febrero cuenta como las cuotas de enero.</span></span></label>
+      <p class="mut" style="font-size:12px">Si la cuota cambia, añade el importe nuevo «desde» el mes en que cambia: los meses anteriores siguen con el de antes.</p>
+    </div></div></div>`;
+}
+const AP_FCUENTA={ini:'Los de alta el 1 de enero',fin:'Los de alta el 31 de diciembre',med:'La media del año (meses de alta ÷ 12)'};
+function apCuotaAnadir(k){
+  const a=k==='aplo',g=x=>document.getElementById('cu-'+(a?'a':'f')+'-'+x).value.trim();
+  const desde=g('desde'),imp=apNumero(g('imp'));
+  if(!(a?/^\d{4}-\d{2}$/:/^\d{4}$/).test(desde)){toast(a?'Elige el mes desde el que se paga esa cuota':'Escribe el año desde el que se paga (p. ej. 2026)',false);return;}
+  if(imp==null||imp<0){toast('Escribe el importe, p. ej. 12,50',false);return;}
+  S.cuotas[k]=S.cuotas[k].filter(x=>x.desde!==desde).concat([{desde,imp:r2(imp)}]).sort((x,y)=>x.desde<y.desde?-1:1);
+  stor();renderAfiliados();toast('💶 Cuota '+(a?'de afiliado':'de FELO')+' guardada');
+}
+function apCuotaQuitar(k,i){S.cuotas[k].splice(i,1);stor();renderAfiliados();}
+/* ── APLO entero (con servidor, quien ve varias secciones): afiliados de cada una ── */
+async function apAfAploRellenar(){
+  const el=document.getElementById('af-aplo');if(!el||!SRV.on||!SRV.listo||apSrvSecciones().length<2)return;
+  let filas=null;try{filas=await apSrvPide('/rest/v1/datos?select=seccion,socios:datos->socios,cuotas:datos->cuotas');}catch(_){return;}
+  if(!document.body.contains(el))return;
+  const hoy=apHoy(),y=hoy.slice(0,4),porSec=new Map((filas||[]).map(f=>[f.seccion,f]));
+  const rows=apSrvSecciones().map(sec=>{
+    const f=sec.id===SRV.sec?{socios:S.socios,cuotas:S.cuotas}:porSec.get(sec.id)||{};
+    const so=(Array.isArray(f.socios)?f.socios:[]).map(apSocioNorm),cu=apCuotasNorm(f.cuotas);
+    const act=so.filter(s=>apSocioActivo(s,hoy)),felo=apFeloDe(so,cu,y);
+    return{n:sec.n,act:act.length,nom:act.filter(s=>s.pago==='nom').length,ban:act.filter(s=>s.pago==='ban').length,felo};
+  });
+  const t=rows.reduce((a,r)=>({act:a.act+r.act,nom:a.nom+r.nom,ban:a.ban+r.ban,felo:a.felo+(r.felo||0)}),{act:0,nom:0,ban:0,felo:0});
+  el.innerHTML=`<div class="tbl-wrap"><div class="tbl-hd"><h3>🏛️ APLO entero <span class="sub">· afiliados de las secciones que ves</span></h3></div>
+    <table><thead><tr><th>Sección</th><th class="tn">De alta hoy</th><th class="tn">Por nómina</th><th class="tn">Por el banco</th><th class="tn">FELO ${y}</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td>${esc(r.n)}</td><td class="tn">${N(r.act)}</td><td class="tn">${N(r.nom)}</td><td class="tn">${N(r.ban)}</td><td class="tn">${r.felo==null?'—':E(r.felo/100)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total APLO</td><td class="tn" id="af-aplo-tot">${N(t.act)}</td><td class="tn">${N(t.nom)}</td><td class="tn">${N(t.ban)}</td><td class="tn">${E(t.felo/100)}</td></tr></tfoot></table></div>`;
+}
+/* ACTAS: convocatorias, actas de asambleas y reuniones de la sección, sus acuerdos (con seguimiento) y el acta firmada.
+   S.actas = [{id, tipo (AP_ACTA_TIPOS), num ('2026-01': por año, en orden), tit (título; vacío = el del tipo), f (fecha),
+     h1 / h2 (hora de la 1ª y la 2ª convocatoria), conv (1 | 2: en cuál se celebró), hf (hora de fin), lugar,
+     orden:[puntos del orden del día], pres (quién preside), secr (secretario/a), asis:[nombres de los asistentes],
+     nasis (nº de asistentes, si no se ponen los nombres), des (desarrollo de la sesión),
+     acu:[{id, t (texto), si, no, abs (votos; '' = no se votó), resp (responsable), plazo (fecha), est ('' pendiente · 'hecho')}],
+     est ('conv' convocada · 'borr' borrador · 'apro' aprobada), fapro (fecha en que se aprobó), obs,
+     arch:[{id, nom, tipo, tam, h, loc / a / srv / car (dónde está el archivo: como las facturas)}]}]
+   Con servidor, la secretaría puede cambiar las actas aunque solo consulte las cuentas (src/nucleo/servidor.js). */
+const AP_ACTA_TIPOS={ago:'Asamblea general ordinaria',age:'Asamblea general extraordinaria',jd:'Reunión de la junta directiva',
+  sec:'Reunión de la sección',emp:'Reunión con la empresa',fed:'Reunión de FELO',otr:'Otra reunión'};
+const AP_ACTA_EST={conv:'📢 Convocada',borr:'📝 Borrador',apro:'✅ Aprobada'};
+let ACF={v:'actas',y:null,acu:'pend'};
+let AC_ED=null;   // el acta que se está editando (copia)
+function apActaNorm(a){
+  a=a&&typeof a==='object'?a:{};
+  const txt=x=>String(x==null?'':x),lista=x=>(Array.isArray(x)?x:String(x||'').split('\n')).map(t=>String(t).trim()).filter(Boolean);
+  const vot=x=>x===''||x==null||isNaN(+x)?'':Math.max(0,Math.round(+x));
+  return{id:txt(a.id),tipo:AP_ACTA_TIPOS[a.tipo]?a.tipo:'ago',num:txt(a.num),tit:txt(a.tit),f:txt(a.f),h1:txt(a.h1),h2:txt(a.h2),conv:a.conv==2?2:1,hf:txt(a.hf),
+    lugar:txt(a.lugar),orden:lista(a.orden),pres:txt(a.pres),secr:txt(a.secr),asis:lista(a.asis),nasis:a.nasis===''||a.nasis==null?'':Math.max(0,+a.nasis||0),
+    des:txt(a.des),acu:(Array.isArray(a.acu)?a.acu:[]).map((x,i,l)=>({id:txt(x.id)&&l.findIndex(z=>z.id===x.id)===i?txt(x.id):'ac'+i,t:txt(x.t).trim(),si:vot(x.si),no:vot(x.no),abs:vot(x.abs),resp:txt(x.resp),plazo:txt(x.plazo),est:x.est==='hecho'?'hecho':''})).filter(x=>x.t),
+    est:AP_ACTA_EST[a.est]?a.est:'borr',fapro:txt(a.fapro),obs:txt(a.obs),arch:(Array.isArray(a.arch)?a.arch:[]).filter(x=>x&&x.id)};
+}
+function apActa(id){return S.actas.find(a=>a.id===id)||null;}
+function apActaTit(a){return a.tit||AP_ACTA_TIPOS[a.tipo];}
+function apActaNum(y){const nn=S.actas.filter(a=>a.num.startsWith(y+'-')).map(a=>+a.num.slice(5)||0);return y+'-'+String((nn.length?Math.max(...nn):0)+1).padStart(2,'0');}
+function apActasAnios(){return[...new Set([apHoy().slice(0,4),...S.actas.map(a=>(a.f||'').slice(0,4)).filter(Boolean)])].sort().reverse();}
+function apAcuerdosPend(){return S.actas.reduce((n,a)=>n+a.acu.filter(x=>x.est!=='hecho').length,0);}
+/* Nombre de la organización para los documentos: «APLO · Sección de Trillo» */
+function apOrgDoc(){return(S.org||'APLO')+(SRV.on&&SRV.sec?' · Sección de '+apSecNombre(SRV.sec):'');}
+function apFechaLarga(iso){if(!iso)return'';const[y,m,d]=iso.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+function apFechaFirma(iso){if(!iso)return'';const[y,m,d]=iso.split('-').map(Number);return d+' de '+MESES[m-1].toLowerCase()+' de '+y;}
+function renderActas(){
+  const c=document.getElementById('content'),ys=apActasAnios();
+  if(!ACF.y||!ys.includes(ACF.y))ACF.y=ys[0];
+  const np=apAcuerdosPend();
+  const vista=`<div class="chips" role="group" aria-label="Vista"><button class="chp${ACF.v==='actas'?' on':''}" id="ac-v-actas" onclick="ACF.v='actas';renderActas()">📜 Actas</button><button class="chp${ACF.v==='acu'?' on':''}" id="ac-v-acu" onclick="ACF.v='acu';renderActas()">✅ Acuerdos${np?' <b class="gold">'+N(np)+' pendientes</b>':''}</button></div>`;
+  c.innerHTML=apBannerEjemplo()+apAvisoSoloVer('actas')+(ACF.v==='acu'?apAcuerdosHTML(vista):apActasHTML(vista,ys));
+}
+function apActasHTML(vista,ys){
+  const y=ACF.y,l=S.actas.filter(a=>(a.f||'').startsWith(y)||(!a.f&&a.num.startsWith(y))).sort((a,b)=>(b.f+b.num).localeCompare(a.f+a.num));
+  const hayLibro=l.some(a=>a.est!=='conv');
+  return`<div class="frow">${vista}<div class="chips" role="group" aria-label="Año">${ys.map(a=>`<button class="chp${a===y?' on':''}" onclick="ACF.y='${a}';renderActas()">${a}</button>`).join('')}</div><span class="sp"></span>
+      <button class="btn btn-sm bp-btn" id="ac-nueva" onclick="apActaModal('')">➕ Nueva convocatoria o acta</button>
+      ${hayLibro?`<button class="btn btn-sm" onclick="apActasLibro('${y}')" title="Todas las actas de ${y}, una detrás de otra, para imprimir o guardar en PDF">📚 Libro de actas ${y}</button>`:''}</div>
+    ${S.actas.length?'':`<div class="note">📜 Aquí se llevan las <b>actas</b> de las asambleas y reuniones de la sección. Empieza por la <b>convocatoria</b> (fecha, lugar y orden del día: la app te prepara el texto para enviarlo). Después, en la misma ficha, apunta quién asistió, lo que se habló y los <b>acuerdos</b> con sus votaciones; la app imprime el acta lista para firmar y lleva la cuenta de los acuerdos pendientes. Cuando esté firmada, adjunta el PDF o una foto.</div>`}
+    ${l.length?`<div class="tbl-wrap"><table class="ac-tbl"><thead><tr><th>Nº</th><th>Fecha</th><th>Reunión</th><th>Estado</th><th class="tn">Acuerdos</th><th></th></tr></thead><tbody>${l.map(a=>{
+      const pend=a.acu.filter(x=>x.est!=='hecho').length;
+      return`<tr><td class="mono">${esc(a.num)}</td><td>${a.f?FD(a.f):'<span class="mut">sin fecha</span>'}</td><td><b>${esc(apActaTit(a))}</b>${a.lugar?`<div class="mut" style="font-size:12px">${esc(a.lugar)}</div>`:''}</td>
+        <td><span class="badge ${a.est==='apro'?'bp':a.est==='conv'?'bw':'bz'}">${AP_ACTA_EST[a.est]}</span>${a.arch.length?' <span title="Acta firmada adjunta">📎</span>':''}</td>
+        <td class="tn">${a.acu.length?N(a.acu.length)+(pend?` <span class="gold" title="Pendientes">(${N(pend)} ⏳)</span>`:''):'<span class="mut">—</span>'}</td>
+        <td style="white-space:nowrap"><button class="ico-btn" title="Abrir" aria-label="Abrir el acta ${esc(a.num)}" onclick="apActaModal('${esc(a.id)}')">✏️</button><button class="ico-btn" title="Copiar la convocatoria" onclick="apActaConvocatoria('${esc(a.id)}')">📢</button><button class="ico-btn" title="Imprimir el acta" onclick="apActaImprimir('${esc(a.id)}')">🖨️</button></td></tr>`;}).join('')}</tbody></table></div>`
+      :S.actas.length?`<p class="mut">No hay actas en ${esc(y)}.</p>`:''}`;
+}
+function apAcuerdosHTML(vista){
+  const filas=[];
+  S.actas.forEach(a=>a.acu.forEach(x=>{if(ACF.acu==='pend'&&x.est==='hecho')return;filas.push({a,x});}));
+  filas.sort((p,q)=>((p.x.plazo||'9999')+p.a.f).localeCompare((q.x.plazo||'9999')+q.a.f));
+  const hoy=apHoy();
+  return`<div class="frow">${vista}<select id="ac-acu-filtro" onchange="ACF.acu=this.value;renderActas()" aria-label="Qué acuerdos"><option value="pend"${ACF.acu==='pend'?' selected':''}>Pendientes</option><option value=""${ACF.acu!=='pend'?' selected':''}>Todos</option></select></div>
+    ${filas.length?`<div class="tbl-wrap"><table><thead><tr><th>Hecho</th><th>Acuerdo</th><th>Responsable</th><th>Plazo</th><th>Acta</th></tr></thead><tbody>${filas.map(({a,x})=>`<tr>
+      <td><input type="checkbox" aria-label="Hecho" ${x.est==='hecho'?'checked':''} onchange="apAcuerdoHecho('${esc(a.id)}','${esc(x.id)}',this.checked)"></td>
+      <td${x.est==='hecho'?' class="mut"':''}>${esc(x.t)}</td><td>${esc(x.resp)}</td>
+      <td class="${x.est!=='hecho'&&x.plazo&&x.plazo<hoy?'neg':''}">${x.plazo?FD(x.plazo):''}</td>
+      <td><button class="lnk" onclick="apActaModal('${esc(a.id)}')">${esc(a.num)}</button> <span class="mut">${a.f?FD(a.f):''} · ${esc(apActaTit(a))}</span></td></tr>`).join('')}</tbody></table></div>`
+      :`<p class="mut">${ACF.acu==='pend'?'No hay acuerdos pendientes.':'Todavía no hay acuerdos: se apuntan en cada acta.'}</p>`}`;
+}
+function apAcuerdoHecho(aid,xid,si){const a=apActa(aid),x=a&&a.acu.find(z=>z.id===xid);if(!x)return;x.est=si?'hecho':'';stor();renderActas();}
+/* ── Ficha de un acta ── */
+function apActaModal(id){
+  const a=id?apActa(id):null;
+  if(id&&!a)return;
+  AC_NUM_AUTO=a?'':apActaNum(apHoy().slice(0,4));
+  AC_ED=a?JSON.parse(JSON.stringify(a)):apActaNorm({id:'',tipo:'ago',num:AC_NUM_AUTO,f:'',est:'conv',pres:S.cargos.pres,secr:S.cargos.secr,lugar:''});
+  apActaPintar();
+}
+function apActaPintar(){
+  const a=AC_ED,tipos=Object.entries(AP_ACTA_TIPOS).map(([k,v])=>`<option value="${k}"${a.tipo===k?' selected':''}>${v}</option>`).join('');
+  const nAct=a.f?apSociosEn(a.f).length:apSociosEn(apHoy()).length;
+  openModal(`<div class="mtitle">📜 ${a.id?'Acta '+esc(a.num):'Nueva convocatoria o acta'}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <div class="fgrid g3"><div class="fr"><label for="ac-tipo">Reunión</label><select id="ac-tipo">${tipos}</select></div>
+      <div class="fr"><label for="ac-num">Nº de acta</label><input id="ac-num" value="${esc(a.num)}"></div>
+      <div class="fr"><label for="ac-est">Estado</label><select id="ac-est" onchange="document.getElementById('ac-fapro-fr').hidden=this.value!=='apro'">${Object.entries(AP_ACTA_EST).map(([k,v])=>`<option value="${k}"${a.est===k?' selected':''}>${v}</option>`).join('')}</select></div></div>
+    <div class="fr"><label for="ac-tit">Título (si no, el de la reunión)</label><input id="ac-tit" value="${esc(a.tit)}" placeholder="${esc(AP_ACTA_TIPOS[a.tipo])}"></div>
+    <div class="fgrid ac-horas"><div class="fr"><label for="ac-f">Fecha</label><input id="ac-f" type="date" value="${esc(a.f)}" onchange="apActaFechaCambia(this.value)"></div>
+      <div class="fr"><label for="ac-h1">1ª convocatoria</label><input id="ac-h1" type="time" value="${esc(a.h1)}"></div>
+      <div class="fr"><label for="ac-h2">2ª convocatoria</label><input id="ac-h2" type="time" value="${esc(a.h2)}"></div>
+      <div class="fr"><label for="ac-hf">Hora de fin</label><input id="ac-hf" type="time" value="${esc(a.hf)}"></div></div>
+    <div class="fr"><label for="ac-lugar">Lugar</label><input id="ac-lugar" value="${esc(a.lugar)}" placeholder="p. ej. Salón de actos"></div>
+    <div class="fr"><label for="ac-orden">Orden del día <span class="mut">(un punto en cada línea)</span></label><textarea id="ac-orden" rows="5" placeholder="Lectura y aprobación, si procede, del acta anterior&#10;Estado de cuentas y aprobación del presupuesto&#10;Ruegos y preguntas">${esc(a.orden.join('\n'))}</textarea></div>
+    <div class="stitle">Celebración</div>
+    <div class="fgrid g3"><div class="fr"><label for="ac-conv">Se celebra en</label><select id="ac-conv"><option value="1"${a.conv!==2?' selected':''}>1ª convocatoria</option><option value="2"${a.conv===2?' selected':''}>2ª convocatoria</option></select></div>
+      <div class="fr"><label for="ac-pres">Preside</label><input id="ac-pres" value="${esc(a.pres)}"></div>
+      <div class="fr"><label for="ac-secr">Secretario/a</label><input id="ac-secr" value="${esc(a.secr)}"></div></div>
+    <div class="fr"><label for="ac-asis">Asistentes <span class="mut">(uno en cada línea)</span></label><textarea id="ac-asis" rows="4" oninput="apActaContar()">${esc(a.asis.join('\n'))}</textarea>
+      <div class="hint" id="ac-asis-n"></div>
+      ${S.socios.length?`<details class="ac-censo"><summary>👥 Elegir del censo (${N(nAct)} de alta)</summary><div id="ac-censo-l">${apSociosEn(a.f||apHoy()).sort((x,y)=>x.n.localeCompare(y.n,'es')).map(s=>`<label class="chk"><input type="checkbox" value="${esc(s.n)}"${a.asis.includes(s.n)?' checked':''}> <span>${esc(s.n)}</span></label>`).join('')}</div><button class="btn btn-sm" id="ac-censo-ok" onclick="apActaDelCenso()">Poner los marcados como asistentes</button></details>`:''}</div>
+    <div class="fr"><label for="ac-nasis">Nº de asistentes <span class="mut">(si no pones los nombres; con representados o votos delegados, el total)</span></label><input id="ac-nasis" inputmode="numeric" value="${esc(a.nasis)}" style="max-width:140px"></div>
+    <div class="fr"><label for="ac-des">Desarrollo de la sesión</label><textarea id="ac-des" rows="7" placeholder="Lo que se trató en cada punto del orden del día">${esc(a.des)}</textarea></div>
+    <div class="stitle">Acuerdos</div><div id="ac-acu">${apActaAcuHTML()}</div>
+    <button class="btn btn-sm" id="ac-acu-mas" onclick="apActaAcuMas()">➕ Añadir un acuerdo</button>
+    <div class="fr" id="ac-fapro-fr" style="margin-top:14px"${a.est==='apro'?'':' hidden'}><label for="ac-fapro">Aprobada el</label><input id="ac-fapro" type="date" value="${esc(a.fapro)}" style="max-width:200px"><div class="hint">Normalmente en la reunión siguiente.</div></div>
+    <div class="stitle">Acta firmada</div><div id="ac-arch">${apActaArchHTML()}</div>
+    <label class="btn btn-sm" style="margin-top:6px">📎 Adjuntar el acta firmada (PDF o foto)<input type="file" id="ac-file" accept="application/pdf,image/*" hidden onchange="apActaAdjuntar(this.files);this.value=''"></label>
+    <div class="factions">${AC_ED.id?`<button class="btn bd-btn izq" onclick="apActaBorrar()">🗑 Borrar</button>`:''}
+      <button class="btn" onclick="apActaLeerForm();apActaConvocatoria(null)" title="Texto para enviar a los convocados">📢 Convocatoria</button>
+      <button class="btn" onclick="apActaLeerForm();apActaImprimir(null)">🖨️ Imprimir</button>
+      <button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="ac-ok" onclick="apActaGuardar()">Guardar</button></div>`,'lg');
+  apActaContar();
+}
+/* Al poner la fecha, el nº propuesto pasa al año de la reunión (si no se ha escrito otro) */
+function apActaFechaCambia(f){
+  const n=document.getElementById('ac-num');if(!n||!f||AC_ED.id)return;
+  if(n.value===AC_NUM_AUTO&&!n.value.startsWith(f.slice(0,4)+'-')){AC_NUM_AUTO=apActaNum(f.slice(0,4));n.value=AC_NUM_AUTO;}
+  apActaContar();
+}
+let AC_NUM_AUTO='';
+function apActaContar(){
+  const t=document.getElementById('ac-asis'),h=document.getElementById('ac-asis-n');if(!t||!h)return;
+  const n=t.value.split('\n').filter(x=>x.trim()).length,f=(document.getElementById('ac-f')||{}).value||apHoy(),tot=apSociosEn(f).length;
+  h.textContent=n?N(n)+' asistentes'+(tot?' de '+N(tot)+' afiliados de alta':''):'';
+}
+function apActaDelCenso(){
+  const t=document.getElementById('ac-asis'),ya=t.value.split('\n').map(x=>x.trim()).filter(Boolean);
+  const marc=[...document.querySelectorAll('#ac-censo-l input:checked')].map(i=>i.value);
+  const quitar=new Set([...document.querySelectorAll('#ac-censo-l input:not(:checked)')].map(i=>i.value));
+  t.value=[...ya.filter(n=>!quitar.has(n)),...marc.filter(n=>!ya.includes(n))].join('\n');
+  apActaContar();
+}
+function apActaAcuHTML(){
+  const l=AC_ED.acu;
+  if(!l.length)return'<p class="mut" style="font-size:12.5px">Sin acuerdos todavía.</p>';
+  return l.map((x,i)=>`<div class="ac-acu" data-id="${esc(x.id)}"><div class="ac-acu-n">${i+1}.</div><div class="ac-acu-c">
+    <textarea class="ac-t" rows="2" aria-label="Acuerdo ${i+1}" placeholder="Qué se acuerda">${esc(x.t)}</textarea>
+    <div class="ac-acu-f"><label>A favor <input class="ac-si" inputmode="numeric" value="${esc(x.si)}"></label><label>En contra <input class="ac-no" inputmode="numeric" value="${esc(x.no)}"></label><label>Abst. <input class="ac-abs" inputmode="numeric" value="${esc(x.abs)}"></label>
+      <label>Responsable <input class="ac-resp" value="${esc(x.resp)}"></label><label>Plazo <input class="ac-plazo" type="date" value="${esc(x.plazo)}"></label>
+      <label class="ac-hecho"><input type="checkbox" class="ac-est"${x.est==='hecho'?' checked':''}> Hecho</label>
+      <button class="ico-btn" title="Quitar este acuerdo" onclick="apActaAcuQuitar('${esc(x.id)}')">🗑</button></div></div></div>`).join('');
+}
+function apActaAcuLeer(){
+  return[...document.querySelectorAll('#ac-acu .ac-acu')].map(el=>{const q=c=>el.querySelector(c);
+    return{id:el.dataset.id,t:q('.ac-t').value.trim(),si:q('.ac-si').value.trim(),no:q('.ac-no').value.trim(),abs:q('.ac-abs').value.trim(),resp:q('.ac-resp').value.trim(),plazo:q('.ac-plazo').value,est:q('.ac-est').checked?'hecho':''};});
+}
+function apActaAcuMas(){
+  AC_ED.acu=apActaAcuLeer();AC_ED.acu.push({id:apIdUnico('ac'),t:'',si:'',no:'',abs:'',resp:'',plazo:'',est:''});
+  document.getElementById('ac-acu').innerHTML=apActaAcuHTML();
+  const ts=document.querySelectorAll('#ac-acu .ac-t');if(ts.length)ts[ts.length-1].focus();
+}
+function apActaAcuQuitar(id){AC_ED.acu=apActaAcuLeer().filter(x=>x.id!==id);document.getElementById('ac-acu').innerHTML=apActaAcuHTML();}
+/* Lo escrito en la ventana → AC_ED (sin guardar) */
+function apActaLeerForm(){
+  const g=k=>{const e=document.getElementById('ac-'+k);return e?e.value:'';};
+  const acu=apActaAcuLeer().map(x=>({...x,t:x.t||''}));
+  AC_ED=apActaNorm({...AC_ED,tipo:g('tipo'),num:g('num').trim(),tit:g('tit').trim(),f:g('f'),h1:g('h1'),h2:g('h2'),hf:g('hf'),lugar:g('lugar').trim(),
+    orden:g('orden'),conv:+g('conv'),pres:g('pres').trim(),secr:g('secr').trim(),asis:g('asis'),nasis:g('nasis').trim(),des:g('des'),acu,est:g('est'),fapro:g('fapro')});
+  return AC_ED;
+}
+function apActaGuardar(){
+  const a=apActaLeerForm();
+  if(!a.f&&a.est!=='conv'){toast('Pon la fecha de la reunión',false);return;}
+  if(!a.num||(!a.id&&a.num===AC_NUM_AUTO&&a.f&&!a.num.startsWith(a.f.slice(0,4)+'-')))a.num=apActaNum((a.f||apHoy()).slice(0,4));
+  if(S.actas.some(x=>x.id!==a.id&&x.num===a.num)){toast('Ya hay un acta con el nº '+a.num,false);return;}
+  if(a.est==='apro'&&!a.fapro)a.fapro=apHoy();
+  if(!a.id){a.id=apIdUnico('acta');S.actas.push(a);}else{const i=S.actas.findIndex(x=>x.id===a.id);if(i>=0)S.actas[i]=a;else S.actas.push(a);}
+  if(a.f)ACF.y=a.f.slice(0,4);
+  if(a.pres&&!S.cargos.pres)S.cargos.pres=a.pres;
+  if(a.secr&&!S.cargos.secr)S.cargos.secr=a.secr;
+  AC_ED=null;closeModal();stor();renderActas();toast('📜 Acta '+a.num+' guardada');
+}
+function apActaBorrar(){
+  const a=apActa(AC_ED&&AC_ED.id);if(!a)return;
+  apConfirm('🗑 Borrar el acta','Se borra el acta <b>'+esc(a.num)+'</b> ('+esc(apActaTit(a))+'). Puedes recuperarla con ↩️ Deshacer hasta que guardes.','Borrar',()=>{S.actas=S.actas.filter(x=>x.id!==a.id);AC_ED=null;stor();renderActas();toast('🗑 Acta borrada');},true);
+}
+/* ── Acta firmada: el archivo se guarda como el de las facturas (servidor, claude.ai o este navegador) y en la carpeta ── */
+function apActaArchHTML(){
+  const l=AC_ED.arch;
+  if(!l.length)return'<p class="mut" style="font-size:12.5px">Cuando el acta esté firmada, adjunta aquí el PDF o una foto.</p>';
+  return'<ul class="ac-arch">'+l.map(x=>`<li>${x.tipo==='application/pdf'?'📄':'🖼️'} <span>${esc(x.nom)}</span> <span class="mut">${N(x.tam/1024)} KB</span>
+    <button class="btn btn-sm" onclick="apActaArchVer('${esc(x.id)}')">👁 Ver</button><button class="btn btn-sm" onclick="apActaArchBajar('${esc(x.id)}')">⬇️</button><button class="ico-btn" title="Quitar" onclick="apActaArchQuitar('${esc(x.id)}')">🗑</button></li>`).join('')+'</ul>';
+}
+async function apActaAdjuntar(files){
+  if(!files||!files.length||!AC_ED)return;
+  apActaLeerForm();
+  for(const f of[...files]){
+    const tipo=apDocTipo(f);if(!tipo){toast(f.name+': solo PDF o fotos',false);continue;}
+    const buf=await f.arrayBuffer(),h=await apHuella(buf);
+    if(AC_ED.arch.some(x=>x.h===h)){toast('Ese archivo ya está adjunto',false);continue;}
+    const o={id:apIdUnico('ar'),nom:f.name,tipo,tam:f.size,h};
+    try{await apArchGuardar(o,buf,'actas',AC_ED);}catch(e){toast('⚠ No se pudo guardar el archivo: '+e.message,false);continue;}
+    AC_ED.arch.push(o);
+  }
+  const el=document.getElementById('ac-arch');if(el)el.innerHTML=apActaArchHTML();
+  toast('📎 Adjunto: pulsa «Guardar» para que quede en el acta');
+}
+function apActaArchQuitar(id){apActaLeerForm();AC_ED.arch=AC_ED.arch.filter(x=>x.id!==id);document.getElementById('ac-arch').innerHTML=apActaArchHTML();}
+async function apActaArchBajar(id){
+  const x=AC_ED&&AC_ED.arch.find(z=>z.id===id);if(!x)return;
+  const b=await apArchLeer(x);if(!b){toast('El archivo no está en este navegador',false);return;}
+  apDescargar(x.nom,b);
+}
+async function apActaArchVer(id){
+  const x=AC_ED&&AC_ED.arch.find(z=>z.id===id);if(!x)return;
+  apActaLeerForm();const vuelta=AC_ED;
+  openModal(`<div class="mtitle">📄 ${esc(x.nom)}<button class="mclose" onclick="AC_ED=AC_ED_V;apActaPintar()" aria-label="Volver">✕</button></div><div id="ac-vista" class="doc-vista">⏳ Abriendo…</div>
+    <div class="factions"><button class="btn" onclick="AC_ED=AC_ED_V;apActaPintar()">← Volver al acta</button></div>`,'lg');
+  AC_ED_V=vuelta;
+  apDocPintar({...x,num:'',loc:x.loc,a:x.a,srv:x.srv},document.getElementById('ac-vista'),900);
+}
+let AC_ED_V=null;
+/* Guardar y leer un archivo suelto (acta firmada): o = {id, nom, tipo, tam, h}. dir = carpeta en el servidor */
+async function apArchGuardar(o,buf,dir,acta){
+  let ok=false;
+  if(SRV.on&&SRV.listo){try{o.srv=SRV.sec+'/'+dir+'/'+o.h+'.'+apDocExt(o);await apSrvSubirRuta(o.srv,buf,o.tipo);ok=true;}catch(e){delete o.srv;console.warn('Servidor:',e&&e.message);}}
+  const as=SRV.on?null:await apAssets();
+  if(as){try{const r=await as.upload(new Blob([buf],{type:o.tipo}),{type:o.tipo});o.a=r.id;ok=true;}catch(e){console.warn('claude.ai:',e&&e.code);}}
+  try{await apIdb('readwrite',st=>st.put({t:o.tipo,b:buf.slice(0)},o.id));o.loc=1;ok=true;}catch(e){if(!ok)throw e;}
+  if(AP_CAR.ok&&acta){
+    const ruta='Actas/'+((acta.f||apHoy()).slice(0,4))+'/'+(acta.num+' '+apActaTit(acta)).replace(/[\\/:*?"<>|]+/g,'').slice(0,90)+' ('+o.h.slice(0,6)+').'+apDocExt(o);
+    try{await apCarEscribir(ruta,buf.slice(0));o.car=ruta;}catch(e){console.warn('Carpeta:',e);}
+  }
+}
+async function apArchLeer(o){
+  const b=await apDocArchivoGuardado(o);if(b)return b;
+  if(o.car&&AP_CAR.ok){try{const f=await apCarLeer(o.car);return new Blob([await f.arrayBuffer()],{type:o.tipo});}catch(_){}}
+  return null;
+}
+/* ── Convocatoria (texto para enviar) ── */
+function apActaConvocatoriaTxt(a){
+  const asam=a.tipo==='ago'||a.tipo==='age',quien=asam?'todos los afiliados y afiliadas de '+apOrgDoc():a.tipo==='jd'?'los miembros de la junta directiva de '+apOrgDoc():'las personas convocadas';
+  const cuando=a.f?apFechaLarga(a.f):'[fecha]',hor=a.h1?(a.h2?'a las '+a.h1+' horas en primera convocatoria y a las '+a.h2+' horas en segunda':'a las '+a.h1+' horas'):'a las [hora]';
+  return['CONVOCATORIA · '+apActaTit(a).toUpperCase(),'',
+    'Se convoca a '+quien+' a la '+apActaTit(a).toLowerCase()+' que se celebrará el '+cuando+', '+hor+', en '+(a.lugar||'[lugar]')+', con el siguiente',
+    '','ORDEN DEL DÍA','',...(a.orden.length?a.orden.map((p,i)=>(i+1)+'. '+p):['1. [punto]']),'',
+    (S.loc?S.loc+', ':'')+apFechaFirma(apHoy()),'','El/La Secretario/a',a.secr||S.cargos.secr||''].join('\n');
+}
+function apActaConvocatoria(id){
+  const a=id?apActa(id):AC_ED;if(!a)return;
+  const t=apActaConvocatoriaTxt(a),volver=!id;
+  if(volver)AC_ED_V=AC_ED;
+  openModal(`<div class="mtitle">📢 Convocatoria<button class="mclose" onclick="${volver?'AC_ED=AC_ED_V;apActaPintar()':'closeModal()'}" aria-label="Cerrar">✕</button></div>
+    <p class="mtext">Cópiala y envíala por correo, WhatsApp o en el tablón. ${a.f?'':'<b>Falta la fecha.</b> '}${a.orden.length?'':'<b>Falta el orden del día.</b>'}</p>
+    <textarea class="srv-copia" id="ac-conv-txt" readonly onfocus="this.select()" style="min-height:300px">${esc(t)}</textarea>
+    <div class="factions"><button class="btn izq" onclick="apImprimirDoc('Convocatoria ${esc(a.num)}',apActaConvHtml(${volver?'AC_ED_V':'apActa(\''+esc(a.id)+'\')'}))">🖨️ Imprimir</button><button class="btn bp-btn" onclick="apSrvCopiar(document.getElementById('ac-conv-txt').value,'📋 Convocatoria copiada')">📋 Copiar</button>
+      <button class="btn" onclick="${volver?'AC_ED=AC_ED_V;apActaPintar()':'closeModal()'}">${volver?'← Volver al acta':'Cerrar'}</button></div>`);
+}
+function apActaConvHtml(a){
+  const t=apActaConvocatoriaTxt(a).split('\n');
+  return`<h1>${esc(t[0])}</h1><h2>${esc(apOrgDoc())}</h2><div class="pre">${esc(t.slice(2).join('\n'))}</div>`;
+}
+/* ── El acta impresa ── */
+function apActaHtml(a){
+  const org=apOrgDoc(),n=a.asis.length||+a.nasis||0;
+  const votos=x=>x.si!==''||x.no!==''||x.abs!==''?` <i>(votos a favor: ${x.si===''?0:x.si}; en contra: ${x.no===''?0:x.no}; abstenciones: ${x.abs===''?0:x.abs})</i>`:'';
+  const hora=a.conv===2?a.h2:a.h1;
+  return`${a.est==='borr'?'<p class="borr">BORRADOR</p>':''}<h1>ACTA Nº ${esc(a.num)}</h1><h2>${esc(apActaTit(a))} · ${esc(org)}</h2>
+    <p>En ${esc(a.lugar||'…')}, siendo las ${esc(hora||'…')} horas del ${esc(a.f?apFechaLarga(a.f):'…')}, se reúne${a.tipo==='ago'||a.tipo==='age'?', en '+(a.conv===2?'segunda':'primera')+' convocatoria,':''} la ${esc(apActaTit(a).toLowerCase())} de ${esc(org)}${n?', con la asistencia de '+N(n)+(n===1?' persona':' personas'):''}, bajo la presidencia de ${esc(a.pres||'…')} y actuando como secretario/a ${esc(a.secr||'…')}, para tratar el siguiente orden del día:</p>
+    <ol>${a.orden.map(p=>`<li>${esc(p)}</li>`).join('')}</ol>
+    ${a.asis.length?`<h3>Asistentes (${N(a.asis.length)})</h3><p>${a.asis.map(esc).join(', ')}.</p>`:''}
+    ${a.des?`<h3>Desarrollo de la sesión</h3><div class="pre">${esc(a.des)}</div>`:''}
+    ${a.acu.length?`<h3>Acuerdos</h3><ol>${a.acu.map(x=>`<li>${esc(x.t)}${votos(x)}${x.resp||x.plazo?`<br><small>Responsable: ${esc(x.resp||'—')}${x.plazo?' · plazo: '+FD(x.plazo):''}</small>`:''}</li>`).join('')}</ol>`:''}
+    <p>Y no habiendo más asuntos que tratar, se levanta la sesión${a.hf?' a las '+esc(a.hf)+' horas':''}, de lo que, como secretario/a, doy fe con el visto bueno de la presidencia.</p>
+    ${a.est==='apro'&&a.fapro?`<p><small>Acta aprobada el ${FD(a.fapro)}.</small></p>`:''}
+    <div class="firmas"><div>Vº Bº<br>La presidencia<br><br><br><br>Fdo.: ${esc(a.pres||'')}</div><div>El/La secretario/a<br><br><br><br><br>Fdo.: ${esc(a.secr||'')}</div></div>`;
+}
+function apActaImprimir(id){const a=id?apActa(id):AC_ED;if(!a)return;apImprimirDoc('Acta '+a.num+' '+apActaTit(a),apActaHtml(a));}
+function apActasLibro(y){
+  const l=S.actas.filter(a=>a.est!=='conv'&&(a.f||'').startsWith(y)).sort((a,b)=>(a.f+a.num).localeCompare(b.f+b.num));
+  if(!l.length)return;
+  apImprimirDoc('Libro de actas '+y+' '+(S.org||'APLO'),`<h1>LIBRO DE ACTAS ${esc(y)}</h1><h2>${esc(apOrgDoc())}</h2><ul>${l.map(a=>`<li>${esc(a.num)} · ${FD(a.f)} · ${esc(apActaTit(a))}</li>`).join('')}</ul><div class="salto"></div>`+l.map(apActaHtml).join('<div class="salto"></div>'));
+}
+/* FISCALIDAD: lo que hay que presentar cada año (calendario), si toca o no el Impuesto de Sociedades y los
+   certificados de cuotas para la Renta de los afiliados.
+   S.fisc = {'2026': {clave: {e: 'hecho' | 'no' (no hace falta) | '', f: fecha en que se hizo, nota}}}
+   Lo que dice la app es una ayuda: lo que hay que presentar lo confirma la gestoría. */
+let FI={y:null};
+const AP_IS_TOPE=75000,AP_IS_NOEX=2000;   // art. 124.3 de la Ley 27/2014 del Impuesto sobre Sociedades
+const AP_NOEX=['int','oing_o'];            // conceptos que pueden ser rentas NO exentas (intereses: con retención)
+function apFiscAnios(){const h=+apHoy().slice(0,4);return[...new Set([...apAnios(),String(h),String(h-1)])].sort().reverse();}
+function apFiscDe(y,k){const o=(S.fisc[y]||{})[k];return o&&typeof o==='object'?o:{e:'',f:'',nota:''};}
+function apFiscPon(y,k,campo,v){
+  if(!S.fisc[y])S.fisc[y]={};
+  const o=S.fisc[y][k]=Object.assign({e:'',f:'',nota:''},S.fisc[y][k]);
+  o[campo]=v;if(campo==='e'&&v==='hecho'&&!o.f)o.f=apHoy();if(campo==='e'&&v!=='hecho')o.f='';
+  if(!o.e&&!o.f&&!o.nota)delete S.fisc[y][k];
+  if(!Object.keys(S.fisc[y]).length)delete S.fisc[y];
+  stor();renderFiscal();
+}
+/* ¿Tiene que presentar el Impuesto de Sociedades? (sindicatos y asociaciones parcialmente exentos) */
+function apDiagIS(y){
+  const st=apStats({y}),noex={};let tnoex=0;
+  S.movs.forEach(m=>{if(!m.f.startsWith(y)||!AP_NOEX.includes(m.cat)||m.imp<=0)return;const c=cents(m.imp);noex[m.cat]=(noex[m.cat]||0)+c;tnoex+=c;});
+  const c1=st.i<=AP_IS_TOPE*100,c2=tnoex<=AP_IS_NOEX*100,c3=!noex.oing_o;
+  return{ing:st.i,noex,tnoex,c1,c2,c3,exento:c1&&c2&&c3,seguro:c1&&c2&&c3?true:!c1||!c2?false:null,sinCla:S.movs.filter(m=>m.f.startsWith(y)&&!m.cat&&m.imp>0).length};
+}
+/* Profesionales que son personas (NIF de DNI o NIE): a esos se les retiene IRPF (modelos 111 y 190) */
+function apFiscProfesionales(y){
+  const mp=apTerMapa(),r=new Map();
+  S.movs.forEach(m=>{
+    if(!m.f.startsWith(y)||m.imp>=0)return;const p=apParDe(m.cat);if(!p||p.id!=='prof')return;
+    const t=apTercero(m,mp);const nif=t&&t.nif||'';
+    if(/^(\d{8}|[XYZ]\d{7})[A-Z]$/.test(nif)){const k=t.id;if(!r.has(k))r.set(k,{n:t.n,c:0});r.get(k).c-=cents(m.imp);}
+  });
+  return[...r.values()];
+}
+function apFiscAlquiler(y){return S.movs.some(m=>m.f.startsWith(y)&&m.imp<0&&/\b(ALQUILER|ARRENDAMIENTO|RENTA LOCAL)\b/.test(norm(apDes(m)+' '+(m.obs||''))));}
+/* Lo que hay que hacer por el ejercicio y (fecha en que vence; '' = sin fecha fija) */
+function apFiscLista(y){
+  const y1=String(+y+1),is=apDiagIS(y),umb=cents(AP_UMBRAL_347);
+  const d347=ap347(y).filter(f=>f.tot>umb&&!f.t.no).length,prof=apFiscProfesionales(y),alq=apFiscAlquiler(y);
+  const socios=S.socios.filter(s=>s.pago!=='no'&&apSocioMeses(s,y).length).length;
+  const l=[
+    {k:'cuentas',ico:'🗳️',t:'Aprobar en asamblea las cuentas de '+y+' y el presupuesto de '+y1,f:'',apl:true,
+      d:'Lo piden los estatutos (mira en ellos el plazo). La app te prepara el <b>Resumen</b> (🖨️) y el <b>Presupuesto</b> para la asamblea; apunta el acuerdo en 📜 Actas.'},
+    {k:'cert',ico:'📄',t:'Certificados de cuotas para la Renta '+y,f:y1+'-03-31',apl:socios>0?true:null,
+      d:'Las cuotas sindicales se restan en la Renta del afiliado (art. 19.2.d de la Ley del IRPF). Dáselos antes de que empiece la campaña (abril). Las cuotas descontadas en nómina suelen venir ya en el certificado de la empresa; a quien paga por el banco le hace falta el vuestro. '+(socios?'Están abajo: '+N(socios)+' afiliados.':'Primero mete el censo en 👥 Afiliados.')},
+    {k:'347',ico:'🧾',t:'Modelo 347 de '+y+' (operaciones de más de 3.005,06 €)',f:y1+'-02-28',apl:d347>0,
+      d:d347?N(d347)+(d347===1?' proveedor o cliente pasa':' proveedores o clientes pasan')+' de 3.005,06 € en '+y+': mira 🧾 Modelo 347 y pásale la lista a la gestoría.':'Con lo apuntado, nadie pasa de 3.005,06 € en '+y+': no hace falta (salvo que la gestoría diga otra cosa).'},
+    {k:'200',ico:'🏛️',t:'Impuesto de Sociedades (Modelo 200) de '+y,f:y1+'-07-25',apl:is.exento?false:is.seguro===false?true:null,
+      d:is.exento?'Con lo apuntado, se cumplen las tres condiciones del art. 124.3 de la Ley del Impuesto sobre Sociedades: <b>no hace falta presentarlo</b> (mira el detalle abajo).':'Mira el detalle abajo: '+(is.seguro===false?'parece que <b>sí hay que presentarlo</b> (del 1 al 25 de julio).':'hay «otros ingresos» que conviene revisar con la gestoría.')},
+    {k:'111',ico:'👔',t:'Retenciones de IRPF (Modelo 111, cada trimestre) y resumen anual (Modelo 190)',f:y1+'-01-31',apl:prof.length?true:null,
+      d:prof.length?'Has pagado servicios profesionales a personas ('+prof.map(p=>esc(p.n)).join(', ')+'): a un profesional (abogado, gestor…) que factura como persona se le retiene el 15% del IRPF y se presenta el 111 del 1 al 20 de abril, julio, octubre y enero, y el 190 en enero.':'Solo si la asociación paga sueldos o facturas de profesionales que son personas (con retención de IRPF), o dietas que no estén exentas. Con lo apuntado no se ve ninguno; confírmalo con la gestoría.'},
+    {k:'180',ico:'🏢',t:'Retenciones del alquiler (Modelos 115 y 180)',f:y1+'-01-31',apl:alq?true:false,
+      d:alq?'Hay pagos que parecen un <b>alquiler</b>: si es de un local, se retiene el 19% al casero (salvo excepciones) y se presenta el 115 cada trimestre y el 180 en enero.':'Solo si la asociación alquila un local. Con lo apuntado no se ve ningún alquiler.'},
+    {k:'iva',ico:'💶',t:'IVA',f:'',apl:false,
+      d:'Las cuotas de los afiliados están <b>exentas de IVA</b> (art. 20.Uno.12 de la Ley del IVA): no se presentan declaraciones de IVA mientras la asociación no venda nada (por ejemplo, lotería o productos con margen).'},
+    {k:'036',ico:'📝',t:'Cambios en Hacienda (Modelo 036)',f:'',apl:null,
+      d:'Si cambia el domicilio, el representante (la presidencia) o la actividad, hay que comunicarlo con el 036 en el mes siguiente al cambio.'},
+    {k:'estat',ico:'📚',t:'Depósito de estatutos y cambios en la junta',f:'',apl:null,
+      d:'Si la asamblea cambia los estatutos, se depositan en la oficina pública de depósito de estatutos sindicales. Conviene tener al día también quién firma en el banco.'},
+  ];
+  return{l,is,prof};
+}
+function renderFiscal(){
+  const c=document.getElementById('content'),ys=apFiscAnios(),pasado=String(+apHoy().slice(0,4)-1);
+  if(!FI.y||!ys.includes(FI.y))FI.y=ys.includes(pasado)?pasado:ys[0];
+  const y=FI.y,{l,is}=apFiscLista(y),hoy=apHoy(),en30=new Date(Date.parse(hoy)+30*864e5).toISOString().slice(0,10);
+  const filas=l.map(o=>{
+    const st=apFiscDe(y,o.k),hecho=st.e==='hecho',nada=st.e==='no'||(!st.e&&o.apl===false);
+    const cls=hecho||nada||o.apl!==true?'':o.f&&o.f<hoy?'fi-tarde':o.f&&o.f<=en30?'fi-pronto':'';   // en rojo o dorado, solo lo que toca
+    const ap=o.apl===true?'<span class="badge bw">Toca</span>':o.apl===false?'<span class="badge bz">No toca</span>':'<span class="badge bz">Según el caso</span>';
+    return`<tr class="${cls}${hecho||nada?' fi-ok':''}"><td class="fi-ico">${o.ico}</td><td><b>${esc(o.t)}</b><div class="fi-d">${o.d}</div>
+      ${st.nota?`<div class="fi-nota">📝 ${esc(st.nota)}</div>`:''}</td>
+      <td class="fi-f">${o.f?FD(o.f)+(cls==='fi-tarde'?'<br><b class="neg">⚠ Ha pasado</b>':cls==='fi-pronto'?'<br><b class="gold">⏳ Pronto</b>':''):'<span class="mut">—</span>'}</td>
+      <td>${ap}</td>
+      <td class="fi-e"><select aria-label="Estado de «${esc(o.t)}»" onchange="apFiscPon('${y}','${o.k}','e',this.value)"><option value="">Pendiente</option><option value="hecho"${hecho?' selected':''}>✅ Hecho</option><option value="no"${st.e==='no'?' selected':''}>No hace falta</option></select>
+        ${hecho&&st.f?`<div class="mut" style="font-size:11.5px">el ${FD(st.f)}</div>`:''}<button class="lnk" style="font-size:12px" onclick="apFiscNota('${y}','${o.k}')">📝 Nota</button></td></tr>`;
+  }).join('');
+  const pend=l.filter(o=>{const st=apFiscDe(y,o.k);return!st.e&&o.apl===true;}).length;
+  c.innerHTML=apBannerEjemplo()+`<div class="frow"><div class="chips" role="group" aria-label="Ejercicio">${ys.map(a=>`<button class="chp${a===y?' on':''}" onclick="FI.y='${a}';renderFiscal()">${a}</button>`).join('')}</div><span class="sp"></span>
+      <button class="btn btn-sm no-print" onclick="apImprimir('Fiscalidad '+(S.org||'APLO')+' '+FI.y)">🖨️ Imprimir</button></div>
+    <div class="note">🏛️ Lo que hay que presentar por el <b>ejercicio ${esc(y)}</b> (casi todo se presenta en ${+y+1}). La app lo deduce de lo apuntado: <b>confírmalo con la gestoría</b>, que es quien lo presenta. Marca cada cosa como hecha para llevar la cuenta${SRV.on?' (lo ve el resto de la junta)':''}.</div>
+    <div class="kpi-grid"><div class="kpi"><div class="kpi-label">Pendientes que tocan</div><div class="kpi-val${pend?' gold':''}" id="fi-pend">${N(pend)}</div></div>
+      <div class="kpi"><div class="kpi-label">Ingresos de ${esc(y)}</div><div class="kpi-val">${E(is.ing/100)}</div><div class="kpi-sub">límite para no declarar: ${E(AP_IS_TOPE)}</div></div>
+      <div class="kpi"><div class="kpi-label">Impuesto de Sociedades</div><div class="kpi-val ${is.exento?'pos':is.seguro===false?'neg':'gold'}" id="fi-is">${is.exento?'No se presenta':is.seguro===false?'Hay que presentarlo':'Revisar'}</div></div></div>
+    <div class="tbl-wrap"><table class="fi-tbl"><thead><tr><th></th><th>Qué</th><th>Hasta el</th><th>¿Toca?</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table></div>
+    ${apFiscISHTML(y,is)}
+    ${apFiscCertHTML(y)}`;
+}
+function apFiscISHTML(y,is){
+  const ok=b=>b?'<span class="pos">✅ Sí</span>':'<span class="neg">❌ No</span>';
+  return`<div class="card" id="fi-is-card"><div class="tbl-hd"><h3>🏛️ ¿Hay que presentar el Impuesto de Sociedades de ${esc(y)}?</h3></div><div class="card-bd">
+    <p class="mtext">Los sindicatos y las asociaciones están <b>parcialmente exentos</b>: las cuotas, las subvenciones y los donativos no pagan impuesto. Y no tienen que presentar la declaración si se cumplen <b>las tres</b> condiciones del art. 124.3 de la Ley 27/2014:</p>
+    <table class="fi-cond"><tbody>
+      <tr><td>1. Ingresos totales del año de ${E(AP_IS_TOPE)} como mucho</td><td class="tn">${E(is.ing/100)}</td><td>${ok(is.c1)}</td></tr>
+      <tr><td>2. Ingresos no exentos (intereses del banco, alquileres, ventas…) de ${E(AP_IS_NOEX)} como mucho</td><td class="tn">${E(is.tnoex/100)}${Object.keys(is.noex).length?'<div class="mut" style="font-size:11.5px">'+Object.entries(is.noex).map(([k,v])=>esc(apCatLbl(k))+': '+E(v/100)).join(' · ')+'</div>':''}</td><td>${ok(is.c2)}</td></tr>
+      <tr><td>3. Que todos los ingresos no exentos tengan retención (los intereses del banco la tienen)</td><td class="tn">${is.noex.oing_o?'«Otros ingresos»: '+E(is.noex.oing_o/100):'Solo intereses'}</td><td>${is.c3?ok(true):'<span class="gold">❓ Revisar</span>'}</td></tr>
+    </tbody></table>
+    <p class="mtext" style="margin-top:10px">${is.exento?'➡️ Con lo apuntado, <b>no hace falta presentar el Modelo 200</b> de '+esc(y)+'.':is.seguro===false?'➡️ Con lo apuntado, <b>hay que presentar el Modelo 200</b> de '+esc(y)+' (del 1 al 25 de julio de '+(+y+1)+'). Habla con la gestoría.':'➡️ Hay «Otros ingresos» en '+esc(y)+': si son ventas o servicios sin retención, habría que presentarlo. Revísalos (<button class="lnk" onclick="apFiscVerOtros(\''+y+'\')">ver cuáles</button>) y, si son de la actividad sindical (cuotas, aportaciones), cámbialos de concepto.'}
+    ${is.sinCla?'<br><span class="gold">⚠ Hay '+N(is.sinCla)+' ingresos de '+esc(y)+' sin clasificar: clasifícalos para que la cuenta sea completa.</span>':''}</p></div></div>`;
+}
+function apFiscVerOtros(y){MF.y=y;MF.m='';MF.cat='oing_o';goTab('movs');}
+function apFiscNota(y,k){
+  const st=apFiscDe(y,k);
+  openModal(`<div class="mtitle">📝 Nota<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <div class="fr"><label for="fi-nota">Nota (por ejemplo, quién lo presentó o el nº de justificante)</label><textarea id="fi-nota" rows="3">${esc(st.nota)}</textarea></div>
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" onclick="const v=document.getElementById('fi-nota').value.trim();closeModal();apFiscPon('${y}','${k}','nota',v)">Guardar</button></div>`);
+  setTimeout(()=>{const t=document.getElementById('fi-nota');if(t)t.focus();},50);
+}
+/* ── Certificados de cuotas para la Renta ── */
+function apFiscCertLista(y){
+  const mv=apSociosMovs(y);
+  return S.socios.map(s=>({s,r:apSocioCuotaAnio(s,y,mv.get(s.id))})).filter(o=>o.r.c>0).sort((a,b)=>a.s.n.localeCompare(b.s.n,'es'));
+}
+function apFiscCertHTML(y){
+  const l=apFiscCertLista(y),tot=l.reduce((a,o)=>a+o.r.c,0),falta=[];
+  if(!S.cargos.teso)falta.push('quién es el tesorero/a');if(!S.nif)falta.push('el NIF de la asociación');if(!S.loc)falta.push('la localidad');
+  return`<div class="tbl-wrap" id="fi-cert"><div class="tbl-hd"><h3>📄 Certificados de cuotas para la Renta ${esc(y)} <span class="sub">· ${N(l.length)} afiliados · ${E(tot/100)}</span></h3>
+      ${l.length?`<div><button class="btn btn-sm" onclick="apFiscCertCopiar('${y}')">📋 Copiar la lista</button> <button class="btn btn-sm bp-btn" id="fi-cert-todos" onclick="apFiscCertImprimir('${y}','')">🖨️ Imprimir todos</button></div>`:''}</div>
+    ${!S.socios.length?`<div class="card-bd mut">Mete el censo en <button class="lnk" onclick="goTab('afi')">👥 Afiliados</button> y aquí saldrá lo que ha pagado cada uno.</div>`:!l.length?`<div class="card-bd mut">Nadie tiene cuotas en ${esc(y)}: mira las fechas de alta y la cuota en 👥 Afiliados.</div>`:`
+    ${falta.length?`<div class="note warn" style="margin:10px 14px">Para que el certificado salga completo, pon en ⚙️ Ajustes › La asociación ${falta.join(', ')}.</div>`:''}
+    <table><thead><tr><th>Afiliado/a</th><th>DNI</th><th>Paga por</th><th class="tn">Meses</th><th class="tn">Cuotas ${esc(y)}</th><th></th></tr></thead><tbody>${l.map(o=>`<tr>
+      <td>${esc(o.s.n)}</td><td class="mono">${esc(o.s.dni)||'<span class="gold">falta</span>'}</td>
+      <td>${AP_PAGOS[o.s.pago]||''}${o.r.por==='banco'?' <span class="mut" title="Suma de sus ingresos en el banco">(cobrado)</span>':o.s.pago==='ban'?' <span class="gold" title="No se han encontrado sus pagos: se pone la cuota de cada mes">(sin pagos: cuota)</span>':''}</td>
+      <td class="tn">${N(o.r.meses)}</td><td class="tn">${E(o.r.c/100)}</td>
+      <td><button class="ico-btn" title="Imprimir su certificado" aria-label="Imprimir el certificado de ${esc(o.s.n)}" onclick="apFiscCertImprimir('${y}','${esc(o.s.id)}')">🖨️</button></td></tr>`).join('')}</tbody></table>
+    <div class="card-bd mut" style="font-size:12px">Los de nómina: la cuota de cada mes de alta (la que pusiste en 👥 Afiliados › Cuotas). Los de banco: lo que se ha cobrado de ellos en ${esc(y)} (si no se encuentra, la cuota de cada mes). Comprueba las cifras antes de firmarlos.</div>`}</div>`;
+}
+function apFiscCertTexto(s,r,y,hoy){
+  const org=apOrgDoc(),t=S.cargos.teso||'……………………';
+  const desde=s.alta&&s.alta>y+'-01-01'?s.alta:y+'-01-01',hasta=s.baja&&s.baja<=y+'-12-31'?s.baja:y+'-12-31';
+  return`<h1>CERTIFICADO DE CUOTAS SINDICALES</h1><h2>Ejercicio ${esc(y)}</h2>
+    <p class="cab">${esc(org)}${S.nif?' · NIF '+esc(S.nif):''}${S.dom?'<br>'+esc(S.dom):''}${S.loc?(S.dom?', ':'<br>')+esc(S.loc):''}</p>
+    <p>D./D.ª <b>${esc(t)}</b>, como tesorero/a de ${esc(org)},</p>
+    <p><b>CERTIFICA:</b></p>
+    <p>Que D./D.ª <b>${esc(s.n)}</b>${s.dni?', con DNI/NIE <b>'+esc(s.dni)+'</b>,':''} ha estado afiliado/a a esta organización sindical del ${FD(desde)} al ${FD(hasta)} y ha satisfecho durante el año ${esc(y)}, en concepto de <b>cuotas sindicales</b>, la cantidad de <b>${E(r.c/100)}</b>${s.pago==='nom'?' (descontada en nómina)':''}.</p>
+    <p>Y para que conste a los efectos de su deducción como gasto de los rendimientos del trabajo en el Impuesto sobre la Renta de las Personas Físicas (artículo 19.2.d de la Ley 35/2006), expido el presente certificado en ${esc(S.loc||'……………')}, a ${esc(apFechaFirma(hoy))}.</p>
+    <div class="firmas"><div></div><div>El/La tesorero/a<br><br><br><br><br>Fdo.: ${esc(S.cargos.teso||'')}</div></div>`;
+}
+function apFiscCertImprimir(y,id){
+  const l=apFiscCertLista(y).filter(o=>!id||o.s.id===id);if(!l.length)return;
+  apImprimirDoc(id?'Certificado de cuotas '+y+' '+l[0].s.n:'Certificados de cuotas '+y+' '+(S.org||'APLO'),l.map(o=>apFiscCertTexto(o.s,o.r,y,apHoy())).join('<div class="salto"></div>'));
+}
+function apFiscCertCopiar(y){
+  const l=apFiscCertLista(y);
+  apSrvCopiar(['Afiliado/a\tDNI\tPaga por\tMeses\tCuotas '+y,...l.map(o=>[o.s.n,o.s.dni,AP_PAGOS[o.s.pago]||'',o.r.meses,N(o.r.c/100)].join('\t'))].join('\n'),'📋 Lista copiada: pégala en Excel');
 }
 /* IMPORTAR · LEER EL ARCHIVO: Excel (.xlsx / .xls, con SheetJS), PDF (con pdf.js), CSV o tabla HTML → filas de celdas
    El lector de Excel (SheetJS 0.18.5, el mismo que usa Portfolio Manager) se descarga solo cuando hace falta. */
@@ -4635,6 +5617,12 @@ function renderAjustes(){
       <div class="fr" style="max-width:420px"><label for="aj-org">Nombre (sale en el Resumen y al imprimir)</label><input id="aj-org" value="${esc(S.org)}" onchange="apAjOrg(this.value)"></div>
       <div class="fr" style="max-width:420px"><label for="aj-nif">NIF de la asociación</label><input id="aj-nif" value="${esc(S.nif||'')}" placeholder="se lee solo de la primera factura" onchange="apAjNif(this.value)">
         <div class="hint">Al leer una factura, este NIF no se toma por el del proveedor. Si está vacío, se apunta solo con el que va junto al nombre de la asociación en la primera factura.</div></div>
+      <div class="fgrid"><div class="fr"><label for="aj-dom">Domicilio</label><input id="aj-dom" value="${esc(S.dom)}" onchange="apAjSet('dom',this.value)"></div>
+        <div class="fr"><label for="aj-loc">Localidad</label><input id="aj-loc" value="${esc(S.loc)}" onchange="apAjSet('loc',this.value)"></div></div>
+      <div class="fgrid g3"><div class="fr"><label for="aj-pres">Presidente/a</label><input id="aj-pres" value="${esc(S.cargos.pres)}" onchange="apAjSet('pres',this.value)"></div>
+        <div class="fr"><label for="aj-secr">Secretario/a</label><input id="aj-secr" value="${esc(S.cargos.secr)}" onchange="apAjSet('secr',this.value)"></div>
+        <div class="fr"><label for="aj-teso">Tesorero/a</label><input id="aj-teso" value="${esc(S.cargos.teso)}" onchange="apAjSet('teso',this.value)"></div></div>
+      <div class="hint" style="margin:-4px 0 10px">Salen en las actas, las convocatorias y los certificados de cuotas para la Renta.${SRV.on?' Son los de la sección «'+esc(apSecNombre(SRV.sec))+'».':''}</div>
       <p class="mut" style="font-size:12.5px;line-height:1.5">Cada movimiento se clasifica en un <b>concepto</b>, y cada concepto pertenece a una <b>partida</b>. El tipo (ingreso, gasto o «no cuenta») se elige en la partida. Abajo puedes cambiar los nombres, crear partidas y conceptos nuevos o mover un concepto a otra partida.</p>
     </div></div>
     <div class="card"><div class="tbl-hd"><h3>💾 Los datos</h3></div><div class="card-bd">
@@ -4651,6 +5639,7 @@ function renderAjustes(){
     <div class="card-bd mut" style="font-size:12px">El orden de las partidas es el del Resumen. «No cuenta» sirve para los traspasos entre cuentas propias de la asociación: no suman ni como gasto ni como ingreso. La casilla «347» dice si los pagos y cobros de esa partida cuentan para el Modelo 347 (de entrada no cuentan las cuotas, las subvenciones y donativos ni los impuestos; confírmalo con la gestoría).</div></div>`;
   apSrvTrasAjustes();
 }
+function apAjSet(k,v){v=String(v||'').trim().slice(0,120);if(k==='dom'||k==='loc')S[k]=v;else S.cargos[k]=v;stor();toast('✓ Guardado');}
 function apAjNif(v){
   const t=String(v||'').replace(/[\s.\-]+/g,'').toUpperCase().slice(0,15),ok=apNifValido(t);
   S.nif=ok||t;stor();renderAjustes();

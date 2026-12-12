@@ -187,9 +187,20 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
      min, las 100 últimas). Se guarda con `guardar(sección, datos, versión)`: si la versión no es la última → error
      «conflicto». Row Level Security en todo (`puede(sección, escribir)`) y en el almacén `facturas` (carpeta = sección):
      lo que no le toca a alguien, el servidor ni se lo da.
-   - **Papeles** (`AP_PAPELES`, ⚙️ Ajustes › Personas, solo admin): Tesorería general (admin), Tesorería de Almaraz,
-     Tesorería de Trillo, Secretaría (ve las dos; `edita` actas/afiliados, aún sin usar), Presidencia / junta (consulta),
-     Sin acceso.
+   - **Papeles** (`AP_PAPELES`, ⚙️ Ajustes › Personas, solo admin, generados de `AP_SECCIONES`): Tesorería general
+     (admin), Tesorería de X (`t_x`: ve y cambia X), Secretaría de X (`s_x`: ve X y `edita` `['x:actas','x:socios']`),
+     Secretaría general (`secre`: las partes de las dos), Presidencia / junta (consulta), Sin acceso.
+   - **Partes** (rev16, `AP_SRV_PARTES`): quien no cambia la sección entera pero tiene `x:actas` / `x:socios` en `edita`
+     (`SRV.partes`, `apSrvSube()`) sube solo esas claves de `S` con `guardar_parte(sección, parte, valor, versión)`
+     (SECURITY DEFINER, `puede_parte`, `jsonb_set`, también con versión → «conflicto»). Lo demás que cambie no se sube
+     (aviso una vez). Las actas firmadas van a `facturas/<sección>/actas/<huella>.<ext>` (`apSrvSubirRuta`; política de
+     Storage con `(storage.foldername(name))[2]='actas'`). La primera vez que alguien que cambia la sección entera la abre
+     sin fila en el servidor, se crea (así la secretaría tiene dónde guardar).
+   - **Juntar** (rev16, `apSrvJuntar`): `SRV.base` = lo que hay en el servidor en `SRV.ver` (`apSrvPlano`). En un
+     conflicto se mira qué claves de `S` ha cambiado cada uno respecto a `base`; si no tocan la misma, se juntan solas y
+     se vuelve a subir (`nid` = el mayor, `mig` se suman). La tesorería solo junta sola si uno de los dos ha cambiado
+     únicamente partes sueltas (`AP_SRV_SUELTAS`: actas, socios, fisc); si no, la ventana de siempre. ⚙️ Ajustes avisa a
+     la tesorería general si el servidor tiene el código de una revisión anterior (`apSrvSqlAlDia`).
    - **Cliente**: config `ap_srv` `{url,key,off}` (se pasa a otros con el código `aplo1:`+base64, `apSrvCodigo`), sesión
      `ap_srv_ses` (GoTrue: `/auth/v1/token`, `/signup`), sección abierta `ap_srv_sec`. Con servidor, las claves del navegador
      llevan la sección (`apK(k)` → `'ap_d1@trillo'`, también `ap_saved`, `ap_ts`…); `ap_pend@sección` = hay cambios sin
@@ -204,8 +215,34 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    - **Pruebas**: `pruebas/servidor_prueba.js` imita Supabase en local (PostgreSQL de `/usr/lib/postgresql`, que como root
      se arranca con el usuario `nobody`, en `pruebas/tmp/pg`; PostgREST en `pruebas/librerias/bin/`, se descarga solo; y
      una pasarela en Node que hace de Auth y Storage) con `pruebas/supabase_simulado.sql`. Si no hay PostgreSQL, se omiten.
-   - **Próximas fases** pedidas por el usuario: consolidado Almaraz + Trillo, censo de afiliados (cuotas por nómina y cuota
-     FELO por afiliado), calendario fiscal y gestor de actas de asambleas.
+   - **Próximas fases** pedidas por el usuario: consolidado de las cuentas de Almaraz + Trillo (el censo ya se suma:
+     «🏛️ APLO entero» en Afiliados).
+9. **👥 Afiliados** (rev16, `src/nucleo/afiliados.js` + `src/pestanas/afiliados.js`): censo `S.socios` `[{id,n,dni,num,alta,baja,
+   pago:'nom'|'ban'|'no',iban,email,tel,obs}]` (`apSocioNorm`; ids con `apIdUnico`, que no chocan aunque la secretaría cree
+   a la vez) y cuotas `S.cuotas` `{aplo:[{desde:'aaaa-mm',imp}],felo:[{desde:'aaaa',imp}],fcuenta:'ini'|'fin'|'med',desf}`.
+   De alta un día = `alta<=f<baja`; cuenta en un mes si estuvo de alta algún día. Cuotas esperadas por mes (nómina y banco)
+   frente a las recibidas (`cuo_nom`; con `desf`, la del mes siguiente; `cuo_dir`; `cuo_otr`); FELO = afiliados (el 1 de
+   enero, el 31 de diciembre o la media) × cuota, frente a lo pagado (`fed_cuo`). Los ingresos de un afiliado se reconocen
+   por su IBAN o por su nombre (al menos 3 palabras, o todas si tiene 2; `apSocioDeMov`) y los sin clasificar se ofrecen
+   para «Cuotas pagadas directamente». Importa la lista de un Excel/CSV con la cabecera por nombre (`AP_SOC_COLS`;
+   «Apellidos, Nombre» → «Nombre Apellidos»). Con servidor y varias secciones, «🏛️ APLO entero» suma el censo de todas.
+   **Nombres de afiliados = dato protegido**: nunca en GitHub; las pruebas usan nombres inventados.
+10. **📜 Actas** (rev16, `src/pestanas/actas.js`): `S.actas` (`apActaNorm`; forma en el comentario del archivo): convocatoria
+   (texto para copiar, `apActaConvocatoriaTxt`), asistentes (o «👥 Elegir del censo»), desarrollo, acuerdos con votos,
+   responsable, plazo y hecho; estado convocada / borrador / aprobada; nº por año (`2026-01`, el año de la reunión); acta
+   firmada adjunta (`arch`, como las facturas: servidor, claude.ai, IndexedDB y `Actas/AAAA/` en la carpeta; «🧹 Liberar
+   espacio» no las toca). «✅ Acuerdos» lista los pendientes (aviso en el menú). Imprime el acta, la convocatoria y el
+   «📚 Libro de actas» del año con `apImprimirDoc(titulo, html)` (resumen.js: marco oculto + print; en el visor, descarga
+   la página; `AP_ULT_DOC` = el último, para las pruebas). Datos de la asociación para los documentos en ⚙️ Ajustes:
+   `S.dom`, `S.loc`, `S.cargos {pres,secr,teso}`.
+11. **🏛️ Fiscalidad** (rev16, `src/pestanas/fiscal.js`): por ejercicio, lo que hay que presentar (cuentas y presupuesto en
+   asamblea, certificados de cuotas, 347, Impuesto de Sociedades, 111/190, 115/180, IVA, 036, estatutos) con su plazo,
+   si toca (deducido de lo apuntado) y su estado `S.fisc[año][clave] = {e:'hecho'|'no'|'',f,nota}`; en rojo / dorado lo
+   que toca y ha pasado o vence en 30 días. **Impuesto de Sociedades** (`apDiagIS`): sindicatos y asociaciones son
+   parcialmente exentos y no lo presentan si (art. 124.3 LIS) ingresos ≤ 75.000 €, rentas no exentas ≤ 2.000 € y todas
+   con retención (`int` sí; `oing_o` → «Revisar»). 111/190 si se paga a profesionales con NIF de persona (ficha del 347).
+   **Certificados de cuotas para la Renta** (art. 19.2.d LIRPF): por afiliado, lo cobrado del banco (si paga así) o meses
+   de alta × cuota; se imprimen todos o uno. Es una ayuda: lo confirma la gestoría (se dice en la pestaña).
 
 Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para los meses; `fv` es la
 «Valoración» (en compras con tarjeta suele ser el día de la compra).
@@ -217,11 +254,11 @@ src/orden.txt      orden de montaje de las piezas (¡importa!)
 src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
 src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
-                   filtros, terceros (Modelo 347), lector de facturas, documentos (facturas: almacén, casar con el
+                   filtros, terceros (Modelo 347), afiliados (censo y cuotas), lector de facturas, documentos (facturas: almacén, casar con el
                    pago, ZIP), carpeta de la tesorería, servidor (varias personas) y su código SQL, navegación,
                    gráfico de columnas, datos de ejemplo, arranque
-src/pestanas/      resumen, movimientos, facturas, presupuesto, modelo347, importar/ (leer archivo, entender el
-                   extracto, PDF, pestaña), filtros, ajustes
+src/pestanas/      resumen, movimientos, facturas, presupuesto, modelo347, afiliados, actas, fiscal, importar/ (leer
+                   archivo, entender el extracto, PDF, pestaña), filtros, ajustes
 dist/contabilidad_aplo.html  la app montada (no editar a mano)
 build.py           monta la app
 mapa.py            regenera MAPA.md (qué hay en cada archivo y sus funciones)
@@ -280,7 +317,9 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
   `navigator.brave`), que trae apagada la File System Access API, los avisos explican cómo encenderla
   (`brave://flags/#file-system-access-api` → Enabled → Relaunch: `apCarChrome()`), y se avisa de que la raíz de una
   unidad («C:\», «G:\») no se puede elegir (Chromium la bloquea): una carpeta dentro. **rev15**: sin migración; modo
-  servidor (ver «Varias personas» arriba).
+  servidor (ver «Varias personas» arriba). **rev16** (`S.mig.rev16`): solo el aviso de las pestañas nuevas; `apNorm` añade
+  `dom`, `loc`, `cargos`, `socios`, `cuotas`, `actas` y `fisc` (ver 9-11 arriba). El código del servidor cambia
+  (`guardar_parte`): hay que volver a pegarlo en Supabase.
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -305,7 +344,7 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
    pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); el lector de facturas (facturas
    inventadas con varias maquetaciones, un justificante y un extracto con «TRANSFERENCIA INT / A cuenta»); la carpeta de la tesorería
    (simulada); la actualización desde la rev. 1; varias personas con un Supabase simulado (tesorería general, Trillo y
-   presidencia: quién ve qué, conflictos, sin conexión); y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
+   presidencia: quién ve qué, conflictos, sin conexión; y la secretaría: solo actas y censo, y cambios a la vez que se juntan); afiliados (censo desde un CSV, cuotas esperadas y recibidas, FELO), actas (convocatoria, acuerdos, impresión) y fiscalidad (Impuesto de Sociedades, calendario, certificados); y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
    «HTML suelto» (IndexedDB): el almacén de claude.ai (`assets`) no se puede probar aquí.
    - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
      `node pruebas/probar.js --actualizar`; cualquier otra es un fallo que hay que arreglar.

@@ -21,6 +21,12 @@ function renderAjustes(){
       <div class="fr" style="max-width:420px"><label for="aj-org">Nombre (sale en el Resumen y al imprimir)</label><input id="aj-org" value="${esc(S.org)}" onchange="apAjOrg(this.value)"></div>
       <div class="fr" style="max-width:420px"><label for="aj-nif">NIF de la asociación</label><input id="aj-nif" value="${esc(S.nif||'')}" placeholder="se lee solo de la primera factura" onchange="apAjNif(this.value)">
         <div class="hint">Al leer una factura, este NIF no se toma por el del proveedor. Si está vacío, se apunta solo con el que va junto al nombre de la asociación en la primera factura.</div></div>
+      <div class="fgrid"><div class="fr"><label for="aj-dom">Domicilio</label><input id="aj-dom" value="${esc(S.dom)}" onchange="apAjSet('dom',this.value)"></div>
+        <div class="fr"><label for="aj-loc">Localidad</label><input id="aj-loc" value="${esc(S.loc)}" onchange="apAjSet('loc',this.value)"></div></div>
+      <div class="fgrid g3"><div class="fr"><label for="aj-pres">Presidente/a</label><input id="aj-pres" value="${esc(S.cargos.pres)}" onchange="apAjSet('pres',this.value)"></div>
+        <div class="fr"><label for="aj-secr">Secretario/a</label><input id="aj-secr" value="${esc(S.cargos.secr)}" onchange="apAjSet('secr',this.value)"></div>
+        <div class="fr"><label for="aj-teso">Tesorero/a</label><input id="aj-teso" value="${esc(S.cargos.teso)}" onchange="apAjSet('teso',this.value)"></div></div>
+      <div class="hint" style="margin:-4px 0 10px">Salen en las actas, las convocatorias y los certificados de cuotas para la Renta.${SRV.on?' Son los de la sección «'+esc(apSecNombre(SRV.sec))+'».':''}</div>
       <p class="mut" style="font-size:12.5px;line-height:1.5">Cada movimiento se clasifica en un <b>concepto</b>, y cada concepto pertenece a una <b>partida</b>. El tipo (ingreso, gasto o «no cuenta») se elige en la partida. Abajo puedes cambiar los nombres, crear partidas y conceptos nuevos o mover un concepto a otra partida.</p>
     </div></div>
     <div class="card"><div class="tbl-hd"><h3>💾 Los datos</h3></div><div class="card-bd">
@@ -37,6 +43,7 @@ function renderAjustes(){
     <div class="card-bd mut" style="font-size:12px">El orden de las partidas es el del Resumen. «No cuenta» sirve para los traspasos entre cuentas propias de la asociación: no suman ni como gasto ni como ingreso. La casilla «347» dice si los pagos y cobros de esa partida cuentan para el Modelo 347 (de entrada no cuentan las cuotas, las subvenciones y donativos ni los impuestos; confírmalo con la gestoría).</div></div>`;
   apSrvTrasAjustes();
 }
+function apAjSet(k,v){v=String(v||'').trim().slice(0,120);if(k==='dom'||k==='loc')S[k]=v;else S.cargos[k]=v;stor();toast('✓ Guardado');}
 function apAjNif(v){
   const t=String(v||'').replace(/[\s.\-]+/g,'').toUpperCase().slice(0,15),ok=apNifValido(t);
   S.nif=ok||t;stor();renderAjustes();

@@ -5,6 +5,9 @@ const AP_TABS=[
   {id:'docs',ico:'📎',n:'Facturas',fn:()=>renderFacturas()},
   {id:'presu',ico:'🎯',n:'Presupuesto',fn:()=>renderPresupuesto()},
   {id:'m347',ico:'🧾',n:'Modelo 347',fn:()=>render347()},
+  {id:'afi',ico:'👥',n:'Afiliados',fn:()=>renderAfiliados()},
+  {id:'actas',ico:'📜',n:'Actas',fn:()=>renderActas()},
+  {id:'fisc',ico:'🏛️',n:'Fiscalidad',fn:()=>renderFiscal()},
   {id:'importar',ico:'📥',n:'Importar extracto',fn:()=>renderImportar()},
   {id:'filtros',ico:'🪄',n:'Filtros',fn:()=>renderFiltros()},
   {id:'ajustes',ico:'⚙️',n:'Ajustes',fn:()=>renderAjustes()},
@@ -15,6 +18,8 @@ function renderNav(){
   const sin=S.movs.filter(m=>!m.cat).length,nf=S.reglas.filter(r=>!r.serie).length;
   const chip={movs:S.movs.length?(sin?'<span class="chip warn" title="Movimientos sin clasificar">'+N(sin)+' ❓</span>':'<span class="chip">'+N(S.movs.length)+'</span>'):'',
     filtros:'<span class="chip" title="Tus filtros (además de los de serie)">'+N(nf)+'</span>',
+    afi:S.socios.length?'<span class="chip" title="Afiliados de alta hoy">'+N(apSociosEn(apHoy()).length)+'</span>':'',
+    actas:apAcuerdosPend()?'<span class="chip warn" title="Acuerdos pendientes">'+N(apAcuerdosPend())+' ⏳</span>':'',
     docs:S.docs.length?(S.docs.some(d=>!d.movs.length)?'<span class="chip warn" title="Facturas sin asociar a un pago">'+N(S.docs.filter(d=>!d.movs.length).length)+' ❓</span>':'<span class="chip">'+N(S.docs.length)+'</span>'):''};
   nav.innerHTML=AP_TABS.map(t=>`<div class="ni${TAB===t.id?' active':''}" onclick="goTab('${t.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')goTab('${t.id}')"><span class="ico">${t.ico}</span><span>${t.n}</span>${chip[t.id]||''}</div>`).join('');
 }

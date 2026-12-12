@@ -237,3 +237,40 @@ table.srv-tbl input,table.srv-tbl select{width:100%;min-width:120px;background:v
 table.srv-tbl select:disabled{opacity:.6}
 tr.srv-nuevo td{background:rgba(232,168,44,.10)}
 textarea.srv-copia{width:100%;height:220px;font-family:var(--fmono);font-size:11px}
+/* Afiliados, actas y fiscalidad (rev. 16) */
+.frow input.grow,.frow select{background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--tx);font-family:var(--ff)}
+.frow input.grow{flex:1}
+.af-tbl tr.af-baja td{color:var(--tx3)}
+.af-tbl tr.af-baja td:nth-child(2){text-decoration:line-through}
+ul.af-cuotas{list-style:none;margin:0 0 8px;padding:0;font-size:13px}
+ul.af-cuotas li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--bdr)}
+.af-add{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.af-add input,.af-add select{background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--tx);font-family:var(--ff);min-width:0;flex:1}
+.ac-horas{grid-template-columns:repeat(4,minmax(0,1fr))}
+details.ac-censo{margin-top:6px;font-size:13px}
+details.ac-censo summary{cursor:pointer;color:var(--gold)}
+#ac-censo-l{max-height:220px;overflow:auto;columns:2;margin:8px 0;padding:6px;border:1px solid var(--bdr);border-radius:8px}
+#ac-censo-l label{display:flex;break-inside:avoid}
+.ac-acu{display:flex;gap:8px;margin-bottom:10px}
+.ac-acu-n{font-weight:600;padding-top:8px;min-width:20px}
+.ac-acu-c{flex:1;min-width:0}
+.ac-acu-c textarea{width:100%;background:var(--srf2);border:1px solid var(--bdr);border-radius:8px;padding:6px 10px;font-size:13.5px;color:var(--tx);font-family:var(--ff);resize:vertical}
+.ac-acu-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:12px;color:var(--tx2)}
+.ac-acu-f input{background:var(--srf2);border:1px solid var(--bdr);border-radius:6px;padding:3px 6px;font-size:12.5px;color:var(--tx);font-family:var(--ff)}
+.ac-acu-f .ac-si,.ac-acu-f .ac-no,.ac-acu-f .ac-abs{width:48px}
+.ac-acu-f .ac-resp{width:140px}
+ul.ac-arch{list-style:none;padding:0;margin:0}
+ul.ac-arch li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0}
+table.fi-tbl td{vertical-align:top}
+.fi-ico{font-size:20px;width:34px}
+.fi-d{font-size:12.5px;color:var(--tx2);margin-top:3px;line-height:1.45;max-width:640px}
+.fi-nota{font-size:12.5px;margin-top:4px}
+.fi-f{white-space:nowrap}
+.fi-e select{background:var(--srf2);border:1px solid var(--bdr);border-radius:6px;padding:4px 6px;font-size:12.5px;color:var(--tx);font-family:var(--ff)}
+tr.fi-tarde td{background:color-mix(in srgb,var(--neg) 9%,transparent)}
+tr.fi-pronto td{background:color-mix(in srgb,var(--gold) 9%,transparent)}
+tr.fi-ok td:nth-child(2) b{color:var(--tx2)}
+table.fi-cond{width:100%;border-collapse:collapse;font-size:13px}
+table.fi-cond td{padding:6px 8px;border-bottom:1px solid var(--bdr)}
+@media(max-width:700px){.ac-horas{grid-template-columns:1fr 1fr}#ac-censo-l{columns:1}}
+.af-cuo td:first-child{white-space:nowrap}

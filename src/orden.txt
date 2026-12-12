@@ -10,6 +10,7 @@ nucleo/estado_y_guardado.js
 nucleo/copia.js
 nucleo/filtros_motor.js
 nucleo/terceros.js
+nucleo/afiliados.js
 nucleo/lector_facturas.js
 nucleo/documentos.js
 nucleo/carpeta.js
@@ -22,6 +23,9 @@ pestanas/movimientos.js
 pestanas/facturas.js
 pestanas/presupuesto.js
 pestanas/modelo347.js
+pestanas/afiliados.js
+pestanas/actas.js
+pestanas/fiscal.js
 pestanas/importar/leer_archivo.js
 pestanas/importar/extracto.js
 pestanas/importar/pdf.js

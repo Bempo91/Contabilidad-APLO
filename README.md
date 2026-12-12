@@ -27,11 +27,21 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   cada factura se puede **eliminar** (🗑).
 - **Modelo 347**: quién pasa de 3.005,06 € al año (pagos y cobros, por trimestres), con nombre y NIF de cada tercero
   y la lista preparada para copiarla y enviarla a la gestoría.
+- **Afiliados**: el censo de la sección (alta, baja, cómo paga la cuota), importado de un Excel o CSV. Calcula las
+  cuotas que deberían llegar cada mes (por nómina y por el banco) frente a las que llegan, la cuota de **FELO** por
+  afiliado, y reconoce en el banco las transferencias de cada afiliado por su nombre o su IBAN.
+- **Actas**: convocatorias (con el texto para enviarlas), actas de asambleas y reuniones con asistentes, acuerdos y
+  votaciones, seguimiento de los acuerdos pendientes, el acta firmada adjunta y el libro de actas del año, listo para
+  imprimir.
+- **Fiscalidad**: lo que hay que presentar cada año y hasta cuándo (Modelo 347, Impuesto de Sociedades, retenciones…),
+  si toca según lo apuntado (por ejemplo, si la asociación queda exenta de presentar el Impuesto de Sociedades) y los
+  **certificados de cuotas para la Renta** de cada afiliado. Siempre a confirmar con la gestoría.
 - **Varias personas** (opcional): la app se conecta a un servidor gratuito en Europa (Supabase) y cada persona entra
   con su correo y contraseña. Cada sección (Almaraz, Trillo) tiene sus propios datos y facturas; la tesorería general
-  decide quién ve y quién cambia cada una (tesorería de una sección, secretaría, presidencia en consulta). Lo comprueba
-  el propio servidor, no solo la app. Los cambios se guardan solos y, si dos personas cambian lo mismo a la vez, la app
-  pregunta antes de pisar nada. Se prepara una sola vez desde ⚙️ Ajustes.
+  decide quién ve y quién cambia cada una (tesorería de una sección, secretaría —que cambia solo las actas y el censo—,
+  presidencia en consulta). Lo comprueba
+  el propio servidor, no solo la app. Los cambios se guardan solos; si dos personas cambian cosas distintas a la vez, se
+  juntan, y si cambian lo mismo, la app pregunta antes de pisar nada. Se prepara una sola vez desde ⚙️ Ajustes.
 
 Es un único archivo, [`dist/contabilidad_aplo.html`](dist/contabilidad_aplo.html): se abre con doble clic en el
 navegador. Sin servidor, los datos se quedan en el navegador; **💾 Guardar** descarga una copia de seguridad. Con Chrome o Edge

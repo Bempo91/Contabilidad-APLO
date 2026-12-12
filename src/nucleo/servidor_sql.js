@@ -6,7 +6,9 @@
    - datos: una fila por sección con todos sus datos (lo mismo que S en el navegador), su versión y quién la cambió.
      Se guarda con guardar(sección, datos, versión que tenía): si otra persona guardó antes, da «conflicto».
    - historial: copias anteriores de cada sección (como mucho una cada media hora; se guardan las 100 últimas).
-   - el almacén «facturas» (privado): los PDF, en una carpeta por sección («trillo/…»).
+   - el almacén «facturas» (privado): los PDF, en una carpeta por sección («trillo/…»; las actas firmadas, en «trillo/actas/…»).
+   - guardar_parte(sección, 'actas' | 'socios', valor, versión): la secretaría cambia solo las actas o el censo
+     (en miembros.edita, «trillo:actas», «trillo:socios»).
    Los permisos los comprueba el servidor (Row Level Security), no la app. */
 const AP_SRV_SQL=`-- Contabilidad APLO · base de datos en Supabase
 -- Pega todo este código en «SQL Editor» y pulsa «Run». Se puede volver a ejecutar sin problema.
@@ -53,6 +55,15 @@ language sql stable security definer set search_path = public as $f$
     and (m.admin or p_sec = any(m.edita) or (not p_escribir and p_sec = any(m.ve))))
 $f$;
 
+-- La secretaría cambia solo partes de una sección: «almaraz:actas» (las actas) y «almaraz:socios» (el censo) en edita
+create or replace function public.puede_parte(p_sec text, p_parte text) returns boolean
+language sql stable security definer set search_path = public as $f$
+  select public.puede(p_sec, true) or exists(select 1 from public.miembros m where m.id = auth.uid()
+    and (p_sec || ':' || p_parte) = any(m.edita))
+$f$;
+-- (la secretaría de la revisión 15 pasa a «Secretaría general»: actas y censo de las dos secciones)
+update public.miembros set edita = array['almaraz:actas','almaraz:socios','trillo:actas','trillo:socios'] where edita = array['actas','afiliados'];
+
 -- Cada persona que se registra queda «sin acceso» hasta que el administrador se lo da (la primera, administradora)
 create or replace function public.nuevo_miembro() returns trigger
 language plpgsql security definer set search_path = public as $f$
@@ -85,6 +96,29 @@ begin
     where d.version = p_version
   returning d.version into v;
   if v is null then raise exception 'conflicto'; end if;
+  return v;
+end
+$f$;
+
+-- Guardar solo una parte (actas o censo) de una sección, también con su versión
+create or replace function public.guardar_parte(p_sec text, p_parte text, p_valor jsonb, p_version integer) returns integer
+language plpgsql security definer set search_path = public as $f$
+declare v integer; quien text;
+begin
+  if p_parte not in ('actas', 'socios') then raise exception 'parte desconocida: %', p_parte using errcode = '22023'; end if;
+  if not public.puede_parte(p_sec, p_parte) then
+    raise exception 'sin permiso para cambiar % de %', p_parte, p_sec using errcode = '42501';
+  end if;
+  select coalesce(nullif(m.nombre, ''), m.email) into quien from public.miembros m where m.id = auth.uid();
+  update public.datos d set datos = jsonb_set(d.datos, array[p_parte], p_valor, true), version = d.version + 1, cambiado = now(), por = coalesce(quien, '')
+    where d.seccion = p_sec and d.version = p_version
+    returning d.version into v;
+  if v is null then
+    if not exists(select 1 from public.datos d where d.seccion = p_sec) then
+      raise exception 'La sección % aún no tiene datos en el servidor: que su tesorería entre una vez', p_sec using errcode = 'P0002';
+    end if;
+    raise exception 'conflicto';
+  end if;
   return v;
 end
 $f$;
@@ -128,17 +162,24 @@ revoke all on function public.guardar(text, jsonb, integer) from public, anon;
 grant execute on function public.guardar(text, jsonb, integer) to authenticated;
 grant execute on function public.es_admin() to authenticated;
 grant execute on function public.puede(text, boolean) to authenticated;
+revoke all on function public.guardar_parte(text, text, jsonb, integer) from public, anon;
+grant execute on function public.guardar_parte(text, text, jsonb, integer) to authenticated;
+grant execute on function public.puede_parte(text, text) to authenticated;
 
 -- Facturas: almacén privado, una carpeta por sección
 insert into storage.buckets(id, name, public) values ('facturas', 'facturas', false) on conflict (id) do nothing;
 drop policy if exists aplo_facturas_ver on storage.objects;
 create policy aplo_facturas_ver on storage.objects for select to authenticated
   using (bucket_id = 'facturas' and public.puede((storage.foldername(name))[1], false));
+-- (las actas firmadas van en «sección/actas/…»: también las sube la secretaría)
 drop policy if exists aplo_facturas_subir on storage.objects;
 create policy aplo_facturas_subir on storage.objects for insert to authenticated
-  with check (bucket_id = 'facturas' and public.puede((storage.foldername(name))[1], true));
+  with check (bucket_id = 'facturas' and (public.puede((storage.foldername(name))[1], true)
+    or ((storage.foldername(name))[2] = 'actas' and public.puede_parte((storage.foldername(name))[1], 'actas'))));
 drop policy if exists aplo_facturas_cambiar on storage.objects;
 create policy aplo_facturas_cambiar on storage.objects for update to authenticated
-  using (bucket_id = 'facturas' and public.puede((storage.foldername(name))[1], true))
-  with check (bucket_id = 'facturas' and public.puede((storage.foldername(name))[1], true));
+  using (bucket_id = 'facturas' and (public.puede((storage.foldername(name))[1], true)
+    or ((storage.foldername(name))[2] = 'actas' and public.puede_parte((storage.foldername(name))[1], 'actas'))))
+  with check (bucket_id = 'facturas' and (public.puede((storage.foldername(name))[1], true)
+    or ((storage.foldername(name))[2] = 'actas' and public.puede_parte((storage.foldername(name))[1], 'actas'))));
 `;

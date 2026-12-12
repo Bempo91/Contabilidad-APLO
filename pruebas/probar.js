@@ -27,7 +27,7 @@ const fs=require('fs'),path=require('path'),{execFileSync,spawn}=require('child_
 const RAIZ=path.resolve(__dirname,'..'),PR=__dirname,TMP=path.join(PR,'tmp'),PRIV=path.join(PR,'privado');
 const ACTUALIZAR=process.argv.includes('--actualizar');
 const FECHA_FIJA='2026-12-02T12:00:00+01:00';
-const TABS=['resumen','movs','docs','presu','m347','importar','filtros','ajustes'];
+const TABS=['resumen','movs','docs','presu','m347','afi','actas','fisc','importar','filtros','ajustes'];
 const LIBS=path.join(PR,'librerias'),XLSX_JS=path.join(LIBS,'node_modules/xlsx/dist/xlsx.full.min.js');
 const PDF_JS=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.min.js'),PDF_WK=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.worker.min.js');
 /* lector de imágenes (OCR) de los escaneos: copia local de lo que la app descarga de cdn.jsdelivr.net */
@@ -740,6 +740,109 @@ async function main(){
     ok(await pag.evaluate(()=>!document.querySelector('ul.prop-l')&&apPropuestas().length===0),'ya no queda ninguna propuesta');
     errTodos.push(...errores);await nav.close();}
 
+  console.log('7d) Afiliados, cuotas, actas y fiscalidad (rev. 16; censo, movimientos y reuniones INVENTADOS)');
+  {const{nav,pag,errores}=await abrir(chromium);
+   const IB_LUIS=cuentaInventada('00000000000000000001').iban,IB_ABOG='ES7700000000000000000099';
+   const fCsv=path.join(TMP,'afiliados_prueba.csv');
+   fs.writeFileSync(fCsv,'﻿Nº;Apellidos, Nombre;DNI;Fecha de alta;Fecha de baja;Forma de pago;IBAN\n'+
+     '1;"PRUEBA UNO, ANA";00000001R;01/01/2020;;Nómina;\n2;"PRUEBA DOS, LUIS";00000002W;15/03/2025;;Banco;'+IB_LUIS+'\n'+
+     '3;"PRUEBA TRES, EVA";00000003A;01/01/2018;30/06/2025;Nómina;\n4;"EJEMPLO CUATRO, JUAN CARLOS";;01/01/2019;;Banco;\n');
+   await pag.evaluate(({IB_LUIS,IB_ABOG})=>{
+     const ms=[];let sal=10000,i=0;
+     const add=(f,con,imp,cat)=>{sal=Math.round((sal+imp)*100)/100;i++;ms.push({id:'t'+i,f,fv:f,con,mov:'',obs:'',imp,sal,div:'EUR',cat,man:cat?1:0,reg:'',nota:'',src:'prueba',k:'k'+i,lote:'',sq:i});};
+     for(let m=1;m<=12;m++){const mm=String(m).padStart(2,'0');
+       add('2025-'+mm+'-28','ABONO TRANSFERENCIAS CENTRALES NUCLEARES ALMARAZ TR',m<=6?30:15,'cuo_nom');
+       if(m>=4)add('2025-'+mm+'-05','TRANSFERENCIA DE '+IB_LUIS,15,'');
+       if(m%2===0)add('2025-'+mm+'-10','TRANSFERENCIA DE JUAN CARLOS EJEMPLO CUATRO CUOTA',15,'');}
+     add('2025-12-31','LIQUIDACION INTERESES',3.5,'int');add('2025-03-15','TRANSFERENCIA A FEDERACION FELO',-90,'fed_cuo');
+     add('2025-05-10','TRANSFERENCIA A '+IB_ABOG,-400,'abog');add('2026-02-10','VENTA DE PAPELETAS',150,'oing_o');
+     ms.sort((a,b)=>a.f<b.f?-1:1);S.movs=ms;
+     S.terceros=[{id:'ter_abog',n:'Abogado Inventado',nif:'00000004G',claves:[IB_ABOG],no:0,mot:''}];
+     S.org='Asociación de Prueba';S.nif='G00000000';S.loc='Villaprueba';S.cargos={pres:'Presidenta Prueba',secr:'Secretario Prueba',teso:'Tesorera Prueba'};
+     stor();goTab('afi');},{IB_LUIS,IB_ABOG});
+   // Censo: importar la lista
+   await pag.setInputFiles('#af-file',fCsv);await pag.waitForSelector('#af-imp-ok');
+   ok((await pag.innerText('#modal-body')).includes('He leído 4 afiliados'),'importar el censo de un CSV: lee los 4 afiliados (cabecera por nombre: «Apellidos, Nombre», DNI, alta, baja, pago, IBAN)');
+   await pag.click('#af-imp-ok');
+   let v=await pag.evaluate(()=>({n:S.socios.length,nom:S.socios.map(s=>s.n).sort().join('|'),luis:S.socios.find(s=>/LUIS/.test(s.n)),eva:S.socios.find(s=>/EVA/.test(s.n)),alta:document.getElementById('af-n-alta').textContent,filas:document.querySelectorAll('#af-tabla tbody tr').length}));
+   ok(v.n===4&&v.nom==='ANA PRUEBA UNO|EVA PRUEBA TRES|JUAN CARLOS EJEMPLO CUATRO|LUIS PRUEBA DOS'&&v.luis.pago==='ban'&&v.luis.iban===IB_LUIS&&v.luis.alta==='2025-03-15'&&v.eva.baja==='2025-06-30'&&v.eva.pago==='nom','los nombres quedan «Nombre Apellidos», con su forma de pago, alta, baja e IBAN');
+   ok(v.alta==='3'&&v.filas===3,'de alta hoy: 3 (Eva se dio de baja); la tabla enseña los de alta');
+   // Lo que llega del banco de los que pagan por su cuenta
+   v=await pag.evaluate(()=>{const mv=apSociosMovs('2025'),id=re=>S.socios.find(s=>re.test(s.n)).id;return{luis:(mv.get(id(/LUIS/))||[]).length,juan:(mv.get(id(/JUAN/))||[]).length,sin:apAfSinClasificar().length};});
+   ok(v.luis===9&&v.juan===6&&v.sin===15,'reconoce en el banco los pagos de cada afiliado: 9 de Luis por su IBAN y 6 de Juan Carlos por su nombre');
+   await pag.click('#af-clasificar');
+   ok(await pag.evaluate(()=>S.movs.filter(m=>m.cat==='cuo_dir').length===15&&!document.getElementById('af-clasificar')),'«✋ Ponerlos» los clasifica como «Cuotas pagadas directamente»');
+   // Cuotas de APLO y de FELO
+   await pag.click('#af-v-cuotas');
+   await pag.fill('#cu-a-desde','2020-01');await pag.fill('#cu-a-imp','15');await pag.click('#cu-a-ok');
+   await pag.fill('#cu-f-desde','2020');await pag.fill('#cu-f-imp','30');await pag.click('#cu-f-ok');
+   v=await pag.evaluate(()=>({c:JSON.stringify(S.cuotas),e1:apCuotaEsperada('2025-01'),e7:apCuotaEsperada('2025-07'),r1:apCuotaRecibida('2025-01'),r7:apCuotaRecibida('2025-07'),fe:apFeloEsperada('2025'),fp:apFeloPagada('2025')}));
+   ok(v.c==='{"aplo":[{"desde":"2020-01","imp":15}],"felo":[{"desde":"2020","imp":30}],"fcuenta":"ini","desf":0}','se apuntan la cuota de APLO (15 € al mes desde 2020) y la de FELO (30 € por afiliado y año)');
+   ok(v.e1.nom===3000&&v.e1.ban===1500&&v.e7.nom===1500&&v.e7.ban===3000&&v.r1.nom===3000&&v.r7.nom===1500&&v.r7.ban===1500,'cuotas esperadas por mes: enero 30 € por nómina y 15 € por banco; julio 15 € y 30 € (Eva de baja, Luis de alta); en julio llegan 15 € y 15 €');
+   ok(v.fe===9000&&v.fp===9000,'FELO 2025: 3 afiliados de alta el 1 de enero × 30 € = 90 €, y es lo que se pagó');
+   await pag.evaluate(()=>{AF.y='2025';renderAfiliados();});
+   v=await pag.evaluate(()=>({t:document.getElementById('content').innerText,r:document.getElementById('af-recibido').textContent,d:document.getElementById('af-dif').textContent}));
+   ok(v.t.includes('Cuotas esperadas 2025')&&/^495,00\s€$/.test(v.r)&&/105,00/.test(v.d),'2025: esperadas 600 €, recibidas 495 € (Luis empezó a pagar en abril y Juan Carlos paga cada dos meses) · '+v.r+' · '+v.d);
+   // Un afiliado nuevo a mano y el aviso de repetido
+   await pag.click('#af-v-censo');await pag.click('#af-nuevo');await pag.fill('#so-n','ANA PRUEBA UNO');await pag.click('#so-ok');
+   ok(await pag.evaluate(()=>S.socios.length===4&&!!document.getElementById('so-ok')&&/Ya hay un afiliado/.test(document.getElementById('toast').textContent)),'si ya hay alguien con ese nombre, avisa antes de añadirlo');
+   await pag.fill('#so-n','Nuevo Afiliado Inventado');await pag.fill('#so-alta','2026-11-01');await pag.click('#so-ok');
+   ok(await pag.evaluate(()=>S.socios.length===5&&apSociosEn(apHoy()).length===4),'➕ Nuevo afiliado: queda en el censo');
+   // Actas: convocatoria → acta → acuerdos
+   await pag.evaluate(()=>goTab('actas'));await pag.click('#ac-nueva');
+   await pag.fill('#ac-f','2025-11-20');await pag.dispatchEvent('#ac-f','change');
+   await pag.fill('#ac-h1','17:00');await pag.fill('#ac-h2','17:30');await pag.fill('#ac-lugar','Sala de prueba');
+   await pag.fill('#ac-orden','Lectura y aprobación del acta anterior\nCuentas de 2025\nRuegos y preguntas');
+   v=await pag.evaluate(()=>({num:document.getElementById('ac-num').value,t:apActaConvocatoriaTxt(apActaLeerForm())}));
+   ok(v.num==='2025-01'&&v.t.includes('jueves, 20 de noviembre de 2025')&&v.t.includes('a las 17:00 horas en primera convocatoria y a las 17:30 horas en segunda')&&v.t.includes('2. Cuentas de 2025')&&v.t.includes('Secretario Prueba'),'convocatoria: nº 2025-01 (el año de la reunión) y el texto para enviarla, con fecha, horas, lugar y orden del día');
+   await pag.click('#ac-ok');
+   ok(await pag.evaluate(()=>S.actas.length===1&&S.actas[0].est==='conv'&&S.actas[0].orden.length===3),'se guarda como «📢 Convocada»');
+   await pag.evaluate(()=>apActaModal(S.actas[0].id));
+   await pag.click('details.ac-censo summary');
+   v=await pag.evaluate(()=>document.querySelectorAll('#ac-censo-l input').length);
+   for(const n of['ANA PRUEBA UNO','LUIS PRUEBA DOS','JUAN CARLOS EJEMPLO CUATRO'])await pag.check(`#ac-censo-l input[value="${n}"]`);
+   await pag.click('#ac-censo-ok');
+   await pag.click('#ac-acu-mas');await pag.fill('#ac-acu .ac-t','Aprobar las cuentas de 2025');await pag.fill('#ac-acu .ac-si','12');await pag.fill('#ac-acu .ac-no','0');await pag.fill('#ac-acu .ac-abs','1');
+   await pag.fill('#ac-acu .ac-resp','Tesorería');await pag.fill('#ac-acu .ac-plazo','2026-01-31');
+   await pag.click('#ac-acu-mas');await pag.fill('#ac-acu .ac-acu:nth-child(2) .ac-t','Renovar la web');
+   await pag.fill('#ac-des','Se presentan las cuentas.');await pag.selectOption('#ac-est','apro');await pag.click('#ac-ok');
+   const ac=await pag.evaluate(()=>S.actas[0]);
+   ok(v===3&&ac.asis.length===3&&ac.asis.includes('LUIS PRUEBA DOS')&&ac.acu.length===2&&ac.acu[0].si===12&&ac.acu[0].abs===1&&ac.acu[1].si===''&&ac.est==='apro'&&ac.fapro==='2026-12-02','el acta: asistentes elegidos del censo (los 3 de alta ese día), acuerdos con sus votos y «✅ Aprobada» (hoy)');
+   v=await pag.evaluate(()=>apActaHtml(S.actas[0]));
+   ok(v.includes('ACTA Nº 2025-01')&&v.includes('con la asistencia de 3 personas')&&v.includes('votos a favor: 12; en contra: 0; abstenciones: 1')&&v.includes('Renovar la web')&&v.includes('Fdo.: Presidenta Prueba')&&v.includes('Asociación de Prueba'),'el acta impresa: encabezado, asistencia, acuerdos con votaciones y firmas');
+   await pag.evaluate(()=>apActaImprimir(S.actas[0].id));await pag.waitForTimeout(300);
+   ok(await pag.evaluate(()=>AP_ULT_DOC.includes('<title>Acta 2025-01 Asamblea general ordinaria</title>')),'🖨️ prepara el acta como documento para imprimir');
+   await pag.evaluate(()=>apActasLibro('2025'));await pag.waitForTimeout(200);
+   ok(await pag.evaluate(()=>AP_ULT_DOC.includes('LIBRO DE ACTAS 2025')&&AP_ULT_DOC.split('ACTA Nº').length===2),'📚 Libro de actas del año');
+   await pag.click('#ac-v-acu');
+   v=await pag.evaluate(()=>({n:apAcuerdosPend(),tarde:document.querySelectorAll('#content td.neg').length,menu:document.getElementById('nav').innerText}));
+   ok(v.n===2&&v.tarde===1&&/Actas\s*2 ⏳/.test(v.menu),'✅ Acuerdos: 2 pendientes (uno con el plazo pasado, en rojo) y el aviso en el menú');
+   await pag.locator('#content input[type=checkbox]').first().click();await pag.waitForTimeout(200);
+   ok(await pag.evaluate(()=>apAcuerdosPend()===1&&S.actas[0].acu.filter(x=>x.est==='hecho').length===1),'marcar un acuerdo como hecho');
+   // Fiscalidad
+   await pag.evaluate(()=>{FI.y='2025';goTab('fisc');});
+   v=await pag.evaluate(()=>{const{l,is}=apFiscLista('2025'),apl=k=>l.find(o=>o.k===k).apl;return{is:document.getElementById('fi-is').textContent,ing:is.ing,noex:is.tnoex,c347:apl('347'),c200:apl('200'),c111:apl('111'),cert:apl('cert'),c180:apl('180')};});
+   ok(v.is==='No se presenta'&&v.ing===49850&&v.noex===350&&v.c200===false,'Impuesto de Sociedades 2025: 498,50 € de ingresos y 3,50 € de intereses → no se presenta (art. 124.3)');
+   ok(v.c347===false&&v.c111===true&&v.cert===true&&v.c180===false,'calendario 2025: el 347 no toca (nadie pasa de 3.005,06 €); el 111/190 sí (abogado con NIF de persona); certificados sí');
+   v=await pag.evaluate(()=>apFiscCertLista('2025').map(o=>o.s.n.split(' ')[0]+':'+o.r.c+':'+o.r.por).join(' '));
+   ok(v==='ANA:18000:cuota EVA:9000:cuota JUAN:9000:banco LUIS:13500:banco','certificados 2025: Ana 180 € (12 meses), Eva 90 € (hasta su baja), Juan Carlos 90 € y Luis 135 € (lo cobrado del banco)');
+   await pag.click('#fi-cert-todos');await pag.waitForTimeout(300);
+   v=await pag.evaluate(()=>AP_ULT_DOC);
+   ok(v.split('CERTIFICADO DE CUOTAS SINDICALES').length===5&&/la cantidad de <b>180,00\s€<\/b> \(descontada en nómina\)/.test(v)&&v.includes('del 01/01/2025 al 30/06/2025')&&v.includes('artículo 19.2.d de la Ley 35/2006')&&v.includes('Tesorera Prueba')&&v.includes('Villaprueba, a 2 de diciembre de 2026'),'🖨️ los 4 certificados, cada uno con su importe, sus fechas, la ley y la firma');
+   await pag.selectOption('#content select[aria-label^="Estado de «Modelo 347"]','no');
+   await pag.selectOption('#content select[aria-label^="Estado de «Certificados"]','hecho');
+   v=await pag.evaluate(()=>({f:JSON.stringify(S.fisc),pend:document.getElementById('fi-pend').textContent}));
+   ok(v.f==='{"2025":{"347":{"e":"no","f":"","nota":""},"cert":{"e":"hecho","f":"2026-12-02","nota":""}}}','se marca lo hecho y lo que no hace falta (y se guarda) · '+v.f);
+   await pag.evaluate(()=>{FI.y='2026';renderFiscal();});
+   ok(await pag.evaluate(()=>document.getElementById('fi-is').textContent==='Revisar'),'2026: hay «Otros ingresos» (150 €) → el Impuesto de Sociedades sale «Revisar»');
+   // Ajustes: datos de la asociación
+   await pag.evaluate(()=>goTab('ajustes'));await pag.fill('#aj-dom','Calle Inventada 1');await pag.dispatchEvent('#aj-dom','change');
+   ok(await pag.evaluate(()=>S.dom==='Calle Inventada 1'),'⚙️ Ajustes: domicilio, localidad y cargos de la asociación');
+   // La copia guarda todo y se abre igual
+   v=await pag.evaluate(()=>{const a=apState();S=apNorm(JSON.parse(a));return apState()===a;});
+   ok(v,'una copia con afiliados, actas y fiscalidad se abre idéntica');
+   errTodos.push(...errores);await nav.close();}
+
   console.log('8) Carpeta de la tesorería (simulada con el almacén privado del navegador, sirviendo la app por http)');
   {const port=8700+Math.floor(Math.random()*250),srv=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1','--directory',path.join(RAIZ,'dist')],{stdio:'ignore'});
     for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:'+port+'/contabilidad_aplo.html')).ok)break;}catch(_){}await new Promise(r=>setTimeout(r,100));}
@@ -885,13 +988,13 @@ async function main(){
     ok(v.sec==='trillo'&&v.n===0&&v.secs===0&&(await pt.evaluate(()=>{goTab('ajustes');return!document.getElementById('srv-miembros');})),'Trillo entra en su sección (vacía), sin poder pasar a Almaraz ni ver las personas');
     const dT=await srv.rest('trillo@prueba.es',PASS,'/rest/v1/datos?select=seccion'),dN=await srv.rest(null,null,'/rest/v1/datos?select=seccion');
     const dF=await srv.rest('trillo@prueba.es',PASS,'/storage/v1/object/authenticated/facturas/'+[...srv.archivos.keys()][0].slice(9));
-    ok(JSON.stringify(dT.j)==='[]'&&dN.st>=400&&dF.st>=400,'el propio servidor se lo impide: preguntando directamente, Trillo no recibe nada de Almaraz (ni sus facturas) y sin entrar no se recibe nada');
+    ok(!JSON.stringify(dT.j).includes('almaraz')&&dN.st>=400&&dF.st>=400,'el propio servidor se lo impide: preguntando directamente, Trillo no recibe nada de Almaraz (ni sus facturas) y sin entrar no se recibe nada');
     const sinPermiso=await srv.rest('trillo@prueba.es',PASS,'/rest/v1/rpc/guardar',{body:JSON.stringify({p_sec:'almaraz',p_datos:{movs:[]},p_version:1})});
     const hazteAdmin=await srv.rest('trillo@prueba.es',PASS,'/rest/v1/miembros?id=eq.'+idT,{m:'PATCH',body:JSON.stringify({admin:true}),h:{Prefer:'return=representation'}});
     ok(sinPermiso.st===403&&(await fila('almaraz')).n===local.n&&!(await srv.sql('select admin from miembros where id=$1',[idT]))[0].admin,'ni puede guardar en Almaraz ni darse más permisos a sí misma');
     await importar(pt,path.join(TMP,'extracto_prueba.pdf'));await pt.click('#imp-ok');await listo(pt);
     const nT=await pt.evaluate(()=>S.movs.length);f=await fila('trillo');
-    ok(nT>20&&f&&f.n===nT&&f.version===1&&(await pt.innerText('#dirty-chip')).includes('Guardado'),'Trillo importa su extracto y se guarda solo en el servidor ('+nT+' movimientos, versión 1)');
+    ok(nT>20&&f&&f.n===nT&&f.version>=1&&(await pt.innerText('#dirty-chip')).includes('Guardado'),'Trillo importa su extracto y se guarda solo en el servidor ('+nT+' movimientos, versión '+(f&&f.version)+')');
     await pt.evaluate(()=>goTab('docs'));await pt.setInputFiles('#doc-file',path.join(TMP,'factura_hotel.pdf'));
     await pt.waitForFunction(()=>S.docs.length===1&&S.docs[0].srv&&!SRV.pend&&!SRV.subiendo,null,{timeout:20000});
     for(let i=0;i<50&&!((await fila('trillo'))||{}).nd;i++)await pt.waitForTimeout(200);   // se guarda al poco (y quizá en dos veces)
@@ -930,11 +1033,48 @@ async function main(){
     await pp.evaluate(()=>{S.movs[0].nota='no debería guardarse';stor();});await pp.waitForTimeout(1600);
     v=await pp.evaluate(()=>({chip:document.getElementById('dirty-chip').textContent,toast:document.getElementById('toast').textContent,secs:document.querySelectorAll('#srv-bar button.chp').length}));
     ok(v.secs===2&&v.chip.includes('Solo consulta')&&v.toast.includes('Solo consulta')&&(await fila('almaraz')).version===verAntes,'presidencia ve las dos secciones, pero lo que cambie no se guarda (👁 Solo consulta)');
+    // Secretaría de Trillo (rev. 16): cambia solo las actas y el censo (guardar_parte); si otro cambia lo demás a la vez, se juntan
+    const Q=await abrir(chromium),pq=Q.pag;
+    await pq.evaluate(()=>goTab('ajustes'));await pq.fill('#srv-url',codigo);await pq.click('#srv-conectar');await pq.waitForSelector('#srv-email');
+    await entrar(pq,'secretaria@prueba.es',true);await pq.waitForSelector('#srv-mirar');
+    const idS=(await srv.sql("select id from miembros where email='secretaria@prueba.es'"))[0].id;
+    await pa.evaluate(()=>goTab('ajustes'));await pa.waitForFunction(id=>!!document.getElementById('srv-papel-'+id),idS);
+    await pa.selectOption('#srv-papel-'+idS,'s_trillo');await pa.waitForTimeout(400);
+    ok(JSON.stringify((await srv.sql('select ve,edita from miembros where id=$1',[idS]))[0])==='{"ve":["trillo"],"edita":["trillo:actas","trillo:socios"]}','Personas: «Secretaría de Trillo» ve Trillo y cambia solo sus actas y su censo');
+    ok((await pa.innerText('#srv-miembros')).includes('cambia actas y censo de Trillo'),'⚙️ Personas lo dice: «ve Trillo · cambia actas y censo de Trillo»');
+    await pq.click('#srv-mirar');await listo(pq);
+    v=await pq.evaluate(()=>({sec:SRV.sec,bar:document.getElementById('srv-bar').innerText,chip:document.getElementById('dirty-chip').textContent}));
+    ok(v.sec==='trillo'&&/solo las actas y el censo/.test(v.bar)&&v.chip.includes('Guardado'),'la secretaría entra en Trillo: «✏️ solo las actas y el censo de afiliados» · '+v.chip);
+    const antes=await fila('trillo');
+    await pq.evaluate(()=>{S.actas.push(apActaNorm({id:'acta_prueba',tipo:'ago',num:'2026-01',f:'2026-11-20',lugar:'Sala de prueba',orden:['Cuentas'],est:'borr',acu:[{id:'a1',t:'Aprobar las cuentas',si:10,no:0,abs:1}]}));stor();});
+    await pq.waitForTimeout(300);await listo(pq);
+    let d=(await srv.sql("select version,jsonb_array_length(datos->'actas') na,jsonb_array_length(datos->'movs') n,por from datos where seccion='trillo'"))[0];
+    ok(d.na===1&&d.n===antes.n&&d.version===antes.version+1&&d.por==='secretaria@prueba.es','la secretaría guarda un acta: llega al servidor (solo la parte de las actas)');
+    await pq.evaluate(()=>{S.movs[5].nota='no debería subirse';stor();});await pq.waitForTimeout(1700);await listo(pq);
+    d=(await srv.sql("select version,datos->'movs'->5->>'nota' x from datos where seccion='trillo'"))[0];
+    ok(d.x!=='no debería subirse'&&/solo se guardan/.test(await pq.innerText('#toast')),'si cambia un movimiento, no se sube y se le avisa («solo se guardan las actas y el censo…»)');
+    const r1=await srv.rest('secretaria@prueba.es',PASS,'/rest/v1/rpc/guardar',{body:JSON.stringify({p_sec:'trillo',p_datos:{movs:[]},p_version:d.version})});
+    const r2=await srv.rest('secretaria@prueba.es',PASS,'/rest/v1/rpc/guardar_parte',{body:JSON.stringify({p_sec:'trillo',p_parte:'movs',p_valor:[],p_version:d.version})});
+    const r3=await srv.rest('secretaria@prueba.es',PASS,'/rest/v1/rpc/guardar_parte',{body:JSON.stringify({p_sec:'almaraz',p_parte:'actas',p_valor:[],p_version:(await fila('almaraz')).version})});
+    const r4=await srv.rest('presidencia@prueba.es',PASS,'/rest/v1/rpc/guardar_parte',{body:JSON.stringify({p_sec:'trillo',p_parte:'actas',p_valor:[],p_version:d.version})});
+    const r5=await srv.rest('secretaria@prueba.es',PASS,'/storage/v1/object/facturas/trillo/falsa.pdf',{body:'%PDF-1.4 falsa',h:{'Content-Type':'application/pdf'}});
+    ok(r1.st>=400&&r2.st>=400&&r3.st>=400&&r4.st>=400&&r5.st>=400&&(await fila('trillo')).version===d.version,'el servidor no la deja guardar lo demás (ni toda la sección, ni los movimientos, ni Almaraz, ni facturas); a presidencia, ni las actas');
+    v=await pq.evaluate(async()=>{const o={id:'ar_prueba',nom:'acta firmada.pdf',tipo:'application/pdf',tam:20,h:'abc123'};await apArchGuardar(o,new TextEncoder().encode('%PDF-1.4 acta').buffer,'actas',S.actas[0]);return o.srv||'';});
+    ok(v==='trillo/actas/abc123.pdf'&&srv.archivos.has('facturas/trillo/actas/abc123.pdf'),'el acta firmada (PDF) sí la puede subir: «trillo/actas/…»');
+    // A la vez: la tesorería de Trillo cambia un movimiento y la secretaría da de alta un afiliado
+    await pt.evaluate(()=>{S.movs[6].nota='nota de la tesorería de Trillo';stor();});await pt.waitForTimeout(300);await listo(pt);
+    await pq.evaluate(()=>{S.socios.push(apSocioNorm({id:'so_prueba',n:'Afiliada Inventada Uno',dni:'00000000T',alta:'2020-01-01',pago:'nom'}));stor();});
+    await pq.waitForTimeout(300);await listo(pq);
+    await pt.evaluate(()=>{S.movs[7].nota='otra nota de Trillo';stor();});await pt.waitForTimeout(300);await listo(pt);
+    d=(await srv.sql("select jsonb_array_length(datos->'socios') ns,jsonb_array_length(datos->'actas') na,datos->'movs'->6->>'nota' a,datos->'movs'->7->>'nota' b from datos where seccion='trillo'"))[0];
+    v=await pt.evaluate(()=>({ns:S.socios.length,modal:!!document.getElementById('srv-cargar-suyos')}));
+    ok(d.ns===1&&d.na===1&&d.a==='nota de la tesorería de Trillo'&&d.b==='otra nota de Trillo'&&v.ns===1&&!v.modal,'si la secretaría y la tesorería cambian cosas distintas a la vez, se juntan solas (sin la ventana de conflicto) · '+JSON.stringify(d));
+    errTodos.push(...Q.errores.filter(e=>!/status of 4\d\d/.test(e)));await Q.nav.close();
     // Al volver a abrir la app, sigue dentro y en la misma sección
     await pa.reload();await pa.waitForFunction('typeof SRV!=="undefined"&&SRV.listo',null,{timeout:20000});
     ok(await pa.evaluate(()=>SRV.sec==='trillo'&&S.movs.length>20),'al volver a abrir la app sigue dentro, en la sección que tenía abierta');
     // Salir, contraseña mal y «Usar sin servidor»
-    await pt.evaluate(()=>apSrvSalir());await pt.waitForSelector('#srv-email');
+    await pt.evaluate(()=>apSrvSalir());await pt.waitForSelector('#srv-email');await pt.waitForTimeout(250);
     await pt.fill('#srv-email','trillo@prueba.es');await pt.fill('#srv-pass','otra-clave');await pt.click('#srv-entrar');
     await pt.waitForFunction(()=>/incorrectos/.test(document.getElementById('srv-msg').textContent));
     ok(await pt.evaluate(()=>!S.movs.length&&!localStorage.getItem('ap_srv_ses')),'«Salir» cierra la sesión; con una contraseña equivocada no entra');

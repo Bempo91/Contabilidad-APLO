@@ -6,18 +6,22 @@
      Cada cambio (stor) se sube solo al poco (apSrvPronto → guardar(sección, datos, versión)); si otra persona guardó
      antes, «conflicto» → ventana para elegir. Sin conexión, los cambios esperan en el navegador ('ap_pend@sección') y se
      suben al volver. En el navegador, cada sección tiene sus propias claves (apK: 'ap_d1@trillo'…).
-   - Las facturas van al almacén «facturas» del servidor: «sección/huella.pdf» (d.srv).
+   - Las facturas van al almacén «facturas» del servidor: «sección/huella.pdf» (d.srv); las actas firmadas, a «sección/actas/…».
+   - La secretaría cambia solo partes de la sección (actas, censo: guardar_parte) y, si dos personas cambian cosas
+     distintas a la vez, se juntan solas (apSrvJuntar).
    - Dentro de claude.ai no se puede (el visor no deja conectar con otros sitios): hay que abrir la app desde el ordenador.
    Configuración en localStorage: 'ap_srv' {url,key,off} · sesión 'ap_srv_ses' · última sección 'ap_srv_sec'. */
 const AP_SECCIONES=[{id:'almaraz',n:'Almaraz'},{id:'trillo',n:'Trillo'}];
+/* Papeles. En «edita», 'almaraz' = toda la sección; 'almaraz:actas' / 'almaraz:socios' = solo esa parte (la secretaría) */
+const AP_SRV_PARTES={actas:'las actas',socios:'el censo de afiliados'};
 const AP_PAPELES=[
   {id:'admin',n:'Tesorería general',d:'lo ve y lo cambia todo, y da acceso a los demás',admin:true,ve:[],edita:[]},
-  {id:'t_almaraz',n:'Tesorería de Almaraz',d:'ve y cambia solo Almaraz',ve:['almaraz'],edita:['almaraz']},
-  {id:'t_trillo',n:'Tesorería de Trillo',d:'ve y cambia solo Trillo',ve:['trillo'],edita:['trillo']},
-  {id:'secre',n:'Secretaría',d:'consulta las cuentas de las dos secciones (las actas y el censo llegarán en próximas revisiones)',ve:['almaraz','trillo'],edita:['actas','afiliados']},
-  {id:'consulta',n:'Presidencia / junta (consulta)',d:'ve las dos secciones sin cambiar nada',ve:['almaraz','trillo'],edita:[]},
+  ...AP_SECCIONES.map(s=>({id:'t_'+s.id,n:'Tesorería de '+s.n,d:'ve y cambia solo '+s.n,ve:[s.id],edita:[s.id]})),
+  ...AP_SECCIONES.map(s=>({id:'s_'+s.id,n:'Secretaría de '+s.n,d:'ve '+s.n+' y cambia solo sus actas y su censo de afiliados',ve:[s.id],edita:[s.id+':actas',s.id+':socios']})),
+  {id:'secre',n:'Secretaría general',d:'ve las dos secciones y cambia solo las actas y el censo de afiliados',ve:AP_SECCIONES.map(s=>s.id),edita:AP_SECCIONES.flatMap(s=>[s.id+':actas',s.id+':socios'])},
+  {id:'consulta',n:'Presidencia / junta (consulta)',d:'ve las dos secciones sin cambiar nada',ve:AP_SECCIONES.map(s=>s.id),edita:[]},
   {id:'no',n:'Sin acceso',d:'todavía no ve nada',ve:[],edita:[]}];
-let SRV={on:false,listo:false,url:'',key:'',ses:null,yo:null,sec:'',ver:0,por:'',cambiado:'',edita:false,
+let SRV={on:false,listo:false,url:'',key:'',ses:null,yo:null,sec:'',ver:0,por:'',cambiado:'',edita:false,partes:[],base:null,avisoParte:false,
   pend:false,t:null,subiendo:null,otraVez:false,otra:false,err:'',avisoLect:false,miembros:null,msg:''};
 
 /* ── Configuración y claves del navegador ── */
@@ -46,6 +50,7 @@ function apSrvMsg(j,st){
   if(/password.*(at least|characters)|weak.?password/i.test(m))return'La contraseña tiene que tener al menos 6 caracteres';
   if(/invalid api key|no api ?key/i.test(m))return'La clave del proyecto no es correcta';
   if(/^conflicto/.test(m))return'conflicto';
+  if(/could not find the function|guardar_parte|puede_parte/i.test(m))return'En el servidor falta el código de la revisión 16: en Supabase, «SQL Editor», pega otra vez el código de ⚙️ Ajustes y pulsa «Run»';
   if(/sin permiso|row-level security|permission denied/i.test(m))return'No tienes permiso para cambiar esto';
   if(/rate limit|too many/i.test(m))return'Demasiados intentos seguidos: espera un rato';
   return m||('error '+st+' del servidor');
@@ -122,8 +127,14 @@ async function apSrvTrasEntrar(){
   await apSrvAbrir(sec,true);
 }
 /* Secciones que ve la persona que ha entrado */
-function apSrvSecciones(){const y=SRV.yo;if(!y)return[];return AP_SECCIONES.filter(s=>y.admin||(y.ve||[]).includes(s.id)||(y.edita||[]).includes(s.id));}
+function apSrvSecciones(){const y=SRV.yo;if(!y)return[];return AP_SECCIONES.filter(s=>y.admin||(y.ve||[]).includes(s.id)||(y.edita||[]).some(e=>e===s.id||e.startsWith(s.id+':')));}
 function apSrvPuedeEditar(sec){const y=SRV.yo;return!!(y&&(y.admin||(y.edita||[]).includes(sec)));}
+/* Partes de la sección que puede cambiar quien no la cambia entera (la secretaría: ['actas','socios']) */
+function apSrvPartes(sec){const y=SRV.yo;if(!y||apSrvPuedeEditar(sec))return[];return Object.keys(AP_SRV_PARTES).filter(p=>(y.edita||[]).includes(sec+':'+p));}
+function apSrvSube(){return!!(SRV.edita||SRV.partes.length);}
+function apSrvPartesTxt(){return SRV.partes.map(p=>AP_SRV_PARTES[p]).join(' y ');}
+/* Lo que tiene el servidor (o lo que había al abrir), como objeto: sirve para saber qué ha cambiado cada uno */
+function apSrvPlano(d){return JSON.parse(JSON.stringify(apNorm(JSON.parse(JSON.stringify(d)))));}
 function apSrvPapel(y){
   if(!y)return null;
   const igual=(a,b)=>[...(a||[])].sort().join()===[...(b||[])].sort().join();
@@ -132,7 +143,7 @@ function apSrvPapel(y){
 /* Abre una sección: lo del servidor (o, si había cambios sin subir de este navegador, esos) */
 async function apSrvAbrir(sec,primera){
   if(SRV.sec&&SRV.sec!==sec&&SRV.pend)await apSrvSubirYa();
-  SRV.sec=sec;SRV.edita=apSrvPuedeEditar(sec);SRV.otra=false;SRV.err='';SRV.avisoLect=false;
+  SRV.sec=sec;SRV.edita=apSrvPuedeEditar(sec);SRV.partes=apSrvPartes(sec);SRV.otra=false;SRV.err='';SRV.avisoLect=false;SRV.avisoParte=false;SRV.base=null;
   try{localStorage.setItem('ap_srv_sec',sec);}catch(_){}
   let fila=null,red=false;
   try{const rs=await apSrvPide('/rest/v1/datos?select=datos,version,cambiado,por&seccion=eq.'+encodeURIComponent(sec));fila=rs&&rs[0]||null;}
@@ -141,16 +152,17 @@ async function apSrvAbrir(sec,primera){
   try{cache=localStorage.getItem('ap_d1@'+sec);const p=localStorage.getItem('ap_pend@'+sec);pend=p==null?null:+p;}catch(_){}
   let conflicto=false;
   if(red){
-    S=cache?apNorm(JSON.parse(cache)):apNuevo();SRV.ver=+(localStorage.getItem('ap_ver@'+sec)||0);SRV.pend=pend!=null&&SRV.edita;
+    S=cache?apNorm(JSON.parse(cache)):apNuevo();SRV.ver=+(localStorage.getItem('ap_ver@'+sec)||0);SRV.pend=pend!=null&&apSrvSube();
     SRV.err='Sin conexión: trabajas con la copia de este navegador';
-  }else if(pend!=null&&cache&&SRV.edita&&(!fila||pend===fila.version)){
+  }else if(pend!=null&&cache&&apSrvSube()&&(!fila||pend===fila.version)){
     S=apNorm(JSON.parse(cache));SRV.ver=fila?fila.version:0;SRV.pend=true;   // cambios de este navegador sin subir: se suben ahora
   }else{
-    if(pend!=null&&cache&&SRV.edita&&fila&&pend!==fila.version&&cache!==JSON.stringify(apNorm(fila.datos)))conflicto=cache;
+    if(pend!=null&&cache&&apSrvSube()&&fila&&pend!==fila.version&&cache!==JSON.stringify(apNorm(fila.datos)))conflicto=cache;
     S=fila?apNorm(fila.datos):apNuevo();SRV.ver=fila?fila.version:0;SRV.pend=false;
     try{localStorage.removeItem('ap_pend@'+sec);}catch(_){}
   }
   if(fila){SRV.por=fila.por||'';SRV.cambiado=fila.cambiado||'';}else{SRV.por='';SRV.cambiado='';}
+  if(!red)SRV.base=apSrvPlano(fila?fila.datos:apNuevo());
   apMigraciones();
   const txt=apState();
   try{localStorage.setItem('ap_d1@'+sec,txt);localStorage.setItem('ap_ver@'+sec,String(SRV.ver));}catch(_){}
@@ -158,7 +170,8 @@ async function apSrvAbrir(sec,primera){
   apSrvPunto(txt);
   SRV.listo=true;apSrvArriba(true);
   updTs();apVerChip();apSrvBarra();apSrvChip();goTab(primera?'resumen':TAB);
-  if(SRV.edita&&(SRV.pend||(fila&&txt!==JSON.stringify(apNorm(fila.datos)))))apSrvPronto();
+  if(SRV.edita&&!red&&(SRV.pend||!fila||txt!==JSON.stringify(apNorm(fila.datos))))apSrvPronto();   // sin fila: la sección se crea en el servidor
+  else if(SRV.pend&&SRV.partes.length)apSrvPronto();
   if(SRV.edita&&!red)apSrvSubirArchivos();
   if(conflicto)apSrvConflictoAlAbrir(conflicto);
   if(AP_NOVEDAD&&primera){setTimeout(()=>toast(AP_NOVEDAD,true,7000),300);}
@@ -167,36 +180,77 @@ function apSrvPunto(txt){SAVED_STR=txt;SAVED_TS=apAhora();apPersistSaved();updDi
 /* Después de cada cambio (stor, Deshacer): se sube al poco; si solo puede consultar, se avisa una vez */
 function apSrvTrasCambio(){
   if(!SRV.on||!SRV.listo)return;
-  if(!SRV.edita){if(!SRV.avisoLect){SRV.avisoLect=true;toast('👁 Solo consulta: lo que cambies aquí no se guarda en el servidor',false,6000);}apSrvChip();return;}
+  if(!apSrvSube()){if(!SRV.avisoLect){SRV.avisoLect=true;toast('👁 Solo consulta: lo que cambies aquí no se guarda en el servidor',false,6000);}apSrvChip();return;}
   apSrvPronto();
 }
 function apSrvPronto(){
-  if(!SRV.on||!SRV.listo||!SRV.edita)return;
+  if(!SRV.on||!SRV.listo||!apSrvSube())return;
   SRV.pend=true;
   try{if(localStorage.getItem('ap_pend@'+SRV.sec)==null)localStorage.setItem('ap_pend@'+SRV.sec,String(SRV.ver));}catch(_){}
   apSrvChip();clearTimeout(SRV.t);SRV.t=setTimeout(apSrvSubirYa,1200);
 }
 async function apSrvSubirYa(){
   clearTimeout(SRV.t);
-  if(!SRV.on||!SRV.pend||SRV.otra||!SRV.edita)return;
+  if(!SRV.on||!SRV.pend||SRV.otra||!apSrvSube())return;
   if(SRV.subiendo){SRV.otraVez=true;return SRV.subiendo;}
   const sec=SRV.sec,txt=apState();
   SRV.subiendo=(async()=>{
     try{
-      const v=await apSrvPide('/rest/v1/rpc/guardar',{body:'{"p_sec":'+JSON.stringify(sec)+',"p_datos":'+txt+',"p_version":'+(+SRV.ver||0)+'}'});
-      if(SRV.sec!==sec)return;
-      SRV.ver=+v;SRV.err='';SRV.por=(SRV.yo&&(SRV.yo.nombre||SRV.yo.email))||'';SRV.cambiado=new Date().toISOString();
+      if(SRV.edita){
+        const v=await apSrvPide('/rest/v1/rpc/guardar',{body:'{"p_sec":'+JSON.stringify(sec)+',"p_datos":'+txt+',"p_version":'+(+SRV.ver||0)+'}'});
+        if(SRV.sec!==sec)return;
+        SRV.ver=+v;SRV.base=apSrvPlano(JSON.parse(txt));
+      }else{
+        /* la secretaría: solo sus partes (actas, censo), cada una con guardar_parte */
+        const mio=apSrvPlano(JSON.parse(txt)),base=SRV.base;
+        const cambian=SRV.partes.filter(p=>!base||JSON.stringify(mio[p])!==JSON.stringify(base[p]));
+        const fuera=base?Object.keys(mio).filter(k=>!SRV.partes.includes(k)&&!AP_SRV_LIBRES.includes(k)&&JSON.stringify(mio[k])!==JSON.stringify(base[k])):[];
+        if(fuera.length&&!SRV.avisoParte){SRV.avisoParte=true;toast('👁 Con tu papel solo se guardan '+apSrvPartesTxt()+': lo demás que cambies se queda en este navegador',false,7000);}
+        for(const p of cambian){
+          const v=await apSrvPide('/rest/v1/rpc/guardar_parte',{body:'{"p_sec":'+JSON.stringify(sec)+',"p_parte":"'+p+'","p_valor":'+JSON.stringify(mio[p])+',"p_version":'+(+SRV.ver||0)+'}'});
+          if(SRV.sec!==sec)return;
+          SRV.ver=+v;if(SRV.base)SRV.base[p]=mio[p];
+        }
+      }
+      SRV.err='';SRV.por=(SRV.yo&&(SRV.yo.nombre||SRV.yo.email))||'';SRV.cambiado=new Date().toISOString();
       try{localStorage.setItem('ap_ver@'+sec,String(SRV.ver));}catch(_){}
-      if(apState()===txt){SRV.pend=false;try{localStorage.removeItem('ap_pend@'+sec);}catch(_){}}
+      if(apState()===txt||!SRV.edita&&!SRV.otraVez){SRV.pend=false;try{localStorage.removeItem('ap_pend@'+sec);}catch(_){}}
       else{try{localStorage.setItem('ap_pend@'+sec,String(SRV.ver));}catch(_){}}
     }catch(e){
-      if(e.message==='conflicto'){SRV.otra=true;apSrvConflicto();}
+      if(e.message==='conflicto'){if(SRV.sec===sec&&!(await apSrvJuntar())){SRV.otra=true;apSrvConflicto();}}
       else{SRV.err=e.red?'Sin conexión: se guardará al volver':e.message;clearTimeout(SRV.t);SRV.t=setTimeout(apSrvSubirYa,e.red?15000:60000);}
     }
   })();
   try{await SRV.subiendo;}finally{SRV.subiendo=null;}
   apSrvChip();
   if(SRV.otraVez){SRV.otraVez=false;if(SRV.pend&&!SRV.otra)return apSrvSubirYa();}
+}
+/* Conflicto: otra persona guardó la sección. Si lo suyo y lo mío no tocan lo mismo (p. ej. la secretaría cambió las
+   actas y la tesorería los movimientos), se juntan solos y se vuelve a subir. Devuelve true si se ha arreglado.
+   La tesorería solo junta sola si una de las dos ha cambiado únicamente partes sueltas (actas, censo, fiscalidad):
+   lo demás (movimientos, conceptos, filtros, facturas) depende entre sí y lo decide la persona. */
+const AP_SRV_LIBRES=['nid','mig'];
+const AP_SRV_SUELTAS=['actas','socios','fisc'];
+async function apSrvJuntar(){
+  const sec=SRV.sec;if(!SRV.base)return false;
+  let fila=null;try{const rs=await apSrvPide('/rest/v1/datos?select=datos,version,por,cambiado&seccion=eq.'+encodeURIComponent(sec));fila=rs&&rs[0];}catch(_){return false;}
+  if(!fila||SRV.sec!==sec)return false;
+  const base=SRV.base,mio=apSrvPlano(JSON.parse(apState())),suyo=apSrvPlano(fila.datos),igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const claves=[...new Set([...Object.keys(base),...Object.keys(mio),...Object.keys(suyo)])].filter(k=>!AP_SRV_LIBRES.includes(k));
+  const yoCambio=claves.filter(k=>!igual(mio[k],base[k])&&(SRV.edita||SRV.partes.includes(k))),elCambio=claves.filter(k=>!igual(suyo[k],base[k]));   // la secretaría: solo cuenta lo suyo (lo demás no se sube)
+  if(yoCambio.some(k=>elCambio.includes(k)&&!igual(mio[k],suyo[k])))return false;   // los dos han cambiado lo mismo
+  if(SRV.edita&&!yoCambio.every(k=>AP_SRV_SUELTAS.includes(k))&&!elCambio.every(k=>AP_SRV_SUELTAS.includes(k)))return false;
+  const junto=Object.assign({},suyo);yoCambio.forEach(k=>{junto[k]=mio[k];});
+  junto.nid=Math.max(+mio.nid||0,+suyo.nid||0);junto.mig=Object.assign({},suyo.mig,mio.mig);
+  S=apNorm(junto);SRV.ver=fila.version;SRV.base=suyo;SRV.por=fila.por||'';SRV.cambiado=fila.cambiado||'';
+  const txt=apState();try{localStorage.setItem(apK(AP_LS),txt);localStorage.setItem('ap_ver@'+sec,String(SRV.ver));}catch(_){}
+  apSrvPunto(txt);
+  try{goTab(TAB);}catch(_){}
+  toast('🔀 '+(fila.por||'Otra persona')+' ha cambiado «'+apSecNombre(sec)+'» a la vez: se han juntado sus cambios y los tuyos',true,6000);
+  SRV.pend=yoCambio.length>0;
+  if(SRV.pend){try{localStorage.setItem('ap_pend@'+sec,String(SRV.ver));}catch(_){}SRV.otraVez=true;}
+  else{try{localStorage.removeItem('ap_pend@'+sec);}catch(_){}}
+  return true;
 }
 /* Otra persona guardó la sección mientras tanto */
 async function apSrvConflicto(){
@@ -210,7 +264,7 @@ async function apSrvConflicto(){
 }
 async function apSrvCargarSuyos(){SRV.pend=false;SRV.otra=false;try{localStorage.removeItem('ap_pend@'+SRV.sec);}catch(_){}apSrvPantalla('cargando');await apSrvAbrir(SRV.sec);toast('⬇️ Cargados los datos del servidor',true);}
 async function apSrvSubirEncima(){
-  try{const rs=await apSrvPide('/rest/v1/datos?select=version&seccion=eq.'+encodeURIComponent(SRV.sec));SRV.ver=rs&&rs[0]?rs[0].version:0;}catch(e){toast(e.message,false);return;}
+  try{const rs=await apSrvPide('/rest/v1/datos?select=datos,version&seccion=eq.'+encodeURIComponent(SRV.sec));SRV.ver=rs&&rs[0]?rs[0].version:0;SRV.base=rs&&rs[0]?apSrvPlano(rs[0].datos):null;}catch(e){toast(e.message,false);return;}
   SRV.otra=false;SRV.pend=true;await apSrvSubirYa();if(!SRV.pend)toast('⬆️ Tus cambios están en el servidor',true);
 }
 /* Al abrir: este navegador tenía cambios sin subir, pero en el servidor hay otra versión más nueva */
@@ -241,6 +295,10 @@ async function apSrvSubirDoc(d,buf){
   const ruta=apSrvRutaDoc(d);
   await apSrvPide('/storage/v1/object/facturas/'+ruta.split('/').map(encodeURIComponent).join('/'),{body:new Blob([buf],{type:d.tipo||'application/octet-stream'}),h:{'Content-Type':d.tipo||'application/octet-stream','x-upsert':'true'}});
   d.srv=ruta;return ruta;
+}
+async function apSrvSubirRuta(ruta,buf,tipo){
+  await apSrvPide('/storage/v1/object/facturas/'+ruta.split('/').map(encodeURIComponent).join('/'),{body:new Blob([buf],{type:tipo||'application/octet-stream'}),h:{'Content-Type':tipo||'application/octet-stream','x-upsert':'true'}});
+  return ruta;
 }
 async function apSrvBajarDoc(d){return apSrvPide('/storage/v1/object/authenticated/facturas/'+String(d.srv).split('/').map(encodeURIComponent).join('/'),{blob:true});}
 /* Las facturas de esta sección que este navegador tiene y el servidor aún no (p. ej. las subidas sin conexión) */
@@ -325,7 +383,7 @@ function apSrvBarra(){
   const ves=apSrvSecciones(),p=apSrvPapel(SRV.yo);
   b.innerHTML=(ves.length>1?`<div class="srv-secs" role="tablist" aria-label="Sección">${ves.map(s=>`<button class="chp${s.id===SRV.sec?' on':''}" id="srv-sec-${s.id}" onclick="apSrvCambiarSeccion('${s.id}')">${esc(s.n)}</button>`).join('')}</div>`
       :`<div class="srv-secs"><span class="chp on">${esc(apSecNombre(SRV.sec))}</span></div>`)
-    +`<div class="srv-quien" title="${esc(p?p.n+': '+p.d:'')}">👤 ${esc(SRV.yo&&(SRV.yo.nombre||SRV.yo.email)||'')}${SRV.edita?'':' · 👁 consulta'}</div>`;
+    +`<div class="srv-quien" title="${esc(p?p.n+': '+p.d:'')}">👤 ${esc(SRV.yo&&(SRV.yo.nombre||SRV.yo.email)||'')}${SRV.edita?'':SRV.partes.length?' · ✏️ solo '+esc(apSrvPartesTxt()):' · 👁 consulta'}</div>`;
 }
 async function apSrvCambiarSeccion(id){if(id===SRV.sec)return;apSrvPantalla('cargando');await apSrvAbrir(id);}
 /* Lo que dice la etiqueta de arriba con servidor */
@@ -333,7 +391,7 @@ function apSrvChip(){
   if(!SRV.on||!SRV.listo)return;
   const chip=document.getElementById('dirty-chip');if(!chip)return;
   let t,mal=false;
-  if(!SRV.edita){t='👁 Solo consulta';}
+  if(!apSrvSube()){t='👁 Solo consulta';}
   else if(SRV.otra){t='⚠ Conflicto';mal=true;}
   else if(SRV.err){t='⚠ '+(/conexión/.test(SRV.err)?'Sin conexión':'Sin guardar');mal=true;}
   else if(SRV.pend||SRV.subiendo){t='⏳ Guardando…';}
@@ -370,11 +428,16 @@ function apSrvAjustesHTML(){
       <button class="btn btn-sm" onclick="apSrvSalir()">Salir</button><button class="btn btn-sm" onclick="apSrvApagar()">Usar sin servidor</button></div>
     ${SRV.edita&&local?(subido?`<p class="mut" style="font-size:12px;margin-top:10px">💻 Los datos de antes de usar el servidor (los de este navegador) ya se subieron a «${esc(apSecNombre(subido))}». <button class="lnk" id="srv-subir-local" onclick="apSrvSubirLocal()">Subirlos otra vez a «${esc(apSecNombre(SRV.sec))}»</button></p>`
       :`<div class="note" style="margin-top:10px">💻 En este navegador tienes los datos de antes de usar el servidor (${N(local.movs.length)} movimientos, ${N(local.docs.length)} facturas). <button class="btn btn-sm bp-btn" id="srv-subir-local" onclick="apSrvSubirLocal()">⬆️ Subirlos a «${esc(apSecNombre(SRV.sec))}»</button></div>`):''}
-    ${SRV.yo&&SRV.yo.admin?`<div class="stitle">👥 Personas</div><div id="srv-miembros"><p class="mut">⏳ Cargando…</p></div>
+    ${SRV.yo&&SRV.yo.admin?`<div id="srv-sql-aviso"></div><div class="stitle">👥 Personas</div><div id="srv-miembros"><p class="mut">⏳ Cargando…</p></div>
       <p class="mut" style="font-size:12px">Para añadir a alguien: pásale la app (el archivo .html) y el <b>código de conexión</b> (botón de arriba). En su ⚙️ Ajustes lo pega, pulsa «Conectar» y «Crear mi usuario»; entonces aparece aquí como «Sin acceso» y le eliges su papel.</p>`:''}
   </div></div>`;
 }
-function apSrvTrasAjustes(){if(SRV.on&&SRV.listo&&SRV.yo&&SRV.yo.admin)apSrvMiembrosCargar();}
+function apSrvTrasAjustes(){if(SRV.on&&SRV.listo&&SRV.yo&&SRV.yo.admin){apSrvMiembrosCargar();apSrvSqlAlDia();}}
+/* ¿Tiene el servidor el código de esta revisión? (la rev. 16 añade guardar_parte para la secretaría) */
+async function apSrvSqlAlDia(){
+  try{await apSrvPide('/rest/v1/rpc/puede_parte',{body:{p_sec:SRV.sec||'almaraz',p_parte:'actas'}});}
+  catch(e){if(e.red)return;const el=document.getElementById('srv-sql-aviso');if(el)el.innerHTML='<div class="note warn" style="margin-top:10px">⚠ El servidor tiene el código de una revisión anterior. Para los papeles de <b>secretaría</b> (que cambian solo las actas y el censo), pega otra vez el código: <button class="btn btn-sm" onclick="apSrvCopiarSql()">📋 Copiar el código para Supabase</button> → en Supabase, «SQL Editor», pégalo y pulsa «Run». No se borra nada.</div>';}
+}
 function apSrvPegarCodigo(v){const c=apSrvLeerCodigo(v);if(!c)return;document.getElementById('srv-url').value=c.url;document.getElementById('srv-key').value=c.key;}
 async function apSrvConectar(){
   const cod=apSrvLeerCodigo(document.getElementById('srv-url').value);
@@ -415,7 +478,13 @@ function apSrvMiembrosPintar(){
     const p=apSrvPapel(m),yo=m.id===SRV.yo.id;
     return`<tr${p&&p.id==='no'?' class="srv-nuevo"':''}><td>${esc(m.email)}</td><td><input value="${esc(m.nombre||'')}" placeholder="nombre" aria-label="Nombre de ${esc(m.email)}" onchange="apSrvMiembroPon('${m.id}',{nombre:this.value.trim().slice(0,60)})"></td>
       <td><select id="srv-papel-${m.id}" aria-label="Papel de ${esc(m.email)}" ${yo?'disabled title="No puedes quitarte a ti la tesorería general"':''} onchange="apSrvMiembroPapel('${m.id}',this.value)">${p?'':'<option value="" selected>Personalizado</option>'}${AP_PAPELES.map(x=>`<option value="${x.id}"${p&&p.id===x.id?' selected':''}>${esc(x.n)}</option>`).join('')}</select></td>
-      <td class="mut" style="font-size:12px">${m.admin?'todo':[(m.ve||[]).length?'ve '+m.ve.map(apSecNombre).join(', '):'',(m.edita||[]).filter(s=>AP_SECCIONES.some(x=>x.id===s)).length?'cambia '+m.edita.filter(s=>AP_SECCIONES.some(x=>x.id===s)).map(apSecNombre).join(', '):''].filter(Boolean).join(' · ')||'nada'}</td></tr>`;}).join('')}</tbody></table>`;
+      <td class="mut" style="font-size:12px">${apSrvMiembroResumen(m)}</td></tr>`;}).join('')}</tbody></table>`;
+}
+function apSrvMiembroResumen(m){
+  if(m.admin)return'todo';
+  const ed=m.edita||[],ve=(m.ve||[]).map(apSecNombre),todo=ed.filter(s=>AP_SECCIONES.some(x=>x.id===s)).map(apSecNombre);
+  const partes=AP_SECCIONES.map(s=>{const ps=Object.keys(AP_SRV_PARTES).filter(p=>ed.includes(s.id+':'+p));return ps.length?ps.map(p=>p==='socios'?'censo':p).join(' y ')+' de '+s.n:'';}).filter(Boolean);
+  return[ve.length?'ve '+ve.join(', '):'',todo.length?'cambia '+todo.join(', '):'',partes.length?'cambia '+partes.join(' · '):''].filter(Boolean).join(' · ')||'nada';
 }
 function apSrvMiembroPapel(id,pid){const p=AP_PAPELES.find(x=>x.id===pid);if(!p)return;apSrvMiembroPon(id,{admin:!!p.admin,ve:p.ve,edita:p.edita},p.n);}
 async function apSrvMiembroPon(id,cambio,papel){

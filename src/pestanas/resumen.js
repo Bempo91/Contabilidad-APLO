@@ -281,3 +281,30 @@ async function apImprimir(titulo){
   try{await dl.save({filename:nombre,data:apHtmlImprimir(titulo)});toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);}
   catch(e){toast('No se descargó el resumen para imprimir',false);}
 }
+/* Imprimir un documento suelto (acta, convocatoria, certificado, libro de actas…): html = el cuerpo.
+   Abriendo el archivo en el navegador se imprime desde un marco oculto; dentro del visor de claude.ai se descarga
+   como página («Acta 2026-01.html») que, al abrirla, sale lista para imprimir o guardar en PDF. */
+let AP_ULT_DOC='';   // el último documento preparado (lo miran las pruebas)
+const AP_DOC_CSS='body{font-family:Georgia,"Times New Roman",serif;color:#111;max-width:760px;margin:30px auto;padding:0 24px;line-height:1.55;font-size:15px}'+
+  'h1{font-size:21px;text-align:center;margin:0 0 4px}h2{font-size:15px;text-align:center;font-weight:normal;margin:0 0 22px;color:#333}h3{font-size:15px;margin:20px 0 6px}'+
+  '.pre{white-space:pre-wrap}.firmas{display:flex;justify-content:space-between;gap:40px;margin-top:50px}.firmas>div{flex:1;text-align:center}'+
+  '.borr{color:#b00;font-weight:bold;letter-spacing:3px;text-align:center}.salto{page-break-after:always;break-after:page;height:1px}'+
+  'table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:4px 8px;text-align:left}td.n{text-align:right;white-space:nowrap}'+
+  '.cab{font-size:12.5px;color:#444;margin-bottom:26px}.pie{font-size:11.5px;color:#555;margin-top:30px}@page{margin:18mm}';
+function apDocHtml(titulo,html){
+  return'<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+esc(titulo)+'</title><style>'+AP_DOC_CSS+'</style></head><body>'+html+'</body></html>';
+}
+async function apImprimirDoc(titulo,html){
+  const doc=apDocHtml(titulo,html);AP_ULT_DOC=doc;
+  let enVisor=false;try{enVisor=window.self!==window.top;}catch(_){enVisor=true;}
+  if(!enVisor){
+    let fr=document.getElementById('ap-print-fr');if(fr)fr.remove();
+    fr=document.createElement('iframe');fr.id='ap-print-fr';fr.setAttribute('aria-hidden','true');fr.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(fr);
+    fr.onload=()=>{try{fr.contentWindow.focus();fr.contentWindow.print();}catch(_){apDescargar(apNomArchivo(titulo)+'.html',new Blob([doc],{type:'text/html'}));}};
+    fr.srcdoc=doc;return;
+  }
+  const nombre=apNomArchivo(titulo)+'.html';
+  const ok=await apDescargar(nombre,new Blob([doc.replace('</body>','<script>setTimeout(function(){window.print();},500)<\/script></body>')],{type:'text/html'}));
+  if(ok)toast('🖨️ Descargado «'+nombre+'»: ábrelo en el navegador y se imprime (o guárdalo en PDF)',true,7000);
+}
