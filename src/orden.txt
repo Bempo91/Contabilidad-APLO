@@ -13,6 +13,8 @@ nucleo/terceros.js
 nucleo/lector_facturas.js
 nucleo/documentos.js
 nucleo/carpeta.js
+nucleo/servidor_sql.js
+nucleo/servidor.js
 nucleo/navegacion.js
 nucleo/graficos.js
 pestanas/resumen.js

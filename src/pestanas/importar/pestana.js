@@ -105,7 +105,7 @@ function apImportar(){
     apAplicar(conNotaNueva);IMP=null;stor();
     IMP_RES=`<div class="note ok">📝 <b>Añadidas ${N(conNotaNueva.length)} notas</b> de «${esc(Q.nombre)}» a movimientos que ya estaban importados (no había movimientos nuevos). Las verás en 📋 Movimientos, debajo de la descripción.
       <div class="acts"><button class="btn btn-sm" onclick="IMP_RES=null;goMovs({})">Ver los movimientos</button></div></div>`;
-    renderImportar();toast('📝 '+N(conNotaNueva.length)+' notas añadidas · recuerda pulsar 💾 Guardar');return;
+    renderImportar();toast('📝 '+N(conNotaNueva.length)+' notas añadidas'+apRecuerda());return;
   }
   const quitoEj=S.movs.some(m=>m.src==='ejemplo');
   if(quitoEj)S.movs=S.movs.filter(m=>m.src!=='ejemplo');
@@ -125,7 +125,7 @@ function apImportar(){
     ${tit?`<br>👤 Titular de la cuenta: <b>${esc(tit)}</b>. Si las transferencias a su nombre son entre cuentas de la propia asociación (no gastos ni ingresos de verdad), crea un filtro que las mande a «Traspasos»: <button class="btn btn-sm" id="imp-titular" onclick="apReglaModal({txt:'${esc(tit.replace(/['\\]/g,''))}',cat:'trasp'},null)">🔁 Crear filtro del titular</button>`:''}
     <div class="acts">${sin?`<button class="btn btn-sm bp-btn" onclick="IMP_RES=null;goMovs({cat:'_'})">Revisar los ${N(sin)} sin clasificar</button>`:''}<button class="btn btn-sm" onclick="IMP_RES=null;goTab('resumen')">Ver el resumen</button></div></div>`;
   renderImportar();
-  toast('✓ '+N(ms.length)+' movimientos importados · recuerda pulsar 💾 Guardar');
+  toast('✓ '+N(ms.length)+' movimientos importados'+apRecuerda());
 }
 function apLotesHTML(){
   if(!S.lotes.length)return'';

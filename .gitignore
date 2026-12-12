@@ -10,3 +10,4 @@ __pycache__/
 # Copias de seguridad de la app (llevan los datos reales de la cuenta): nunca se suben
 contabilidad_aplo_datos*.json
 *_datos.json
+pruebas/librerias/bin/

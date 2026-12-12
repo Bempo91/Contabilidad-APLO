@@ -41,12 +41,13 @@ async function apIdb(modo,fn){
    de la tesorería, si está conectada. Devuelve 'nube' o 'local' */
 async function apDocGuardarArchivo(d,buf){
   let donde='local';
-  const as=await apAssets();
+  if(SRV.on&&SRV.listo){try{await apSrvSubirDoc(d,buf);donde='nube';}catch(e){console.warn('No se pudo subir al servidor:',e&&e.message);}}
+  const as=SRV.on?null:await apAssets();
   if(as&&d.tipo){
     try{const r=await as.upload(new Blob([buf],{type:d.tipo}),{type:d.tipo});d.a=r.id;donde='nube';}
     catch(e){console.warn('No se pudo guardar en claude.ai:',e&&e.code);}
   }
-  if(donde==='local'){await apIdb('readwrite',st=>st.put({t:d.tipo,b:buf.slice(0)},d.id));d.loc=1;}
+  if(donde==='local'||SRV.on){try{await apIdb('readwrite',st=>st.put({t:d.tipo,b:buf.slice(0)},d.id));d.loc=1;}catch(e){if(donde==='local')throw e;}}   // con servidor, también una copia en el navegador
   if(AP_CAR.ok){try{await apCarEscribir(apDocRutaCarpeta(d),buf.slice(0));}catch(e){console.warn('No se pudo guardar en la carpeta:',e);}}
   return donde;
 }
@@ -55,6 +56,7 @@ async function apDocArchivo(d){return(await apDocArchivoGuardado(d))||(await apC
 async function apDocArchivoGuardado(d){
   if(d.loc){try{const r=await apIdb('readonly',st=>st.get(d.id));if(r&&r.b)return new Blob([r.b],{type:r.t||d.tipo});}catch(_){}}
   if(d.a){try{const r=await fetch('/_blob/'+d.a);if(r.ok)return await r.blob();}catch(_){}}
+  if(d.srv&&SRV.on&&SRV.listo){try{return await apSrvBajarDoc(d);}catch(_){}}
   return null;
 }
 /* Huella del archivo (para reconocer el mismo PDF aunque tenga otro nombre) */

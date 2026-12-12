@@ -46,6 +46,7 @@ function renderFacturas(){
   ['dragleave','drop'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove('on');}));
   d.addEventListener('drop',e=>{const fs=e.dataTransfer&&e.dataTransfer.files;if(fs&&fs.length)apDocsSubir(fs);});
   apAssets().then(as=>{const el=document.getElementById('doc-alm');if(!el)return;
+    if(SRV.on){el.className='note ok';el.innerHTML='☁️ Las facturas de «<b>'+esc(apSecNombre(SRV.sec))+'</b>» se guardan en el servidor: las ve quien tenga acceso a esta sección (y queda una copia en este navegador). «📦 Descargar todas (ZIP)» te da una copia ordenada.';return;}
     if(AP_CAR.ok){el.className='note ok';el.innerHTML='📁 Cada factura que adjuntas se guarda sola en tu carpeta <b>«'+esc(AP_CAR.h.name)+'»</b>, con su número: «'+AP_CAR_FACT+(S.carOrden==='a'?'/Año/':'/Año/Partida/')+'2026-001 Proveedor importe.pdf» (y una copia en el navegador). Si cambias su pago, su partida o su fecha, se mueve sola.';return;}
     if(!as&&AP_CAR.h){el.className='note warn';el.innerHTML='📁 Tu carpeta <b>«'+esc(AP_CAR.h.name)+'»</b> está desconectada (el navegador pide permiso cada vez que abres la app): mientras tanto, las facturas nuevas se quedan solo en este navegador. <button class="btn btn-sm bp-btn" onclick="apCarpetaConectar()">Conectar</button>';return;}
     if(!as&&apCarPosible()){el.className='note warn';el.innerHTML='💻 Ahora las facturas se guardan solo <b>dentro de este navegador</b> (no las ves en ninguna carpeta). Para que cada una se guarde sola en la carpeta donde tienes la app, ordenada por año y partida, elige esa carpeta una vez: <button class="btn btn-sm bp-btn" id="car-elegir-alm" onclick="apCarpetaElegir()">📁 Elegir la carpeta de la app</button>';return;}
@@ -91,7 +92,7 @@ function apFilaDoc(d){
     :sug?`<div class="doc-mov sug"><span>💡 ¿Es este? ${apMovCorto(sug)}</span><button class="btn btn-sm bp-btn" onclick="apDocAsociar('${d.id}','${sug.id}')">Asociar</button></div>`
     :`<span class="gold">Sin pago</span> <button class="btn btn-sm" onclick="apDocModal('${d.id}')">Elegir el pago…</button>`;
   return`<tr id="doc-${d.id}"><td class="mono" style="white-space:nowrap"><b>${esc(d.num)}</b></td>
-    <td class="con"><button class="lnk doc-nom" onclick="apDocVer('${d.id}')" title="Ver el documento">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.nom)}</button>${dat?`<small class="doc-dat">${d.hg?'🚗 Hoja de gastos · ':d.cl==='jus'?'🧾 Justificante · ':''}${dat}</small>`:''}${d.nota?`<small class="nota">📝 ${esc(d.nota)}</small>`:''}${desc?`<small class="kol">⚠ ${esc(apDocDescuadreTxt(d,desc))}</small>`:''}${d.a||d.loc?'':'<small class="kol">⚠ falta el archivo: recupéralo de un ZIP</small>'}</td>
+    <td class="con"><button class="lnk doc-nom" onclick="apDocVer('${d.id}')" title="Ver el documento">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.nom)}</button>${dat?`<small class="doc-dat">${d.hg?'🚗 Hoja de gastos · ':d.cl==='jus'?'🧾 Justificante · ':''}${dat}</small>`:''}${d.nota?`<small class="nota">📝 ${esc(d.nota)}</small>`:''}${desc?`<small class="kol">⚠ ${esc(apDocDescuadreTxt(d,desc))}</small>`:''}${d.a||d.loc||d.srv?'':'<small class="kol">⚠ falta el archivo: recupéralo de un ZIP</small>'}</td>
     <td style="white-space:nowrap">${FD(d.f)}</td><td class="doc-pago">${pago}</td>
     <td class="acts-c"><button class="ico-btn" title="Ver" onclick="apDocVer('${d.id}')">👁</button><button class="ico-btn" title="Datos de la factura, nota y pagos" onclick="apDocModal('${d.id}')">✏️</button><button class="ico-btn" title="Descargar" onclick="apDocBajar('${d.id}')">⬇️</button><button class="ico-btn" title="Eliminar la factura" onclick="apDocBorrar('${d.id}')">🗑</button></td></tr>`;
 }
@@ -119,6 +120,7 @@ function apDocAvisoCarpeta(ds){
 function apDocCarTexto(ds){
   ds=ds.filter(Boolean);if(!ds.length)return'';
   const ruta=d=>`<span class="mono">${esc(apDocRutaCarpeta(d).replace(/\//g,' › '))}</span>`,mas=ds.length>1?' y '+N(ds.length-1)+' más, cada una en su subcarpeta':'';
+  if(SRV.on)return ds.every(d=>d.srv)?`☁️ Guardada${ds.length>1?'s':''} en el servidor («${esc(apSecNombre(SRV.sec))}»): la${ds.length>1?'s':''} ve quien tenga acceso a esta sección.`:`⚠ No se ha${ds.length>1?'n':''} podido subir al servidor: está${ds.length>1?'n':''} en este navegador y se subirá${ds.length>1?'n':''} sola${ds.length>1?'s':''} al volver la conexión.`;
   if(AP_CAR.ok&&AP_CAR.h){
     if(ds.every(d=>AP_CAR.en.get(d.num)===apDocRutaCarpeta(d)))return`📁 Guardada${ds.length>1?'s':''} en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>»: ${ruta(ds[0])}${mas}`;
     if(AP_CAR.err)return`⚠ No se ha podido guardar en tu carpeta «<b>${esc(AP_CAR.h.name)}</b>» (${esc(AP_CAR.err)}). <button class="btn btn-sm" onclick="apCarpetaOrdenarYa()">🔄 Intentarlo otra vez</button>`;
@@ -150,7 +152,7 @@ async function apDocsSubir(files,movId){
     ${lis.length?'<ul class="doc-res">'+lis.join('')+'</ul>':''}
     ${r.nifPropio?'<div>🏛️ NIF de la asociación: <b class="mono">'+esc(r.nifPropio)+'</b> (leído en la factura, junto a su nombre; lo puedes cambiar en ⚙️ Ajustes).</div>':''}
     ${apDocAvisoCarpeta(r.nuevos)}${r.errores.length?'<br>⚠ No se han podido guardar: '+r.errores.map(esc).join(' · '):''}</div>`;
-  toast(r.errores.length&&!partes.length?'⚠ No se ha guardado ningún documento':'📎 '+(partes.join(' · ').replace(/<\/?b>/g,'')||'Hecho')+' · recuerda pulsar 💾 Guardar',!r.errores.length||!!partes.length,4000);
+  toast(r.errores.length&&!partes.length?'⚠ No se ha guardado ningún documento':'📎 '+(partes.join(' · ').replace(/<\/?b>/g,'')||'Hecho')+apRecuerda(),!r.errores.length||!!partes.length,4000);
   if(TAB==='docs'){DOC_RES=html;renderFacturas();}
   else{
     goTab(TAB);

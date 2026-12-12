@@ -14,7 +14,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev14';const AP_DATE='08-12-2026';
+const AP_VER='rev15';const AP_DATE='12-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -72,17 +72,17 @@ function apNorm(d){
   return o;
 }
 function load(){
-  try{const s=localStorage.getItem(AP_LS);S=s?apNorm(JSON.parse(s)):apNuevo();}
+  try{const s=localStorage.getItem(apK(AP_LS));S=s?apNorm(JSON.parse(s)):apNuevo();}
   catch(e){S=apNuevo();}
   const antes=apState();
   if(apMigraciones()){
     try{
-      localStorage.setItem(AP_LS,apState());
+      localStorage.setItem(apK(AP_LS),apState());
       /* si no había cambios sin guardar, el punto de restauración incluye ya la actualización (Deshacer no la quita).
          Se compara ya «completado» con apNorm, porque una copia antigua no tiene los campos nuevos. */
-      const sv=localStorage.getItem('ap_saved');let igual=sv===antes;
+      const sv=localStorage.getItem(apK('ap_saved'));let igual=sv===antes;
       if(!igual&&sv){try{igual=JSON.stringify(apNorm(JSON.parse(sv)))===antes;}catch(_){}}
-      if(igual)localStorage.setItem('ap_saved',apState());
+      if(igual)localStorage.setItem(apK('ap_saved'),apState());
     }catch(e){}
   }
 }
@@ -164,22 +164,22 @@ function apAnadirPalabras(id,lista){
 }
 function apState(){return JSON.stringify(S);}
 function stor(){
-  try{localStorage.setItem(AP_LS,apState());}catch(e){toast('No se pudo guardar en el navegador (almacenamiento lleno)',false);}
-  try{localStorage.setItem('ap_ts',apAhora());}catch(e){}
-  updTs();updDirty();renderNav();apCarpetaOrdenarPronto();
+  try{localStorage.setItem(apK(AP_LS),apState());}catch(e){toast('No se pudo guardar en el navegador (almacenamiento lleno)',false);}
+  try{localStorage.setItem(apK('ap_ts'),apAhora());}catch(e){}
+  updTs();updDirty();renderNav();apCarpetaOrdenarPronto();apSrvTrasCambio();
 }
-function updTs(){const e=document.getElementById('ts');if(!e)return;let t='';try{t=localStorage.getItem('ap_ts')||'';}catch(_){}e.textContent=t?'Último cambio: '+t:'';}
+function updTs(){const e=document.getElementById('ts');if(!e)return;let t='';try{t=localStorage.getItem(apK('ap_ts'))||'';}catch(_){}e.textContent=t?'Último cambio: '+t:'';}
 
 /* ── GUARDAR / DESHACER ──
    Cada cambio se guarda al momento en el navegador. «Guardar» fija además un punto de restauración
    y descarga la copia completa (contabilidad_aplo_datos.json); «Deshacer» vuelve a ese punto. */
 function apPersistSaved(){
-  try{localStorage.setItem('ap_saved',SAVED_STR);localStorage.setItem('ap_saved_ts',SAVED_TS);return true;}catch(e){return false;}
+  try{localStorage.setItem(apK('ap_saved'),SAVED_STR);localStorage.setItem(apK('ap_saved_ts'),SAVED_TS);return true;}catch(e){return false;}
 }
 function apInitSaved(){
   try{
-    const s=localStorage.getItem('ap_saved');
-    if(s){SAVED_STR=s;SAVED_TS=localStorage.getItem('ap_saved_ts')||'';}
+    const s=localStorage.getItem(apK('ap_saved'));
+    if(s){SAVED_STR=s;SAVED_TS=localStorage.getItem(apK('ap_saved_ts'))||'';}
     else{SAVED_STR=apState();SAVED_TS=apAhora();apPersistSaved();}
   }catch(e){SAVED_STR=apState();SAVED_TS=apAhora();}
   updDirty();
@@ -189,6 +189,7 @@ let AP_FILE_NAME='contabilidad_aplo_datos.json',AP_FILE_HANDLE=null,AP_FILE_PEND
 function updDirty(){
   const chip=document.getElementById('dirty-chip'),sb=document.getElementById('save-btn'),ub=document.getElementById('undo-btn');
   if(!chip||!sb||!ub||SAVED_STR===null)return;
+  if(SRV.on){ub.disabled=!apDirty();sb.classList.remove('save-on');apSrvChip();return;}
   const d=apDirty(),fp=!d&&AP_FILE_PENDING;
   chip.textContent=d?'● Sin guardar':fp?'⚠ Copia sin descargar':'✓ Guardado';
   chip.classList.toggle('dirty',d||fp);
@@ -202,15 +203,15 @@ function apIdb(){
   });
 }
 async function apHandleGet(){
-  try{const db=await apIdb();return await new Promise(r=>{const t=db.transaction('h').objectStore('h').get('file');t.onsuccess=()=>r(t.result||null);t.onerror=()=>r(null);});}
+  try{const db=await apIdb();return await new Promise(r=>{const t=db.transaction('h').objectStore('h').get(apK('file'));t.onsuccess=()=>r(t.result||null);t.onerror=()=>r(null);});}
   catch(e){return null;}
 }
 async function apHandlePut(h){
-  try{const db=await apIdb();await new Promise((r,j)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(h,'file');t.oncomplete=r;t.onerror=()=>j(t.error);});}catch(e){}
+  try{const db=await apIdb();await new Promise((r,j)=>{const t=db.transaction('h','readwrite');t.objectStore('h').put(h,apK('file'));t.oncomplete=r;t.onerror=()=>j(t.error);});}catch(e){}
 }
 function apDownload(json,nombre){
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre||AP_FILE_NAME;
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre||apNombreCopia();
   document.body.appendChild(a);a.click();document.body.removeChild(a);
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
@@ -229,9 +230,9 @@ async function apSaveFile(forcePick){
           if(perm!=='granted'&&h.requestPermission)perm=await h.requestPermission({mode:'readwrite'});
           if(perm!=='granted')h=null;
         }
-        if(!h){h=await window.showSaveFilePicker({suggestedName:AP_FILE_NAME,types:[{description:'Copia de datos (JSON)',accept:{'application/json':['.json']}}]});await apHandlePut(h);}
+        if(!h){h=await window.showSaveFilePicker({suggestedName:apNombreCopia(),types:[{description:'Copia de datos (JSON)',accept:{'application/json':['.json']}}]});await apHandlePut(h);}
         const w=await h.createWritable();await w.write(json);await w.close();
-        AP_FILE_HANDLE=h;return{ok:true,via:'file',name:h.name||AP_FILE_NAME};
+        AP_FILE_HANDLE=h;return{ok:true,via:'file',name:h.name||apNombreCopia()};
       }catch(e){
         if(e&&e.name==='AbortError')return{ok:false,cancelled:true};
         if(h&&i===0&&e&&/NotFound|InvalidState|NotAllowed|NoModificationAllowed/.test(e.name||'')){AP_FILE_HANDLE=null;h=null;continue;}
@@ -242,16 +243,16 @@ async function apSaveFile(forcePick){
   if(window.claude&&typeof window.claude.use==='function'){
     let dl=null;try{dl=await window.claude.use('downloads');}catch(e){}
     if(dl){
-      try{await dl.save({filename:AP_FILE_NAME,data:json});return{ok:true,via:'viewer',name:AP_FILE_NAME};}
+      try{await dl.save({filename:apNombreCopia(),data:json});return{ok:true,via:'viewer',name:apNombreCopia()};}
       catch(e){if(e&&(e.code==='declined'||e.code==='rate_limited'))return{ok:false,cancelled:true};return{ok:false};}
     }
   }
-  try{apDownload(json);return{ok:true,via:'download',name:AP_FILE_NAME};}catch(e){return{ok:false};}
+  try{apDownload(json);return{ok:true,via:'download',name:apNombreCopia()};}catch(e){return{ok:false};}
 }
 function apSave(ev){
   if(AP_SAVING)return;
   let okLocal=true;
-  if(apDirty()){try{localStorage.setItem(AP_LS,apState());}catch(e){}SAVED_STR=apState();SAVED_TS=apAhora();okLocal=apPersistSaved();}
+  if(apDirty()){try{localStorage.setItem(apK(AP_LS),apState());}catch(e){}SAVED_STR=apState();SAVED_TS=apAhora();okLocal=apPersistSaved();}
   updDirty();AP_SAVING=true;
   return apSaveFile(!!(ev&&ev.shiftKey)).then(r=>r,()=>({ok:false})).then(r=>{
     AP_SAVING=false;AP_FILE_PENDING=!r.ok;updDirty();
@@ -295,9 +296,9 @@ function apUndoDo(){
   try{
     S=apNorm(JSON.parse(SAVED_STR));
     if(apMigraciones()){SAVED_STR=apState();apPersistSaved();}
-    localStorage.setItem(AP_LS,apState());
+    localStorage.setItem(apK(AP_LS),apState());
   }
   catch(e){closeModal();toast('No se pudo volver al último guardado',false);return;}
-  closeModal();updDirty();goTab(TAB);toast('↩️ Cambios deshechos',true);
+  closeModal();updDirty();apSrvTrasCambio();goTab(TAB);toast('↩️ Cambios deshechos',true);
 }
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='s'){e.preventDefault();apSave(e);}});

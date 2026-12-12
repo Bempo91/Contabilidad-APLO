@@ -11,6 +11,7 @@ const AP_TABS=[
 ];
 function renderNav(){
   const nav=document.getElementById('nav');if(!nav||!S)return;
+  if(SRV.on&&!SRV.listo){nav.innerHTML='';return;}
   const sin=S.movs.filter(m=>!m.cat).length,nf=S.reglas.filter(r=>!r.serie).length;
   const chip={movs:S.movs.length?(sin?'<span class="chip warn" title="Movimientos sin clasificar">'+N(sin)+' ❓</span>':'<span class="chip">'+N(S.movs.length)+'</span>'):'',
     filtros:'<span class="chip" title="Tus filtros (además de los de serie)">'+N(nf)+'</span>',
@@ -18,6 +19,7 @@ function renderNav(){
   nav.innerHTML=AP_TABS.map(t=>`<div class="ni${TAB===t.id?' active':''}" onclick="goTab('${t.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')goTab('${t.id}')"><span class="ico">${t.ico}</span><span>${t.n}</span>${chip[t.id]||''}</div>`).join('');
 }
 function goTab(id){
+  if(SRV.on&&!SRV.listo)return;
   const t=AP_TABS.find(x=>x.id===id)||AP_TABS[0];
   TAB=t.id;
   document.getElementById('ptitle').textContent=t.n;

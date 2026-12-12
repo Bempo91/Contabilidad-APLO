@@ -17,14 +17,14 @@ function renderAjustes(){
       <td class="tn">${N(nm[k.id]||0)}</td><td class="tn mut">${N(nr[k.id]||0)}</td><td></td>
       <td class="acts-c"><button class="ico-btn" title="Borrar el concepto" onclick="apCatBorrar('${esc(k.id)}')">🗑</button></td></tr>`).join('')}`;
   }).join('');
-  c.innerHTML=`<div class="two"><div class="card"><div class="tbl-hd"><h3>🏛️ La asociación</h3></div><div class="card-bd">
+  c.innerHTML=apSrvAjustesHTML()+`<div class="two"><div class="card"><div class="tbl-hd"><h3>🏛️ La asociación</h3></div><div class="card-bd">
       <div class="fr" style="max-width:420px"><label for="aj-org">Nombre (sale en el Resumen y al imprimir)</label><input id="aj-org" value="${esc(S.org)}" onchange="apAjOrg(this.value)"></div>
       <div class="fr" style="max-width:420px"><label for="aj-nif">NIF de la asociación</label><input id="aj-nif" value="${esc(S.nif||'')}" placeholder="se lee solo de la primera factura" onchange="apAjNif(this.value)">
         <div class="hint">Al leer una factura, este NIF no se toma por el del proveedor. Si está vacío, se apunta solo con el que va junto al nombre de la asociación en la primera factura.</div></div>
       <p class="mut" style="font-size:12.5px;line-height:1.5">Cada movimiento se clasifica en un <b>concepto</b>, y cada concepto pertenece a una <b>partida</b>. El tipo (ingreso, gasto o «no cuenta») se elige en la partida. Abajo puedes cambiar los nombres, crear partidas y conceptos nuevos o mover un concepto a otra partida.</p>
     </div></div>
     <div class="card"><div class="tbl-hd"><h3>💾 Los datos</h3></div><div class="card-bd">
-      <p class="mtext" style="margin-bottom:12px">Se guardan solo en este navegador. Pulsa <b>💾 Guardar</b> de vez en cuando: descarga una copia (contabilidad_aplo_datos.json) que puedes abrir con 📂 en otro ordenador o si borras el navegador. Así también se la puedes pasar a quien te releve en la tesorería. Los PDF de las facturas no van en esta copia: descárgalos en un ZIP desde 📎 Facturas.</p>
+      <p class="mtext" style="margin-bottom:12px">${SRV.on?'Se guardan en el servidor, en la sección «<b>'+esc(apSecNombre(SRV.sec))+'</b>» (y una copia en este navegador). Aun así, pulsa <b>💾 Guardar</b>':'Se guardan solo en este navegador. Pulsa <b>💾 Guardar</b>'} de vez en cuando: descarga una copia (${esc(apNombreCopia())}) que puedes abrir con 📂 en otro ordenador o si borras el navegador. Así también se la puedes pasar a quien te releve en la tesorería. Los PDF de las facturas no van en esta copia: descárgalos en un ZIP desde 📎 Facturas.</p>
       <div class="stitle">📁 Carpeta de la tesorería</div>${apCarpetaHTML()}<div class="stitle"></div>
       <div class="factions" style="justify-content:flex-start;margin-top:0"><button class="btn" onclick="apSave()">💾 Guardar copia</button><button class="btn" onclick="document.getElementById('imp-file').click()">📂 Abrir una copia</button></div>
       <div class="stitle">Más opciones</div>
@@ -35,6 +35,7 @@ function renderAjustes(){
     <div class="tbl-wrap"><div class="tbl-hd"><h3>📚 Partidas y conceptos <span class="sub">· ${N(S.partidas.length)} partidas · ${N(S.cats.length)} conceptos</span></h3><button class="btn btn-sm" onclick="apParNueva()">➕ Nueva partida</button></div>
     <table class="cat-tbl"><thead><tr><th>Icono</th><th>Partida / concepto</th><th>Tipo / partida</th><th class="tn">Movimientos</th><th class="tn">Filtros</th><th title="Si la partida cuenta para el Modelo 347 (🧾)">347</th><th></th></tr></thead><tbody>${filas}</tbody></table>
     <div class="card-bd mut" style="font-size:12px">El orden de las partidas es el del Resumen. «No cuenta» sirve para los traspasos entre cuentas propias de la asociación: no suman ni como gasto ni como ingreso. La casilla «347» dice si los pagos y cobros de esa partida cuentan para el Modelo 347 (de entrada no cuentan las cuotas, las subvenciones y donativos ni los impuestos; confírmalo con la gestoría).</div></div>`;
+  apSrvTrasAjustes();
 }
 function apAjNif(v){
   const t=String(v||'').replace(/[\s.\-]+/g,'').toUpperCase().slice(0,15),ok=apNifValido(t);

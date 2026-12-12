@@ -27,9 +27,14 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   cada factura se puede **eliminar** (🗑).
 - **Modelo 347**: quién pasa de 3.005,06 € al año (pagos y cobros, por trimestres), con nombre y NIF de cada tercero
   y la lista preparada para copiarla y enviarla a la gestoría.
+- **Varias personas** (opcional): la app se conecta a un servidor gratuito en Europa (Supabase) y cada persona entra
+  con su correo y contraseña. Cada sección (Almaraz, Trillo) tiene sus propios datos y facturas; la tesorería general
+  decide quién ve y quién cambia cada una (tesorería de una sección, secretaría, presidencia en consulta). Lo comprueba
+  el propio servidor, no solo la app. Los cambios se guardan solos y, si dos personas cambian lo mismo a la vez, la app
+  pregunta antes de pisar nada. Se prepara una sola vez desde ⚙️ Ajustes.
 
 Es un único archivo, [`dist/contabilidad_aplo.html`](dist/contabilidad_aplo.html): se abre con doble clic en el
-navegador. Los datos se quedan en el navegador; **💾 Guardar** descarga una copia de seguridad. Con Chrome o Edge
+navegador. Sin servidor, los datos se quedan en el navegador; **💾 Guardar** descarga una copia de seguridad. Con Chrome o Edge
 puedes elegir una **carpeta de la tesorería** (en tu ordenador o en Google Drive): la app guarda allí los datos y,
 nada más adjuntarla, cada factura con su número: `Facturas/2026/Partida/2026-001 Proveedor importe.pdf`.
 

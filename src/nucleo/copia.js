@@ -2,6 +2,7 @@
 function apBackupPayload(){return{app:'contabilidad-aplo',ver:AP_VER,fecha:apAhora(),datos:S};}
 function importData(file){
   if(!file)return;
+  if(SRV.on&&(!SRV.listo||!SRV.edita)){toast('👁 Solo consulta: no puedes abrir una copia en esta sección',false);return;}
   const fr=new FileReader();
   fr.onload=()=>{
     let j;try{j=JSON.parse(fr.result);}catch(e){toast('Ese archivo no es una copia válida (no es JSON)',false);return;}

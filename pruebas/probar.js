@@ -36,10 +36,10 @@ let FALLOS=0;
 const ok=(cond,msg)=>{if(cond)console.log('    ✓ '+msg);else{FALLOS++;console.log('    ✗ '+msg);}};
 
 function preparar(){
-  if(fs.existsSync(XLSX_JS)&&fs.existsSync(PDF_JS)&&fs.existsSync(path.join(OCR_DIR,'@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz')))return;
+  if(fs.existsSync(XLSX_JS)&&fs.existsSync(PDF_JS)&&fs.existsSync(path.join(OCR_DIR,'@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz'))&&fs.existsSync(path.join(OCR_DIR,'pg')))return;
   console.log('Instalando las copias locales del lector de Excel, del de PDF y del de imágenes (solo la primera vez)…');
   if(!fs.existsSync(path.join(LIBS,'package.json')))fs.writeFileSync(path.join(LIBS,'package.json'),'{"name":"librerias-pruebas","private":true}\n');
-  execFileSync('npm',['install','--silent','xlsx@0.18.5','pdfjs-dist@3.11.174','tesseract.js@5.1.1','tesseract.js-core@5.1.1','@tesseract.js-data/spa@1.0.0'],{cwd:LIBS,stdio:'inherit'});
+  execFileSync('npm',['install','--silent','xlsx@0.18.5','pdfjs-dist@3.11.174','tesseract.js@5.1.1','tesseract.js-core@5.1.1','@tesseract.js-data/spa@1.0.0','pg@8'],{cwd:LIBS,stdio:'inherit'});
 }
 /* ── Extracto INVENTADO con el formato del «Extracto de movimientos» en PDF de Caja Almendralejo ──
    Todo es de mentira: la cuenta, los IBAN y las cantidades. [fecha, valoración, línea 1, línea 2, importe, concepto esperado] */
@@ -837,6 +837,113 @@ async function main(){
     }
     errTodos.push(...errores);await nav.close();
   }else console.log('9) Escenario «datos»: omitido (no hay pruebas/privado/extracto_aplo.pdf)');
+
+  console.log('10) Varias personas (servidor simulado: PostgreSQL + PostgREST como en Supabase; personas y datos INVENTADOS)');
+  {const html=fs.readFileSync(path.join(RAIZ,'dist','contabilidad_aplo.html'),'utf8'),sqlApp=(html.match(/const AP_SRV_SQL=`([\s\S]*?)`;/)||[])[1];
+   let srv=null;try{srv=sqlApp&&await require('./servidor_prueba.js').arrancarServidor(sqlApp);}catch(e){console.log('    ✗ el servidor de prueba no arranca: '+e.message);FALLOS++;}
+   if(!srv)console.log('    (omitido: en este ordenador no hay PostgreSQL)');
+   else{
+    ok(true,'el código para Supabase se aplica dos veces seguidas sin errores');
+    const PASS='clave-prueba-1',listo=p=>p.waitForFunction('SRV.listo&&!SRV.pend&&!SRV.subiendo',null,{timeout:20000});
+    const fila=async sec=>(await srv.sql("select version,por,jsonb_array_length(datos->'movs') n,jsonb_array_length(datos->'docs') nd from datos where seccion=$1",[sec]))[0]||null;
+    const entrar=async(p,email,registrar)=>{await p.waitForTimeout(250);await p.fill('#srv-email',email);await p.fill('#srv-pass',PASS);await p.click(registrar?'#srv-registrar':'#srv-entrar');};
+    // Tesorería general: tenía sus datos en el navegador (copia inventada con 3 facturas)
+    const A=await abrir(chromium),pa=A.pag;
+    await pa.setInputFiles('#imp-file',path.join(TMP,'copia_docs.json'));await pa.waitForTimeout(500);
+    await pa.evaluate(()=>goTab('docs'));await pa.setInputFiles('#doc-zip',path.join(TMP,'facturas.zip'));await pa.waitForFunction('document.getElementById("doc-res").innerText.includes("recuperados")',null,{timeout:20000});
+    const local=await pa.evaluate(()=>({n:S.movs.length,nd:S.docs.length}));
+    await pa.evaluate(()=>goTab('ajustes'));
+    ok(await pa.evaluate(()=>!!document.getElementById('srv-copiar-sql')),'⚙️ Ajustes explica cómo preparar el servidor y da el código para Supabase');
+    await pa.fill('#srv-url',srv.url);await pa.fill('#srv-key',srv.clave);await pa.click('#srv-conectar');
+    await pa.waitForSelector('#srv-email');
+    ok(await pa.evaluate(()=>!document.getElementById('nav').children.length),'al conectar pide entrar (sin entrar no se ve ninguna pestaña)');
+    await entrar(pa,'tesoreria@prueba.es',true);await listo(pa);
+    let v=await pa.evaluate(()=>({admin:SRV.yo.admin,sec:SRV.sec,n:S.movs.length,chip:document.getElementById('dirty-chip').textContent,secs:[...document.querySelectorAll('#srv-bar .chp')].map(b=>b.textContent)}));
+    ok(v.admin&&v.sec==='almaraz'&&v.n===0&&v.chip.includes('Guardado')&&v.secs.join()==='Almaraz,Trillo','la primera persona en crear su usuario es la tesorería general: ve Almaraz y Trillo (vacías) · '+v.chip);
+    await pa.evaluate(()=>goTab('ajustes'));await pa.click('#srv-subir-local');await pa.click('#ap-confirm-ok');
+    await pa.waitForFunction(()=>S.docs.length&&S.docs.every(d=>d.srv)&&!SRV.pend&&!SRV.subiendo,null,{timeout:20000});
+    let f=await fila('almaraz');
+    ok(f&&f.n===local.n&&f.nd===local.nd&&f.por==='tesoreria@prueba.es'&&[...srv.archivos.keys()].filter(k=>k.startsWith('facturas/almaraz/')).length===local.nd,
+      '«⬆️ Subirlos»: los '+local.n+' movimientos y las '+local.nd+' facturas (con sus PDF) de este navegador quedan en Almaraz, en el servidor');
+    ok(await pa.waitForFunction(()=>(document.getElementById('srv-miembros')||{innerText:''}).innerText.includes('tesoreria@prueba.es'),null,{timeout:5000}).then(()=>true,()=>false),'⚙️ Ajustes › Personas lista a quien tiene usuario');
+    const codigo=await pa.evaluate(()=>apSrvCodigo());
+    // Tesorería de Trillo: con el código de conexión
+    const T=await abrir(chromium),pt=T.pag;
+    await pt.evaluate(()=>goTab('ajustes'));await pt.fill('#srv-url',codigo);
+    ok(await pt.evaluate(u=>document.getElementById('srv-key').value&&document.getElementById('srv-url').value===u,srv.url),'el código de conexión rellena la dirección y la clave');
+    await pt.click('#srv-conectar');await pt.waitForSelector('#srv-email');
+    await pt.fill('#srv-email','trillo@prueba.es');await pt.fill('#srv-pass','123');await pt.click('#srv-registrar');
+    ok((await pt.innerText('#srv-msg')).includes('al menos 6'),'una contraseña corta no vale');
+    await entrar(pt,'trillo@prueba.es',true);await pt.waitForSelector('#srv-mirar');
+    ok((await pt.innerText('#content')).includes('Falta que te den acceso'),'una persona nueva no ve nada hasta que la tesorería general le da acceso');
+    await pa.evaluate(()=>goTab('ajustes'));await pa.waitForFunction(()=>(document.getElementById('srv-miembros')||{}).innerText.includes('trillo@prueba.es'));
+    const idT=(await srv.sql("select id from miembros where email='trillo@prueba.es'"))[0].id;
+    await pa.selectOption('#srv-papel-'+idT,'t_trillo');await pa.waitForTimeout(400);
+    ok(JSON.stringify((await srv.sql("select ve,edita,admin from miembros where email='trillo@prueba.es'"))[0])==='{"ve":["trillo"],"edita":["trillo"],"admin":false}','Personas: se le da el papel «Tesorería de Trillo»');
+    await pt.click('#srv-mirar');await listo(pt);
+    v=await pt.evaluate(()=>({sec:SRV.sec,n:S.movs.length,secs:document.querySelectorAll('#srv-bar button.chp').length,miembros:!!document.getElementById('srv-miembros')}));
+    ok(v.sec==='trillo'&&v.n===0&&v.secs===0&&(await pt.evaluate(()=>{goTab('ajustes');return!document.getElementById('srv-miembros');})),'Trillo entra en su sección (vacía), sin poder pasar a Almaraz ni ver las personas');
+    const dT=await srv.rest('trillo@prueba.es',PASS,'/rest/v1/datos?select=seccion'),dN=await srv.rest(null,null,'/rest/v1/datos?select=seccion');
+    const dF=await srv.rest('trillo@prueba.es',PASS,'/storage/v1/object/authenticated/facturas/'+[...srv.archivos.keys()][0].slice(9));
+    ok(JSON.stringify(dT.j)==='[]'&&dN.st>=400&&dF.st>=400,'el propio servidor se lo impide: preguntando directamente, Trillo no recibe nada de Almaraz (ni sus facturas) y sin entrar no se recibe nada');
+    const sinPermiso=await srv.rest('trillo@prueba.es',PASS,'/rest/v1/rpc/guardar',{body:JSON.stringify({p_sec:'almaraz',p_datos:{movs:[]},p_version:1})});
+    const hazteAdmin=await srv.rest('trillo@prueba.es',PASS,'/rest/v1/miembros?id=eq.'+idT,{m:'PATCH',body:JSON.stringify({admin:true}),h:{Prefer:'return=representation'}});
+    ok(sinPermiso.st===403&&(await fila('almaraz')).n===local.n&&!(await srv.sql('select admin from miembros where id=$1',[idT]))[0].admin,'ni puede guardar en Almaraz ni darse más permisos a sí misma');
+    await importar(pt,path.join(TMP,'extracto_prueba.pdf'));await pt.click('#imp-ok');await listo(pt);
+    const nT=await pt.evaluate(()=>S.movs.length);f=await fila('trillo');
+    ok(nT>20&&f&&f.n===nT&&f.version===1&&(await pt.innerText('#dirty-chip')).includes('Guardado'),'Trillo importa su extracto y se guarda solo en el servidor ('+nT+' movimientos, versión 1)');
+    await pt.evaluate(()=>goTab('docs'));await pt.setInputFiles('#doc-file',path.join(TMP,'factura_hotel.pdf'));
+    await pt.waitForFunction(()=>S.docs.length===1&&S.docs[0].srv&&!SRV.pend&&!SRV.subiendo,null,{timeout:20000});
+    for(let i=0;i<50&&!((await fila('trillo'))||{}).nd;i++)await pt.waitForTimeout(200);   // se guarda al poco (y quizá en dos veces)
+    await listo(pt);const rutaT=await pt.evaluate(()=>S.docs[0].srv);
+    ok(/^trillo\//.test(rutaT)&&srv.archivos.has('facturas/'+rutaT)&&(await fila('trillo')).nd===1,'su factura se guarda en el servidor, en la carpeta de Trillo');
+    // La tesorería general ve Trillo y su factura
+    await pa.click('#srv-sec-trillo');await listo(pa);
+    v=await pa.evaluate(async()=>{const b=await apDocArchivoGuardado(S.docs[0]);return{sec:SRV.sec,n:S.movs.length,tam:b?b.size:0};});
+    ok(v.sec==='trillo'&&v.n===nT&&v.tam>1000,'la tesorería general pasa a Trillo: ve sus '+v.n+' movimientos y abre su factura (se baja del servidor)');
+    // Conflicto: los dos cambian a la vez
+    await pa.evaluate(()=>{S.movs[0].nota='nota de la tesorería general';stor();});await listo(pa);
+    await pt.evaluate(()=>{S.movs[1].nota='nota de Trillo';stor();});
+    await pt.waitForSelector('#srv-cargar-suyos',{timeout:10000});
+    ok((await pt.innerText('#modal-body')).includes('tesoreria@prueba.es'),'si otra persona guardó antes, no se pisa: sale «⚠ Otra persona ha guardado» y dice quién');
+    await pt.click('#srv-cargar-suyos');await pt.waitForFunction(()=>SRV.listo&&/Cargados/.test(document.getElementById('toast').textContent));
+    v=await pt.evaluate(()=>({a:S.movs[0].nota,b:S.movs[1].nota||'',chip:document.getElementById('dirty-chip').textContent}));
+    ok(v.a==='nota de la tesorería general'&&!v.b&&v.chip.includes('Guardado'),'«Cargar los suyos» trae lo último del servidor'+(v.a==='nota de la tesorería general'&&!v.b?'':' '+JSON.stringify(v)));
+    // Sin conexión: espera en el navegador y se sube al volver
+    await T.pag.context().setOffline(true);
+    await pt.evaluate(()=>{S.movs[2].nota='sin conexión';stor();});
+    await pt.waitForFunction(()=>/Sin conexión/.test(document.getElementById('dirty-chip').textContent),null,{timeout:10000});
+    ok(await pt.evaluate(()=>localStorage.getItem('ap_pend@trillo')!==null&&JSON.parse(localStorage.getItem('ap_d1@trillo')).movs[2].nota==='sin conexión'),'sin conexión, el cambio espera en el navegador («⚠ Sin conexión»)');
+    await T.pag.context().setOffline(false);await pt.evaluate(()=>apSrvSubirYa());await listo(pt);
+    ok((await srv.sql("select datos->'movs'->2->>'nota' x from datos where seccion='trillo'"))[0].x==='sin conexión','y al volver la conexión se sube');
+    // Al volver a la app, quien tenía la sección abierta ve lo último
+    ok(await pa.evaluate(()=>apSrvMirar())&&await pa.evaluate(()=>S.movs[2].nota==='sin conexión'),'al volver a la app, la tesorería general ve el último cambio de Trillo');
+    // Presidencia: solo consulta
+    const P=await abrir(chromium),pp=P.pag;
+    await pp.evaluate(()=>goTab('ajustes'));await pp.fill('#srv-url',codigo);await pp.click('#srv-conectar');await pp.waitForSelector('#srv-email');
+    await entrar(pp,'presidencia@prueba.es',true);await pp.waitForSelector('#srv-mirar');
+    const idP=(await srv.sql("select id from miembros where email='presidencia@prueba.es'"))[0].id;
+    await pa.evaluate(()=>goTab('ajustes'));await pa.waitForFunction(id=>!!document.getElementById('srv-papel-'+id),idP);
+    await pa.selectOption('#srv-papel-'+idP,'consulta');await pa.waitForTimeout(400);
+    await pp.click('#srv-mirar');await listo(pp);
+    const verAntes=(await fila('almaraz')).version;
+    await pp.evaluate(()=>{S.movs[0].nota='no debería guardarse';stor();});await pp.waitForTimeout(1600);
+    v=await pp.evaluate(()=>({chip:document.getElementById('dirty-chip').textContent,toast:document.getElementById('toast').textContent,secs:document.querySelectorAll('#srv-bar button.chp').length}));
+    ok(v.secs===2&&v.chip.includes('Solo consulta')&&v.toast.includes('Solo consulta')&&(await fila('almaraz')).version===verAntes,'presidencia ve las dos secciones, pero lo que cambie no se guarda (👁 Solo consulta)');
+    // Al volver a abrir la app, sigue dentro y en la misma sección
+    await pa.reload();await pa.waitForFunction('typeof SRV!=="undefined"&&SRV.listo',null,{timeout:20000});
+    ok(await pa.evaluate(()=>SRV.sec==='trillo'&&S.movs.length>20),'al volver a abrir la app sigue dentro, en la sección que tenía abierta');
+    // Salir, contraseña mal y «Usar sin servidor»
+    await pt.evaluate(()=>apSrvSalir());await pt.waitForSelector('#srv-email');
+    await pt.fill('#srv-email','trillo@prueba.es');await pt.fill('#srv-pass','otra-clave');await pt.click('#srv-entrar');
+    await pt.waitForFunction(()=>/incorrectos/.test(document.getElementById('srv-msg').textContent));
+    ok(await pt.evaluate(()=>!S.movs.length&&!localStorage.getItem('ap_srv_ses')),'«Salir» cierra la sesión; con una contraseña equivocada no entra');
+    await pa.evaluate(()=>apSrvApagar());await pa.waitForTimeout(300);
+    ok(await pa.evaluate(n=>!SRV.on&&S.movs.length===n,local.n),'«Usar sin servidor» vuelve a los datos de este navegador, que siguen intactos');
+    ok((await srv.sql('select count(*)::int n from historial'))[0].n>=2,'el servidor guarda copias anteriores (historial)');
+    for(const x of[A,T,P]){errTodos.push(...x.errores.filter(e=>!/ERR_INTERNET_DISCONNECTED|Failed to fetch|status of 4\d\d/.test(e)));await x.nav.close();}
+    await srv.parar();
+   }}
 
   if(errTodos.length){FALLOS++;console.log('  ✗ errores de JavaScript:\n      '+errTodos.slice(0,10).join('\n      '));}
   console.log('\nRESULTADO: '+(FALLOS?'✗ HAY DIFERENCIAS O FALLOS ('+FALLOS+') (revisar arriba)':'✓ TODO CORRECTO'));

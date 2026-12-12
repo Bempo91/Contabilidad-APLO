@@ -1,1 +1,1 @@
-{"name":"librerias-pruebas","private":true,"dependencies":{"@tesseract.js-data/spa":"^1.0.0","pdfjs-dist":"^3.11.174","tesseract.js":"^5.1.1","tesseract.js-core":"^5.1.1","xlsx":"^0.18.5"}}
+{"name":"librerias-pruebas","private":true,"dependencies":{"@tesseract.js-data/spa":"^1.0.0","pdfjs-dist":"^3.11.174","pg":"^8.23.1","tesseract.js":"^5.1.1","tesseract.js-core":"^5.1.1","xlsx":"^0.18.5"}}

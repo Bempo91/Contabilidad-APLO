@@ -176,6 +176,36 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
      ↩️ Deshacer funciona) y «🧹 Liberar espacio» borra los archivos del navegador que ya no son de ninguna factura
      y, de claude.ai, solo los de facturas quitadas en ese mismo navegador (`ap_docs_quitados`), porque en otro
      ordenador puede haber otra lista.
+8. **🌐 Varias personas (servidor)** (rev15, `src/nucleo/servidor.js` + `src/nucleo/servidor_sql.js`): opcional. APLO tiene
+   dos **secciones** sindicales, Almaraz y Trillo (`AP_SECCIONES`); el usuario es tesorero de Almaraz y consolida la
+   tesorería general. Con servidor, la app se guarda en **Supabase** (gratis, proyecto en Frankfurt: la afiliación
+   sindical es dato especialmente protegido del RGPD, art. 9, y nunca va a GitHub).
+   - **Servidor**: `AP_SRV_SQL` es el código que el usuario pega en «SQL Editor» de Supabase (se puede pegar otra vez sin
+     romper nada: si lo cambias, que siga siendo así, y dile al usuario que lo vuelva a pegar). Tablas `miembros` (una
+     fila por usuario: `admin`, `ve[]`, `edita[]`; el primer usuario es admin; un usuario nuevo entra sin nada), `datos`
+     (una fila por sección con todo su `S` en jsonb y `version`) e `historial` (copia anterior, como mucho una cada 30
+     min, las 100 últimas). Se guarda con `guardar(sección, datos, versión)`: si la versión no es la última → error
+     «conflicto». Row Level Security en todo (`puede(sección, escribir)`) y en el almacén `facturas` (carpeta = sección):
+     lo que no le toca a alguien, el servidor ni se lo da.
+   - **Papeles** (`AP_PAPELES`, ⚙️ Ajustes › Personas, solo admin): Tesorería general (admin), Tesorería de Almaraz,
+     Tesorería de Trillo, Secretaría (ve las dos; `edita` actas/afiliados, aún sin usar), Presidencia / junta (consulta),
+     Sin acceso.
+   - **Cliente**: config `ap_srv` `{url,key,off}` (se pasa a otros con el código `aplo1:`+base64, `apSrvCodigo`), sesión
+     `ap_srv_ses` (GoTrue: `/auth/v1/token`, `/signup`), sección abierta `ap_srv_sec`. Con servidor, las claves del navegador
+     llevan la sección (`apK(k)` → `'ap_d1@trillo'`, también `ap_saved`, `ap_ts`…); `ap_pend@sección` = hay cambios sin
+     subir (con la versión de la que partían) y `ap_ver@sección`. Cada `stor()` → `apSrvTrasCambio` → se sube a los 1,2 s
+     (`apSrvPronto`/`apSrvSubirYa`); conflicto → ventana «Cargar los suyos» / «Subir los míos encima»; sin conexión espera
+     y lo reintenta; al volver a la pestaña mira si alguien guardó (`apSrvMirar`). Quien solo consulta puede tocar pero no
+     se sube nada (aviso y etiqueta «👁 Solo consulta»). Las facturas van a `facturas/<sección>/<huella>.<ext>` (`d.srv`;
+     también se guarda copia en IndexedDB); la carpeta del ordenador no se usa con servidor. «⬆️ Subirlos» lleva a la
+     sección lo que había en el navegador sin servidor (`apSrvSubirLocal`; `ap_srv_subido`). «Usar sin servidor»
+     (`apSrvApagar`) vuelve a lo de siempre. **Dentro de claude.ai no funciona** (`apSrvPosible`: el visor no deja conectar
+     con otros sitios): hay que abrir el archivo desde el ordenador.
+   - **Pruebas**: `pruebas/servidor_prueba.js` imita Supabase en local (PostgreSQL de `/usr/lib/postgresql`, que como root
+     se arranca con el usuario `nobody`, en `pruebas/tmp/pg`; PostgREST en `pruebas/librerias/bin/`, se descarga solo; y
+     una pasarela en Node que hace de Auth y Storage) con `pruebas/supabase_simulado.sql`. Si no hay PostgreSQL, se omiten.
+   - **Próximas fases** pedidas por el usuario: consolidado Almaraz + Trillo, censo de afiliados (cuotas por nómina y cuota
+     FELO por afiliado), calendario fiscal y gestor de actas de asambleas.
 
 Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para los meses; `fv` es la
 «Valoración» (en compras con tarjeta suele ser el día de la compra).
@@ -188,7 +218,7 @@ src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
 src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
                    filtros, terceros (Modelo 347), lector de facturas, documentos (facturas: almacén, casar con el
-                   pago, ZIP), carpeta de la tesorería, navegación,
+                   pago, ZIP), carpeta de la tesorería, servidor (varias personas) y su código SQL, navegación,
                    gráfico de columnas, datos de ejemplo, arranque
 src/pestanas/      resumen, movimientos, facturas, presupuesto, modelo347, importar/ (leer archivo, entender el
                    extracto, PDF, pestaña), filtros, ajustes
@@ -196,6 +226,7 @@ dist/contabilidad_aplo.html  la app montada (no editar a mano)
 build.py           monta la app
 mapa.py            regenera MAPA.md (qué hay en cada archivo y sus funciones)
 pruebas/probar.js  comprobaciones automáticas (ver abajo)
+pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para probar el modo servidor
 ```
 
 **Empieza siempre por `MAPA.md`** para localizar el archivo que toca. Para buscar una función:
@@ -248,7 +279,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
   (los pagos más cercanos a la fecha de la factura, en ✏️). **rev14**: sin migración; en **Brave** (`apCarEsBrave`:
   `navigator.brave`), que trae apagada la File System Access API, los avisos explican cómo encenderla
   (`brave://flags/#file-system-access-api` → Enabled → Relaunch: `apCarChrome()`), y se avisa de que la raíz de una
-  unidad («C:\», «G:\») no se puede elegir (Chromium la bloquea): una carpeta dentro.
+  unidad («C:\», «G:\») no se puede elegir (Chromium la bloquea): una carpeta dentro. **rev15**: sin migración; modo
+  servidor (ver «Varias personas» arriba).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -272,7 +304,8 @@ pruebas/probar.js  comprobaciones automáticas (ver abajo)
    apuntes a mano, extraordinarios, copia, deshacer, Ajustes, presupuesto, Modelo 347 y facturas (PDF inventados:
    pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); el lector de facturas (facturas
    inventadas con varias maquetaciones, un justificante y un extracto con «TRANSFERENCIA INT / A cuenta»); la carpeta de la tesorería
-   (simulada); la actualización desde la rev. 1; y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
+   (simulada); la actualización desde la rev. 1; varias personas con un Supabase simulado (tesorería general, Trillo y
+   presidencia: quién ve qué, conflictos, sin conexión); y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
    «HTML suelto» (IndexedDB): el almacén de claude.ai (`assets`) no se puede probar aquí.
    - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
      `node pruebas/probar.js --actualizar`; cualquier otra es un fallo que hay que arreglar.
