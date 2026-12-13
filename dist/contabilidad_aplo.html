@@ -434,7 +434,6 @@ tr.fi-ok td:nth-child(2) b{color:var(--tx2)}
 table.fi-cond{width:100%;border-collapse:collapse;font-size:13px}
 table.fi-cond td{padding:6px 8px;border-bottom:1px solid var(--bdr)}
 @media(max-width:700px){.ac-horas{grid-template-columns:1fr 1fr}#ac-censo-l{columns:1}}
-.af-cuo td:first-child{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -672,9 +671,9 @@ const AP_REGLAS_SERIE=[
      terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js),
      docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte),
      carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería),
-     dom (domicilio de la asociación), loc (localidad, para fechar actas y certificados), cargos:{pres,secr,teso} (nombres de
-     quien preside, la secretaría y la tesorería: firman actas y certificados),
-     socios:[…], cuotas:{…} (censo de afiliados y cuotas de APLO y de FELO: ver src/nucleo/afiliados.js),
+     dom (domicilio de la asociación), loc (localidad, para fechar las actas), cargos:{pres,secr,teso} (nombres de
+     quien preside, la secretaría y la tesorería: firman las actas),
+     socios:[…], cuotas:{…} (lista de afiliados y cuota de FELO: ver src/nucleo/afiliados.js),
      actas:[…] (actas de asambleas y reuniones: ver src/pestanas/actas.js),
      fisc:{'2026':{clave:{e:'hecho'|'no'|'',f,nota}}} (calendario fiscal: src/pestanas/fiscal.js), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
@@ -686,7 +685,7 @@ const AP_REGLAS_SERIE=[
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev16';const AP_DATE='12-12-2026';
+const AP_VER='rev17';const AP_DATE='13-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -836,7 +835,7 @@ function apMigraciones(){
   if(!S.mig.rev16){
     /* rev16: censo de afiliados y cuotas, actas y calendario fiscal (los campos nuevos los pone apNorm) */
     S.mig.rev16=1;hubo=true;
-    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'👥 Novedades: pestañas «Afiliados» (censo y cuotas de APLO y de FELO), «Actas» (convocatorias, actas y acuerdos) y «Fiscalidad» (calendario de impuestos y certificados para la Renta)';
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'👥 Novedades: pestañas «Afiliados» (la lista de afiliados y la cuota de FELO), «Actas» (convocatorias, actas y acuerdos) y «Fiscalidad» (calendario de impuestos)';
   }
   return hubo;
 }
@@ -1232,26 +1231,23 @@ function apTerSeparar(id,k){
   e.claves=e.claves.filter(x=>x!==k);if(!e.claves.length)S.terceros=S.terceros.filter(t=>t!==e);
   stor();goTab(TAB);apTerModal(e.claves.length?id:'k:'+k);toast('Separado: «'+apTerLbl(k)+'» vuelve a ir aparte');
 }
-/* AFILIADOS Y CUOTAS: el censo de la sección y lo que se espera cobrar (cuota de afiliado) y pagar a FELO (cuota
-   federativa por afiliado), comparado con lo que de verdad aparece en el banco.
+/* AFILIADOS: la lista de afiliados de la sección y la cuota de FELO (cuota federativa por afiliado).
+   La cuota de afiliado es la misma para todos y la empresa la descuenta en nómina y transfiere el total a la cuenta de
+   cada sección: por eso la app no guarda cuánto paga cada uno ni cómo (rev17).
    S.socios = [{id, n (nombre y apellidos), dni, num (nº de afiliado), alta (aaaa-mm-dd o '' si no se sabe), baja ('' = de
-     alta), pago ('nom' descontada en nómina · 'ban' por el banco · 'no' no paga cuota), iban (si paga por el banco: para
-     reconocer sus transferencias), email, tel, obs}]
-   S.cuotas = {aplo:[{desde:'aaaa-mm', imp: € al mes por afiliado}], felo:[{desde:'aaaa', imp: € al año por afiliado}],
-     fcuenta ('ini' afiliados a 1 de enero · 'fin' a 31 de diciembre · 'med' media del año), desf (0 · 1 = la empresa ingresa
-     las cuotas de la nómina al mes siguiente)}
+     alta), email, tel, obs}]
+   S.cuotas = {felo:[{desde:'aaaa', imp: € al año por afiliado}], fcuenta ('ini' afiliados a 1 de enero · 'fin' a 31 de
+     diciembre · 'med' media del año)}
    Un afiliado cuenta en un mes si estuvo de alta algún día de ese mes. Los nombres de los afiliados son datos especialmente
    protegidos (RGPD): solo van en S (el navegador, la copia 💾 y el servidor de la asociación), nunca en el código. */
-const AP_PAGOS={nom:'Nómina',ban:'Banco',no:'No paga'};
 function apSocioNorm(s){
   return{id:s.id||'',n:String(s.n||'').trim(),dni:String(s.dni||'').toUpperCase().replace(/[\s.\-]/g,''),num:String(s.num||'').trim(),
-    alta:s.alta||'',baja:s.baja||'',pago:AP_PAGOS[s.pago]?s.pago:'nom',iban:String(s.iban||'').toUpperCase().replace(/\s/g,''),
-    email:String(s.email||'').trim(),tel:String(s.tel||'').trim(),obs:String(s.obs||'').trim()};
+    alta:s.alta||'',baja:s.baja||'',email:String(s.email||'').trim(),tel:String(s.tel||'').trim(),obs:String(s.obs||'').trim()};
 }
 function apCuotasNorm(c){
   c=c&&typeof c==='object'?c:{};
-  const lista=(a,re)=>(Array.isArray(a)?a:[]).filter(x=>x&&re.test(String(x.desde))&&+x.imp>=0).map(x=>({desde:String(x.desde),imp:r2(x.imp)})).sort((a,b)=>a.desde<b.desde?-1:1);
-  return{aplo:lista(c.aplo,/^\d{4}-\d{2}$/),felo:lista(c.felo,/^\d{4}$/),fcuenta:['ini','fin','med'].includes(c.fcuenta)?c.fcuenta:'ini',desf:c.desf?1:0};
+  const felo=(Array.isArray(c.felo)?c.felo:[]).filter(x=>x&&/^\d{4}$/.test(String(x.desde))&&+x.imp>=0).map(x=>({desde:String(x.desde),imp:r2(x.imp)})).sort((a,b)=>a.desde<b.desde?-1:1);
+  return{felo,fcuenta:['ini','fin','med'].includes(c.fcuenta)?c.fcuenta:'ini'};
 }
 function apSocio(id){return S.socios.find(s=>s.id===id)||null;}
 /* Último día de un mes «aaaa-mm» */
@@ -1260,31 +1256,10 @@ function apFinMes(ym){const[y,m]=ym.split('-').map(Number);return ym+'-'+String(
 function apSocioActivo(s,f){return(!s.alta||s.alta<=f)&&(!s.baja||s.baja>f);}
 function apSocioEnMes(s,ym){return(!s.alta||s.alta<=apFinMes(ym))&&(!s.baja||s.baja>=ym+'-01');}
 function apSociosEn(f){return S.socios.filter(s=>apSocioActivo(s,f));}
-/* Cuota de afiliado vigente en un mes (€ al mes) y cuota FELO de un año (€ por afiliado) */
-function apCuotaMes(ym){let v=null;S.cuotas.aplo.forEach(c=>{if(c.desde<=ym)v=c.imp;});return v;}
+/* Cuota FELO de un año (€ por afiliado) */
 function apCuotaFelo(y){let v=null;S.cuotas.felo.forEach(c=>{if(c.desde<=y)v=c.imp;});return v;}
-/* Meses de alta de un afiliado en un año (los que cuentan para la cuota) */
+/* Meses de alta de un afiliado en un año */
 function apSocioMeses(s,y){return Array.from({length:12},(_,i)=>y+'-'+String(i+1).padStart(2,'0')).filter(ym=>apSocioEnMes(s,ym));}
-/* Lo que se espera cobrar en un mes, en céntimos: por nómina y por el banco */
-function apCuotaEsperada(ym){
-  const c=apCuotaMes(ym),o={nom:0,ban:0,n:0,nNom:0,nBan:0};
-  S.socios.forEach(s=>{if(!apSocioEnMes(s,ym))return;o.n++;if(s.pago==='no')return;
-    if(s.pago==='ban')o.nBan++;else o.nNom++;if(c!=null)o[s.pago==='ban'?'ban':'nom']+=cents(c);});
-  return o;
-}
-/* Cuotas recibidas en un mes (lo clasificado en la partida «Cuotas de afiliados»), en céntimos; con desf, las de la
-   nómina se cuentan en el mes anterior al del ingreso */
-function apCuotaRecibida(ym){
-  const o={nom:0,ban:0,otr:0};
-  const sig=(()=>{const[y,m]=ym.split('-').map(Number);return m===12?(y+1)+'-01':y+'-'+String(m+1).padStart(2,'0');})();
-  S.movs.forEach(m=>{
-    const c=apCat(m.cat);if(!c||c.p!=='cuotas')return;
-    const mesNom=S.cuotas.desf?sig:ym;
-    if(m.cat==='cuo_nom'){if(m.f.startsWith(mesNom))o.nom+=cents(m.imp);}
-    else if(m.f.startsWith(ym)){if(m.cat==='cuo_dir')o.ban+=cents(m.imp);else o.otr+=cents(m.imp);}
-  });
-  return o;
-}
 /* Afiliados que cuentan para la cuota de FELO de un año, según S.cuotas.fcuenta */
 function apSociosFelo(y){
   const fc=S.cuotas.fcuenta;
@@ -1302,43 +1277,9 @@ function apFeloDe(socios,cuotas,y){
 }
 /* Pagado a FELO en un año (concepto «Cuota de la federación»), en céntimos (positivo) */
 function apFeloPagada(y){return-S.movs.filter(m=>m.cat==='fed_cuo'&&m.f.startsWith(y)).reduce((a,m)=>a+cents(m.imp),0);}
-const AP_NOMBRE_NO=new Set(['DE','DEL','LA','LAS','LOS','Y','EL','D','DA','DO','DONA','DON','SR','SRA']);
-function apNombrePalabras(n){return norm(n).split(' ').filter(w=>w.length>1&&!AP_NOMBRE_NO.has(w));}
-/* Ingresos del banco que son de un afiliado: por su IBAN o porque traen su nombre (al menos nombre y un apellido) */
-function apSocioDeMov(m,idx){
-  if(!(m.imp>0)||m.src==='mano')return null;
-  idx=idx||apSociosIndice();
-  const a=apTerceroAuto(m);if(a&&idx.iban.has(a.k))return idx.iban.get(a.k);
-  const t=' '+norm([m.con,m.mov,m.obs].filter(Boolean).join(' '))+' ';
-  for(const x of idx.nom){if(x.ws.filter(w=>t.includes(' '+w+' ')).length>=x.min)return x.s;}
-  return null;
-}
-function apSociosIndice(){
-  const iban=new Map(),nom=[];
-  S.socios.forEach(s=>{
-    if(s.iban)iban.set(s.iban,s);
-    const ws=apNombrePalabras(s.n);if(ws.length>=2)nom.push({s,ws,min:Math.min(3,ws.length)});
-  });
-  nom.sort((a,b)=>b.ws.length-a.ws.length);
-  return{iban,nom};
-}
-/* Movimientos de cada afiliado (Map id → [movs]) en un año ('' = todos) */
-function apSociosMovs(y){
-  const idx=apSociosIndice(),out=new Map();
-  if(!idx.iban.size&&!idx.nom.length)return out;
-  S.movs.forEach(m=>{if(y&&!m.f.startsWith(y))return;const s=apSocioDeMov(m,idx);if(s){if(!out.has(s.id))out.set(s.id,[]);out.get(s.id).push(m);}});
-  return out;
-}
-/* Cuota de un año para el certificado de la Renta: lo que pagó por el banco (si paga así y hay ingresos suyos) o los
-   meses de alta por la cuota de cada mes. Devuelve {c (céntimos), meses, por: 'banco' | 'cuota'} */
-function apSocioCuotaAnio(s,y,movs){
-  if(s.pago==='no')return{c:0,meses:0,por:'no'};
-  const meses=apSocioMeses(s,y);
-  if(s.pago==='ban'&&movs&&movs.length)return{c:movs.reduce((a,m)=>a+cents(m.imp),0),meses:meses.length,por:'banco'};
-  return{c:meses.reduce((a,ym)=>a+cents(apCuotaMes(ym)||0),0),meses:meses.length,por:'cuota'};
-}
 /* ── Importar la lista de afiliados de un Excel o CSV ──
-   La cabecera se busca por nombre (Nombre, Apellidos, DNI, Nº, Alta, Baja, Correo, Teléfono, Pago, IBAN, Observaciones). */
+   La cabecera se busca por nombre (Nombre, Apellidos, DNI, Nº, Alta, Baja, Correo, Teléfono, Observaciones). Lo demás que
+   traiga la lista (forma de pago, cuenta, cuota…) no se guarda. */
 const AP_SOC_COLS=[
   ['n',/^(NOMBRE Y APELLIDOS|APELLIDOS Y NOMBRE|NOMBRE APELLIDOS|APELLIDOS NOMBRE|NOMBRE COMPLETO|AFILIADO|AFILIADA|AFILIADO A|NOMBRE)$/],
   ['ap',/^(APELLIDOS|PRIMER APELLIDO|APELLIDO|APELLIDO 1|APELLIDO1)$/],
@@ -1349,8 +1290,6 @@ const AP_SOC_COLS=[
   ['baja',/^(BAJA|FECHA BAJA|FECHA DE BAJA|F BAJA)$/],
   ['email',/^(EMAIL|E MAIL|CORREO|CORREO ELECTRONICO|MAIL)$/],
   ['tel',/^(TELEFONO|MOVIL|TLF|TFNO|TEL|TELEFONO MOVIL)$/],
-  ['pago',/^(PAGO|FORMA DE PAGO|FORMA PAGO|COBRO|MODO DE PAGO|CUOTA)$/],
-  ['iban',/^(IBAN|CUENTA|N CUENTA|NUMERO DE CUENTA|CUENTA BANCARIA)$/],
   ['obs',/^(OBSERVACIONES|NOTAS|NOTA|COMENTARIOS)$/]];
 function apSocCabecera(filas){
   for(let i=0;i<Math.min(filas.length,20);i++){
@@ -1371,10 +1310,8 @@ function apSocParsear(filas){
     if(/^([^,]+),\s*(.+)$/.test(n))n=n.replace(/^([^,]+),\s*(.+)$/,'$2 $1');   // «Apellidos, Nombre» → «Nombre Apellidos»
     if(!n||!/[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(n))continue;
     const fv=v=>{if(v==null||v==='')return'';return apFecha(typeof v==='number'?v:String(v))||'';};
-    const pv=norm(cel(r,'pago'));
     out.push(apSocioNorm({n,dni:cel(r,'dni'),num:cel(r,'num'),alta:fv(M.alta!=null?r[M.alta]:''),baja:fv(M.baja!=null?r[M.baja]:''),
-      email:cel(r,'email'),tel:cel(r,'tel'),iban:apIban(cel(r,'iban'))||'',obs:cel(r,'obs'),
-      pago:/NOMINA/.test(pv)?'nom':/BANC|TRANSF|DOMICIL|RECIBO|CUENTA/.test(pv)?'ban':/^(NO|EXENT|SIN)/.test(pv)?'no':'nom'}));
+      email:cel(r,'email'),tel:cel(r,'tel'),obs:cel(r,'obs')}));
   }
   return{lista:out,cols:Object.keys(M)};
 }
@@ -4289,9 +4226,11 @@ async function apCopiar347(){
     <p class="mtext" style="margin-bottom:10px">No he podido copiarla sola: selecciónala (Ctrl+A) y cópiala (Ctrl+C).</p><div class="fr"><textarea id="t347" rows="10" readonly>${esc(txt)}</textarea></div>`);
     const t=document.getElementById('t347');if(t){t.focus();t.select();}}
 }
-/* AFILIADOS: el censo de la sección (alta, baja, forma de pago…) y las cuotas: lo que se espera cobrar de los afiliados y
-   pagar a FELO, mes a mes y año a año, comparado con lo que dice el banco. Cálculos en src/nucleo/afiliados.js. */
-let AF={v:'censo',q:'',est:'alta',pago:'',y:null};
+/* AFILIADOS: la lista de afiliados de la sección (alta, baja y datos de contacto) y la cuota de FELO por afiliado.
+   No dice cuánto aporta cada afiliado: la cuota es la misma para todos y la empresa la descuenta en nómina y transfiere el
+   total a la cuenta de cada sección (lo que llega se ve en el Resumen, partida «Cuotas de afiliados»).
+   Cálculos en src/nucleo/afiliados.js. */
+let AF={q:'',est:'alta'};
 let AF_IMP=null;   // lista leída de un Excel, pendiente de confirmar
 /* ¿Puede cambiar esta parte quien ha entrado? Sin servidor, siempre; con servidor, según su papel */
 function apPuedeCambiar(parte){return!SRV.on||!!SRV.edita||(SRV.partes||[]).includes(parte);}
@@ -4299,113 +4238,79 @@ function apAvisoSoloVer(parte){return apPuedeCambiar(parte)?'':'<div class="note
 function apAfAnios(){const h=apHoy().slice(0,4);return[...new Set([...apAnios(),h])].sort().reverse();}
 function renderAfiliados(){
   const c=document.getElementById('content');
-  if(!AF.y||!apAfAnios().includes(AF.y))AF.y=apHoy().slice(0,4);
-  const vista=`<div class="chips" role="group" aria-label="Vista"><button class="chp${AF.v==='censo'?' on':''}" id="af-v-censo" onclick="AF.v='censo';renderAfiliados()">👥 Censo</button><button class="chp${AF.v==='cuotas'?' on':''}" id="af-v-cuotas" onclick="AF.v='cuotas';renderAfiliados()">💶 Cuotas de APLO y FELO</button></div>`;
-  c.innerHTML=apBannerEjemplo()+apAvisoSoloVer('socios')+(AF.v==='cuotas'?apAfCuotasHTML(vista):apAfCensoHTML(vista))+'<div id="af-aplo"></div>';
-  if(AF.v!=='cuotas')apAfTablaPintar();
+  c.innerHTML=apBannerEjemplo()+apAvisoSoloVer('socios')+apAfListaHTML()+'<div id="af-aplo"></div>';
+  apAfTablaPintar();
   apAfAploRellenar();
 }
-/* ── Censo ── */
-function apAfCensoHTML(vista){
-  const hoy=apHoy(),y=hoy.slice(0,4),act=apSociosEn(hoy),cu=apCuotaMes(hoy.slice(0,7)),cf=apCuotaFelo(y);
+function apAfListaHTML(){
+  const hoy=apHoy(),y=hoy.slice(0,4),act=apSociosEn(hoy),cf=apCuotaFelo(y),fe=apFeloEsperada(y),fp=apFeloPagada(y);
   const altas=S.socios.filter(s=>s.alta&&s.alta.startsWith(y)).length,bajas=S.socios.filter(s=>s.baja&&s.baja.startsWith(y)).length;
-  const porPago=k=>act.filter(s=>s.pago===k).length;
-  const sinCla=apAfSinClasificar();
-  return`<div class="frow">${vista}<span class="sp"></span>
+  return`<div class="frow"><span class="sp"></span>
       <button class="btn btn-sm bp-btn" id="af-nuevo" onclick="apSocioModal('')">➕ Nuevo afiliado</button>
-      <button class="btn btn-sm" onclick="document.getElementById('af-file').click()" title="Una hoja de Excel o un CSV con una columna «Nombre» (y, si las tiene, Apellidos, DNI, Nº, Alta, Baja, Correo, Teléfono, Pago, IBAN)">📥 Importar lista</button>
+      <button class="btn btn-sm" onclick="document.getElementById('af-file').click()" title="Una hoja de Excel o un CSV con una columna «Nombre» (y, si las tiene, Apellidos, DNI, Nº, Alta, Baja, Correo, Teléfono)">📥 Importar lista</button>
       <input type="file" id="af-file" accept=".xlsx,.xls,.csv,.txt,.html,.htm" hidden onchange="apAfImportar(this.files[0]);this.value=''">
       ${S.socios.length?`<button class="btn btn-sm" onclick="apAfCopiar()" title="Para pegarla en una hoja de cálculo">📋 Copiar la lista</button><button class="btn btn-sm no-print" onclick="apAfImprimir()">🖨️ Imprimir</button>`:''}</div>
-    ${S.socios.length?'':`<div class="note">👥 Aquí va el <b>censo de afiliados</b> de la sección: quién está de alta, desde cuándo y cómo paga la cuota. Con él la app calcula las cuotas que deberían llegar cada mes y la cuota de <b>FELO</b> por afiliado, y reconoce en el banco las transferencias de cada afiliado (por su nombre o su IBAN). Puedes añadirlos uno a uno o <b>importar la lista</b> desde un Excel. Los nombres son datos protegidos: solo se guardan en este navegador, en tu copia 💾 y, si usáis servidor, en el de la asociación.</div>`}
+    ${S.socios.length?'':`<div class="note">👥 Aquí va la <b>lista de afiliados</b> de la sección: quién está de alta y desde cuándo. Sirve para saber cuántos sois, para elegir los asistentes de las 📜 Actas y para la cuota de <b>FELO</b> (que se paga por afiliado). Puedes añadirlos uno a uno o <b>importar la lista</b> desde un Excel. Los nombres son datos protegidos: solo se guardan en este navegador, en tu copia 💾 y, si usáis servidor, en el de la asociación.</div>`}
     <div class="kpi-grid">
-      <div class="kpi"><div class="kpi-label">De alta hoy</div><div class="kpi-val" id="af-n-alta">${N(act.length)}</div><div class="kpi-sub">${N(porPago('nom'))} por nómina · ${N(porPago('ban'))} por el banco${porPago('no')?' · '+N(porPago('no'))+' sin cuota':''}</div></div>
-      <div class="kpi"><div class="kpi-label">Altas y bajas en ${y}</div><div class="kpi-val">+${N(altas)} / −${N(bajas)}</div><div class="kpi-sub">${N(S.socios.length)} en la lista (con las bajas)</div></div>
-      <div class="kpi clk" onclick="AF.v='cuotas';renderAfiliados()"><div class="kpi-label">Cuota de afiliado</div><div class="kpi-val">${cu==null?'—':E(cu)}</div><div class="kpi-sub">${cu==null?'pon su importe en «Cuotas»':'al mes · '+E(cu*porPago('nom')+cu*porPago('ban'))+' al mes entre todos'}</div></div>
-      <div class="kpi clk" onclick="AF.v='cuotas';renderAfiliados()"><div class="kpi-label">Cuota de FELO</div><div class="kpi-val">${cf==null?'—':E(cf)}</div><div class="kpi-sub">${cf==null?'pon su importe en «Cuotas»':'por afiliado y año · '+E(apFeloEsperada(y)/100)+' en '+y}</div></div>
+      <div class="kpi"><div class="kpi-label">De alta hoy</div><div class="kpi-val" id="af-n-alta">${N(act.length)}</div><div class="kpi-sub">${N(S.socios.length)} en la lista (con las bajas)</div></div>
+      <div class="kpi"><div class="kpi-label">Altas y bajas en ${y}</div><div class="kpi-val">+${N(altas)} / −${N(bajas)}</div></div>
+      <div class="kpi clk" id="af-felo-kpi" onclick="apAfFeloModal()" title="Importe de la cuota de FELO y lo pagado cada año"><div class="kpi-label">Cuota de FELO ${y}</div><div class="kpi-val" id="af-felo">${fe==null?'—':E(fe/100)}</div><div class="kpi-sub">${cf==null?'pulsa para poner su importe':apNumAfi(apSociosFelo(y))+' afiliados × '+E(cf)+' · pagado '+E(fp/100)}</div></div>
     </div>
-    ${sinCla.length?`<div class="note warn">💡 <b>${N(sinCla.length)}</b> ${sinCla.length===1?'ingreso sin clasificar es':'ingresos sin clasificar son'} de afiliados (por su nombre o su IBAN): ${esc(sinCla.slice(0,3).map(([m,s])=>s.n+' '+E(m.imp)).join(' · '))}${sinCla.length>3?'…':''}<div class="acts"><button class="btn btn-sm bp-btn" id="af-clasificar" onclick="apAfClasificar()">✋ Ponerlos en «Cuotas pagadas directamente»</button></div></div>`:''}
-    ${S.socios.length?`<div class="tbl-wrap"><div class="tbl-hd"><h3>Censo de afiliados</h3>
-      <div class="frow" style="margin:0"><input id="af-q" class="grow" style="min-width:200px" placeholder="🔎 Buscar nombre, DNI, nº…" value="${esc(AF.q)}" oninput="AF.q=this.value;apAfTablaPintar()" aria-label="Buscar en el censo">
-      <select id="af-est" onchange="AF.est=this.value;apAfTablaPintar()" aria-label="Estado"><option value="alta"${AF.est==='alta'?' selected':''}>De alta</option><option value="baja"${AF.est==='baja'?' selected':''}>De baja</option><option value=""${!AF.est?' selected':''}>Todos</option></select>
-      <select id="af-pago" onchange="AF.pago=this.value;apAfTablaPintar()" aria-label="Forma de pago"><option value="">Cualquier pago</option>${Object.entries(AP_PAGOS).map(([k,v])=>`<option value="${k}"${AF.pago===k?' selected':''}>${v}</option>`).join('')}</select></div></div>
+    ${S.socios.length?`<div class="tbl-wrap"><div class="tbl-hd"><h3>Afiliados</h3>
+      <div class="frow" style="margin:0"><input id="af-q" class="grow" style="min-width:200px" placeholder="🔎 Buscar nombre, DNI, nº…" value="${esc(AF.q)}" oninput="AF.q=this.value;apAfTablaPintar()" aria-label="Buscar afiliados">
+      <select id="af-est" onchange="AF.est=this.value;apAfTablaPintar()" aria-label="Estado"><option value="alta"${AF.est==='alta'?' selected':''}>De alta</option><option value="baja"${AF.est==='baja'?' selected':''}>De baja</option><option value=""${!AF.est?' selected':''}>Todos</option></select></div></div>
       <div id="af-tabla"></div></div>
-      <p class="mut" style="font-size:12px">«Por el banco» son los ingresos de ${y} que traen el nombre del afiliado (al menos nombre y un apellido) o vienen de su IBAN. Para dar de baja a alguien, pon la fecha de baja en ✏️: así sigue contando en los meses en que estuvo de alta.</p>`:''}`;
+      <p class="mut" style="font-size:12px">Para dar de baja a alguien, pon la fecha de baja en ✏️: así sigue contando en los meses en que estuvo de alta (para FELO y para las actas de entonces).</p>`:''}`;
 }
 function apAfFiltrados(){
   const hoy=apHoy(),q=norm(AF.q);
   return S.socios.filter(s=>{
     if(AF.est==='alta'&&!apSocioActivo(s,hoy))return false;
     if(AF.est==='baja'&&apSocioActivo(s,hoy))return false;
-    if(AF.pago&&s.pago!==AF.pago)return false;
-    if(q&&!norm([s.n,s.dni,s.num,s.email,s.obs].join(' ')).includes(q))return false;
+    if(q&&!norm([s.n,s.dni,s.num,s.email,s.tel,s.obs].join(' ')).includes(q))return false;
     return true;
   }).sort((a,b)=>a.n.localeCompare(b.n,'es'));
 }
 function apAfTablaPintar(){
   const el=document.getElementById('af-tabla');if(!el)return;
-  const y=apHoy().slice(0,4),lista=apAfFiltrados(),mv=apSociosMovs(y),hoy=apHoy();
+  const lista=apAfFiltrados(),hoy=apHoy();
   if(!lista.length){el.innerHTML='<p class="mut" style="padding:14px 16px">Ningún afiliado con ese filtro.</p>';return;}
-  el.innerHTML=`<table class="af-tbl"><thead><tr><th>Nº</th><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th><th>Pago</th><th class="tn">Por el banco ${y}</th><th></th></tr></thead><tbody>${lista.map(s=>{
-    const ms=mv.get(s.id)||[],t=ms.reduce((a,m)=>a+cents(m.imp),0),baja=!apSocioActivo(s,hoy);
+  el.innerHTML=`<table class="af-tbl"><thead><tr><th>Nº</th><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th><th>Correo</th><th>Teléfono</th><th></th></tr></thead><tbody>${lista.map(s=>{
+    const baja=!apSocioActivo(s,hoy);
     return`<tr class="${baja?'af-baja':''}"><td class="mono">${esc(s.num)}</td><td>${esc(s.n)}${s.obs?` <span class="mut" title="${esc(s.obs)}">📝</span>`:''}</td><td class="mono">${esc(s.dni)}</td>
-      <td>${s.alta?FD(s.alta):'<span class="mut">—</span>'}</td><td>${s.baja?FD(s.baja):''}</td><td>${AP_PAGOS[s.pago]}</td>
-      <td class="tn">${ms.length?`<button class="lnk" onclick="apAfVerMovs('${esc(s.id)}')">${E(t/100)} · ${N(ms.length)}</button>`:'<span class="mut">—</span>'}</td>
+      <td>${s.alta?FD(s.alta):'<span class="mut">—</span>'}</td><td>${s.baja?FD(s.baja):''}</td><td>${esc(s.email)}</td><td>${esc(s.tel)}</td>
       <td><button class="ico-btn" title="Editar" aria-label="Editar a ${esc(s.n)}" onclick="apSocioModal('${esc(s.id)}')">✏️</button></td></tr>`;}).join('')}</tbody>
     <tfoot><tr><td colspan="8">${N(lista.length)} ${lista.length===1?'afiliado':'afiliados'}</td></tr></tfoot></table>`;
-}
-/* Ingresos sin clasificar que son de un afiliado: [[mov, socio]] */
-function apAfSinClasificar(){
-  if(!S.socios.length)return[];
-  const idx=apSociosIndice(),out=[];
-  S.movs.forEach(m=>{if(m.cat||m.man)return;const s=apSocioDeMov(m,idx);if(s)out.push([m,s]);});
-  return out;
-}
-function apAfClasificar(){
-  const l=apAfSinClasificar();if(!l.length)return;
-  l.forEach(([m])=>{m.cat='cuo_dir';m.man=1;m.reg='';});
-  stor();renderAfiliados();toast('✋ '+N(l.length)+(l.length===1?' ingreso puesto':' ingresos puestos')+' en «Cuotas pagadas directamente»');
-}
-function apAfVerMovs(id){
-  const s=apSocio(id);if(!s)return;
-  const ms=(apSociosMovs('').get(id)||[]).sort(apCrono).reverse();
-  openModal(`<div class="mtitle">👤 ${esc(s.n)}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
-    <p class="mtext">Ingresos del banco que son suyos (traen su nombre${s.iban?' o vienen de su IBAN':''}):</p>
-    <table><thead><tr><th>Fecha</th><th>Descripción</th><th>Concepto</th><th class="tn">Importe</th></tr></thead><tbody>${ms.map(m=>`<tr><td>${FD(m.f)}</td><td>${esc(apDes(m))}</td><td>${esc(apCatLbl(m.cat))}</td><td class="tn">${E(m.imp)}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td colspan="3">${N(ms.length)} ingresos</td><td class="tn">${E(ms.reduce((a,m)=>a+cents(m.imp),0)/100)}</td></tr></tfoot></table>
-    <div class="factions"><button class="btn" onclick="closeModal()">Cerrar</button></div>`);
 }
 /* Ventana de un afiliado (id '' = nuevo) */
 function apSocioModal(id){
   const s=id?apSocio(id):apSocioNorm({alta:apHoy()});if(!s)return;
   openModal(`<div class="mtitle">${id?'✏️ Afiliado':'➕ Nuevo afiliado'}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
     <div class="fr"><label for="so-n">Nombre y apellidos</label><input id="so-n" value="${esc(s.n)}" autofocus></div>
-    <div class="fgrid g3"><div class="fr"><label for="so-dni">DNI / NIE</label><input id="so-dni" value="${esc(s.dni)}"></div>
-      <div class="fr"><label for="so-num">Nº de afiliado</label><input id="so-num" value="${esc(s.num)}"></div>
-      <div class="fr"><label for="so-pago">Paga la cuota</label><select id="so-pago">${Object.entries(AP_PAGOS).map(([k,v])=>`<option value="${k}"${s.pago===k?' selected':''}>${k==='nom'?'Descontada en nómina':k==='ban'?'Por el banco (transferencia o recibo)':'No paga cuota'}</option>`).join('')}</select></div></div>
+    <div class="fgrid"><div class="fr"><label for="so-dni">DNI / NIE</label><input id="so-dni" value="${esc(s.dni)}"></div>
+      <div class="fr"><label for="so-num">Nº de afiliado</label><input id="so-num" value="${esc(s.num)}"></div></div>
     <div class="fgrid"><div class="fr"><label for="so-alta">Fecha de alta</label><input id="so-alta" type="date" value="${esc(s.alta)}"></div>
       <div class="fr"><label for="so-baja">Fecha de baja</label><input id="so-baja" type="date" value="${esc(s.baja)}"><div class="hint">Vacía mientras siga de alta.</div></div></div>
     <div class="fgrid"><div class="fr"><label for="so-email">Correo</label><input id="so-email" type="email" value="${esc(s.email)}"></div>
       <div class="fr"><label for="so-tel">Teléfono</label><input id="so-tel" value="${esc(s.tel)}"></div></div>
-    <div class="fr"><label for="so-iban">IBAN desde el que paga (si paga por el banco)</label><input id="so-iban" value="${esc(s.iban?apIbanFmt(s.iban):'')}" placeholder="ES00 0000 0000 0000 0000 0000"><div class="hint">Con él la app reconoce sus transferencias aunque no lleven su nombre.</div></div>
     <div class="fr"><label for="so-obs">Observaciones</label><input id="so-obs" value="${esc(s.obs)}"></div>
     <div class="factions">${id?`<button class="btn bd-btn izq" onclick="apSocioBorrar('${esc(id)}')" title="Quitarlo de la lista (si se ha dado de baja, mejor pon la fecha de baja)">🗑 Borrar</button>`:''}<button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="so-ok" onclick="apSocioGuardar('${esc(id)}')">Guardar</button></div>`);
 }
 function apSocioGuardar(id){
   const g=k=>document.getElementById('so-'+k).value;
-  const s=apSocioNorm({id:id||apIdUnico('so'),n:g('n'),dni:g('dni'),num:g('num'),alta:g('alta'),baja:g('baja'),pago:g('pago'),iban:apIban(g('iban'))||g('iban').replace(/\s/g,''),email:g('email'),tel:g('tel'),obs:g('obs')});
+  const s=apSocioNorm({id:id||apIdUnico('so'),n:g('n'),dni:g('dni'),num:g('num'),alta:g('alta'),baja:g('baja'),email:g('email'),tel:g('tel'),obs:g('obs')});
   if(!s.n){toast('Escribe el nombre y los apellidos',false);return;}
   if(s.baja&&s.alta&&s.baja<s.alta){toast('La fecha de baja es anterior a la de alta',false);return;}
-  if(s.iban&&!/^ES\d{22}$/.test(s.iban)){toast('El IBAN no parece completo: ES y 22 números',false);return;}
   const otro=S.socios.find(x=>x.id!==s.id&&apSocioIgual(x,s));
   if(otro&&!AF_REP){AF_REP=1;toast('⚠ Ya hay un afiliado '+(s.dni&&otro.dni===s.dni?'con ese DNI':'con ese nombre')+': '+otro.n+'. Pulsa «Guardar» otra vez si es otra persona.',false,7000);return;}
   AF_REP=0;
   const i=S.socios.findIndex(x=>x.id===s.id);if(i>=0)S.socios[i]=s;else S.socios.push(s);
-  closeModal();stor();renderAfiliados();toast(i>=0?'✓ Guardado':'➕ '+s.n+' añadido al censo');
+  closeModal();stor();renderAfiliados();toast(i>=0?'✓ Guardado':'➕ '+s.n+' añadido a la lista');
 }
 let AF_REP=0;
 function apSocioBorrar(id){
   const s=apSocio(id);if(!s)return;
-  apConfirm('🗑 Borrar del censo','Se quita a <b>'+esc(s.n)+'</b> de la lista. Si se ha dado de baja, es mejor poner su <b>fecha de baja</b>: así sigue contando en las cuotas de los meses en que estuvo de alta.','Borrar',()=>{S.socios=S.socios.filter(x=>x.id!==id);stor();renderAfiliados();toast('🗑 Borrado del censo');},true);
+  apConfirm('🗑 Borrar de la lista','Se quita a <b>'+esc(s.n)+'</b> de la lista. Si se ha dado de baja, es mejor poner su <b>fecha de baja</b>: así sigue contando en los meses en que estuvo de alta.','Borrar',()=>{S.socios=S.socios.filter(x=>x.id!==id);stor();renderAfiliados();toast('🗑 Borrado de la lista');},true);
 }
 /* Importar la lista de un Excel o CSV */
 async function apAfImportar(f){
@@ -4417,79 +4322,57 @@ async function apAfImportar(f){
   const nuevos=[],ya=[];
   p.lista.forEach(s=>{const e=S.socios.find(x=>apSocioIgual(x,s))||nuevos.find(x=>apSocioIgual(x,s));if(e){if(S.socios.includes(e))ya.push([e,s]);}else nuevos.push(s);});
   AF_IMP={nuevos,ya};
-  const nombres={n:'nombre',ap:'apellidos',ap2:'2º apellido',dni:'DNI',num:'nº',alta:'alta',baja:'baja',email:'correo',tel:'teléfono',pago:'pago',iban:'IBAN',obs:'observaciones'};
+  const nombres={n:'nombre',ap:'apellidos',ap2:'2º apellido',dni:'DNI',num:'nº',alta:'alta',baja:'baja',email:'correo',tel:'teléfono',obs:'observaciones'};
   openModal(`<div class="mtitle">📥 Importar la lista de afiliados<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
     <p class="mtext">He leído <b>${N(p.lista.length)}</b> afiliados de «${esc(f.name)}» (columnas: ${esc(p.cols.map(k=>nombres[k]).join(', '))}).<br>
-    <b>${N(nuevos.length)}</b> nuevos${ya.length?` · <b>${N(ya.length)}</b> ya estaban en el censo (mismo DNI o nombre): se completan solo los datos que les falten`:''}.</p>
-    ${nuevos.length?`<table style="margin-top:10px"><thead><tr><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th><th>Pago</th></tr></thead><tbody>${nuevos.slice(0,8).map(s=>`<tr><td>${esc(s.n)}</td><td>${esc(s.dni)}</td><td>${s.alta?FD(s.alta):''}</td><td>${s.baja?FD(s.baja):''}</td><td>${AP_PAGOS[s.pago]}</td></tr>`).join('')}</tbody></table>${nuevos.length>8?`<p class="mut" style="font-size:12px">… y ${N(nuevos.length-8)} más.</p>`:''}`:''}
+    <b>${N(nuevos.length)}</b> nuevos${ya.length?` · <b>${N(ya.length)}</b> ya estaban en la lista (mismo DNI o nombre): se completan solo los datos que les falten`:''}.</p>
+    ${nuevos.length?`<table style="margin-top:10px"><thead><tr><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th></tr></thead><tbody>${nuevos.slice(0,8).map(s=>`<tr><td>${esc(s.n)}</td><td>${esc(s.dni)}</td><td>${s.alta?FD(s.alta):''}</td><td>${s.baja?FD(s.baja):''}</td></tr>`).join('')}</tbody></table>${nuevos.length>8?`<p class="mut" style="font-size:12px">… y ${N(nuevos.length-8)} más.</p>`:''}`:''}
     ${p.cols.includes('alta')?'':'<p class="mtext" style="margin-top:8px">⚠ La lista no trae la fecha de alta: cuentan como de alta desde siempre (puedes ponerla luego en ✏️).</p>'}
     <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="af-imp-ok" onclick="apAfImportarOk()"${nuevos.length||ya.length?'':' disabled'}>✅ Añadir ${N(nuevos.length)}${ya.length?' y completar '+N(ya.length):''}</button></div>`);
 }
 function apAfImportarOk(){
   if(!AF_IMP)return;
   let comp=0;
-  AF_IMP.ya.forEach(([e,s])=>{let c=0;['dni','num','alta','baja','email','tel','iban','obs'].forEach(k=>{if(!e[k]&&s[k]){e[k]=s[k];c=1;}});comp+=c;});
+  AF_IMP.ya.forEach(([e,s])=>{let c=0;['dni','num','alta','baja','email','tel','obs'].forEach(k=>{if(!e[k]&&s[k]){e[k]=s[k];c=1;}});comp+=c;});
   AF_IMP.nuevos.forEach(s=>{s.id=apIdUnico('so');S.socios.push(s);});
   const n=AF_IMP.nuevos.length;AF_IMP=null;
-  closeModal();AF.v='censo';stor();renderAfiliados();toast('📥 '+N(n)+' afiliados añadidos'+(comp?' · '+N(comp)+' completados':''));
+  closeModal();stor();renderAfiliados();toast('📥 '+N(n)+' afiliados añadidos'+(comp?' · '+N(comp)+' completados':''));
 }
 function apAfCopiar(){
-  const filas=[['Nº','Nombre','DNI','Alta','Baja','Pago','IBAN','Correo','Teléfono','Observaciones'].join('\t'),...apAfFiltrados().map(s=>[s.num,s.n,s.dni,FD(s.alta),FD(s.baja),AP_PAGOS[s.pago],s.iban,s.email,s.tel,s.obs].join('\t'))];
+  const filas=[['Nº','Nombre','DNI','Alta','Baja','Correo','Teléfono','Observaciones'].join('\t'),...apAfFiltrados().map(s=>[s.num,s.n,s.dni,FD(s.alta),FD(s.baja),s.email,s.tel,s.obs].join('\t'))];
   apSrvCopiar(filas.join('\n'),'📋 Lista copiada: pégala en una hoja de cálculo');
 }
 function apAfImprimir(){
-  const l=apAfFiltrados(),t=(S.org||'APLO')+(SRV.on&&SRV.sec?' '+apSecNombre(SRV.sec):'')+' · Censo de afiliados a '+FD(apHoy());
-  apImprimirDoc(t,`<h1>${esc(t)}</h1><table><thead><tr><th>Nº</th><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th><th>Pago</th></tr></thead><tbody>${l.map(s=>`<tr><td>${esc(s.num)}</td><td>${esc(s.n)}</td><td>${esc(s.dni)}</td><td>${FD(s.alta)}</td><td>${FD(s.baja)}</td><td>${AP_PAGOS[s.pago]}</td></tr>`).join('')}</tbody></table><p>${N(l.length)} afiliados.</p>`);
+  const l=apAfFiltrados(),t=(S.org||'APLO')+(SRV.on&&SRV.sec?' '+apSecNombre(SRV.sec):'')+' · Afiliados a '+FD(apHoy());
+  apImprimirDoc(t,`<h1>${esc(t)}</h1><table><thead><tr><th>Nº</th><th>Nombre</th><th>DNI</th><th>Alta</th><th>Baja</th></tr></thead><tbody>${l.map(s=>`<tr><td>${esc(s.num)}</td><td>${esc(s.n)}</td><td>${esc(s.dni)}</td><td>${FD(s.alta)}</td><td>${FD(s.baja)}</td></tr>`).join('')}</tbody></table><p>${N(l.length)} afiliados.</p>`);
 }
-/* ── Cuotas ── */
-function apAfCuotasHTML(vista){
-  const ys=apAfAnios(),y=AF.y,cu=S.cuotas,meses=Array.from({length:12},(_,i)=>y+'-'+String(i+1).padStart(2,'0'));
-  const hoyYM=apHoy().slice(0,7);
-  const filas=meses.map(ym=>({ym,e:apCuotaEsperada(ym),r:apCuotaRecibida(ym),fut:ym>hoyYM}));
-  const tot=filas.filter(f=>!f.fut).reduce((a,f)=>({e:a.e+f.e.nom+f.e.ban,r:a.r+f.r.nom+f.r.ban+f.r.otr,en:a.en+f.e.nom,rn:a.rn+f.r.nom,eb:a.eb+f.e.ban,rb:a.rb+f.r.ban,ro:a.ro+f.r.otr}),{e:0,r:0,en:0,rn:0,eb:0,rb:0,ro:0});
-  const eur=x=>E(x/100),dif=(r,e)=>`<td class="tn ${r-e<0?'neg':r-e>0?'pos':'mut'}">${r||e?ES((r-e)/100):'—'}</td>`;
-  const fe=apFeloEsperada(y),fp=apFeloPagada(y),nf=apSociosFelo(y);
-  const fyears=ys.slice(0,6);
-  const lista=(k,unidad,tipo)=>cu[k].map((x,i)=>`<li><span>Desde <b>${tipo==='m'?mesLbl(x.desde):x.desde}</b>: ${E(x.imp)} ${unidad}</span><button class="ico-btn" title="Quitar" onclick="apCuotaQuitar('${k}',${i})">🗑</button></li>`).join('')||'<li class="mut">Sin importe todavía</li>';
-  return`<div class="frow">${vista}<span class="sp"></span><div class="chips" role="group" aria-label="Año">${ys.map(a=>`<button class="chp${a===y?' on':''}" onclick="AF.y='${a}';renderAfiliados()">${a}</button>`).join('')}</div></div>
-      <div class="kpi-grid">
-        <div class="kpi"><div class="kpi-label">Cuotas esperadas ${y}${y===hoyYM.slice(0,4)?' (hasta hoy)':''}</div><div class="kpi-val">${eur(tot.e)}</div><div class="kpi-sub">${apCuotaMes(meses[0])==null&&apCuotaMes(meses[11])==null?'falta el importe de la cuota':'afiliados de alta × cuota de cada mes'}</div></div>
-        <div class="kpi"><div class="kpi-label">Cuotas recibidas ${y}</div><div class="kpi-val pos" id="af-recibido">${eur(tot.r)}</div><div class="kpi-sub">partida «Cuotas de afiliados»</div></div>
-        <div class="kpi${tot.r-tot.e<0?' warn':''}"><div class="kpi-label">Diferencia</div><div class="kpi-val ${tot.r-tot.e<0?'neg':'pos'}" id="af-dif">${ES((tot.r-tot.e)/100)}</div><div class="kpi-sub">${tot.r-tot.e<0?'falta por llegar':'recibido de más'}</div></div>
-        <div class="kpi"><div class="kpi-label">FELO ${y}</div><div class="kpi-val" id="af-felo">${fe==null?'—':eur(fe)}</div><div class="kpi-sub">${fe==null?'falta la cuota de FELO':N(nf,2)+' afiliados × '+E(apCuotaFelo(y))+' · pagado '+eur(fp)}</div></div>
-      </div>
-      <div class="tbl-wrap"><div class="tbl-hd"><h3>Cuotas de afiliados mes a mes <span class="sub">· ${y}</span></h3></div>
-      <table class="af-cuo"><thead><tr><th>Mes</th><th class="tn">Afiliados</th><th class="tn">Esperado nómina</th><th class="tn">Recibido nómina</th><th class="tn">Esperado banco</th><th class="tn">Recibido banco</th><th class="tn" title="Atrasos y otras cuotas">Otras</th><th class="tn">Diferencia</th></tr></thead>
-      <tbody>${filas.map(f=>`<tr${f.fut?' class="mut"':''}><td>${mesLbl(f.ym)}</td><td class="tn">${N(f.e.n)}</td><td class="tn">${f.e.nom?eur(f.e.nom):'—'}</td><td class="tn">${f.r.nom?eur(f.r.nom):'—'}</td><td class="tn">${f.e.ban?eur(f.e.ban):'—'}</td><td class="tn">${f.r.ban?eur(f.r.ban):'—'}</td><td class="tn">${f.r.otr?eur(f.r.otr):''}</td>${f.fut?'<td></td>':dif(f.r.nom+f.r.ban+f.r.otr,f.e.nom+f.e.ban)}</tr>`).join('')}</tbody>
-      <tfoot><tr><td>Total${y===hoyYM.slice(0,4)?' hasta hoy':''}</td><td></td><td class="tn">${eur(tot.en)}</td><td class="tn">${eur(tot.rn)}</td><td class="tn">${eur(tot.eb)}</td><td class="tn">${eur(tot.rb)}</td><td class="tn">${tot.ro?eur(tot.ro):''}</td>${dif(tot.r,tot.e)}</tr></tfoot></table></div>
-    <div class="two af-dos"><div>
-      <div class="tbl-wrap"><div class="tbl-hd"><h3>Cuota de FELO año a año</h3></div>
-      <table><thead><tr><th>Año</th><th class="tn" title="${esc(AP_FCUENTA[cu.fcuenta])}">Afiliados</th><th class="tn">Cuota por afiliado</th><th class="tn">A pagar</th><th class="tn">Pagado</th><th class="tn">Diferencia</th></tr></thead>
-      <tbody>${fyears.map(a=>{const e=apFeloEsperada(a),p=apFeloPagada(a);return`<tr><td>${a}</td><td class="tn">${N(apSociosFelo(a),2)}</td><td class="tn">${apCuotaFelo(a)==null?'—':E(apCuotaFelo(a))}</td><td class="tn">${e==null?'—':eur(e)}</td><td class="tn">${p?eur(p):'—'}</td>${e==null?'<td></td>':`<td class="tn ${p-e<0?'neg':p-e>0?'gold':'mut'}">${ES((p-e)/100)}</td>`}</tr>`;}).join('')}</tbody></table></div>
-      <p class="mut" style="font-size:12px">Un afiliado cuenta en un mes si estuvo de alta algún día de ese mes. «Recibido» es lo clasificado en la partida «Cuotas de afiliados» (nómina: «Cuotas descontadas en nómina»; banco: «Cuotas pagadas directamente»). Lo pagado a FELO es el concepto «Cuota de la federación»: si se paga el año siguiente, la diferencia sale en el año del pago.</p>
-    </div>
-    <div class="card"><div class="tbl-hd"><h3>💶 Importe de las cuotas</h3></div><div class="card-bd">
-      <div class="stitle" style="margin-top:0">Cuota de afiliado (€ al mes)</div>
-      <ul class="af-cuotas">${lista('aplo','al mes','m')}</ul>
-      <div class="af-add"><input id="cu-a-desde" type="month" value="${esc(hoyYM)}" aria-label="Desde el mes"><input id="cu-a-imp" inputmode="decimal" placeholder="€ al mes" aria-label="Cuota al mes"><button class="btn btn-sm" id="cu-a-ok" onclick="apCuotaAnadir('aplo')">➕ Añadir</button></div>
-      <div class="stitle">Cuota de FELO (€ por afiliado y año)</div>
-      <ul class="af-cuotas">${lista('felo','por afiliado y año','a')}</ul>
-      <div class="af-add"><input id="cu-f-desde" inputmode="numeric" value="${esc(y)}" aria-label="Desde el año" style="max-width:90px"><input id="cu-f-imp" inputmode="decimal" placeholder="€ por afiliado" aria-label="Cuota de FELO por afiliado"><button class="btn btn-sm" id="cu-f-ok" onclick="apCuotaAnadir('felo')">➕ Añadir</button></div>
-      <div class="fr" style="margin-top:12px"><label for="cu-fcuenta">Afiliados que cuentan para FELO</label><select id="cu-fcuenta" onchange="S.cuotas.fcuenta=this.value;stor();renderAfiliados()">${Object.entries(AP_FCUENTA).map(([k,v])=>`<option value="${k}"${cu.fcuenta===k?' selected':''}>${v}</option>`).join('')}</select></div>
-      <label class="chk"><input type="checkbox" id="cu-desf"${cu.desf?' checked':''} onchange="S.cuotas.desf=this.checked?1:0;stor();renderAfiliados()"> <span><b>La empresa ingresa las cuotas de la nómina al mes siguiente</b><span class="hint">Así lo que llega en febrero cuenta como las cuotas de enero.</span></span></label>
-      <p class="mut" style="font-size:12px">Si la cuota cambia, añade el importe nuevo «desde» el mes en que cambia: los meses anteriores siguen con el de antes.</p>
-    </div></div></div>`;
-}
+/* ── Cuota de FELO: su importe por afiliado y año, quién cuenta y lo pagado cada año ── */
+/* Afiliados que cuentan para FELO: entero si lo es (con «media del año» puede tener decimales) */
+function apNumAfi(x){return N(x,Number.isInteger(x)?0:2);}
 const AP_FCUENTA={ini:'Los de alta el 1 de enero',fin:'Los de alta el 31 de diciembre',med:'La media del año (meses de alta ÷ 12)'};
-function apCuotaAnadir(k){
-  const a=k==='aplo',g=x=>document.getElementById('cu-'+(a?'a':'f')+'-'+x).value.trim();
-  const desde=g('desde'),imp=apNumero(g('imp'));
-  if(!(a?/^\d{4}-\d{2}$/:/^\d{4}$/).test(desde)){toast(a?'Elige el mes desde el que se paga esa cuota':'Escribe el año desde el que se paga (p. ej. 2026)',false);return;}
-  if(imp==null||imp<0){toast('Escribe el importe, p. ej. 12,50',false);return;}
-  S.cuotas[k]=S.cuotas[k].filter(x=>x.desde!==desde).concat([{desde,imp:r2(imp)}]).sort((x,y)=>x.desde<y.desde?-1:1);
-  stor();renderAfiliados();toast('💶 Cuota '+(a?'de afiliado':'de FELO')+' guardada');
+function apAfFeloModal(){
+  const cu=S.cuotas,y=apHoy().slice(0,4),ys=apAfAnios().slice(0,6),eur=x=>E(x/100);
+  const lista=cu.felo.map((x,i)=>`<li><span>Desde <b>${x.desde}</b>: ${E(x.imp)} por afiliado y año</span><button class="ico-btn" title="Quitar" aria-label="Quitar la cuota desde ${x.desde}" onclick="apCuotaQuitar('felo',${i})">🗑</button></li>`).join('')||'<li class="mut">Sin importe todavía</li>';
+  openModal(`<div class="mtitle">💶 Cuota de FELO<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext">La sección paga a FELO una cuota por cada afiliado. Lo pagado es el concepto «Cuota de la federación»: si se paga el año siguiente, la diferencia sale en el año del pago.</p>
+    <table><thead><tr><th>Año</th><th class="tn" title="${esc(AP_FCUENTA[cu.fcuenta])}">Afiliados</th><th class="tn">Por afiliado</th><th class="tn">A pagar</th><th class="tn">Pagado</th><th class="tn">Diferencia</th></tr></thead>
+    <tbody>${ys.map(a=>{const e=apFeloEsperada(a),p=apFeloPagada(a);return`<tr><td>${a}</td><td class="tn">${apNumAfi(apSociosFelo(a))}</td><td class="tn">${apCuotaFelo(a)==null?'—':E(apCuotaFelo(a))}</td><td class="tn">${e==null?'—':eur(e)}</td><td class="tn">${p?eur(p):'—'}</td>${e==null?'<td></td>':`<td class="tn ${p-e<0?'neg':p-e>0?'gold':'mut'}">${ES((p-e)/100)}</td>`}</tr>`;}).join('')}</tbody></table>
+    <div class="stitle">Importe por afiliado y año</div>
+    <ul class="af-cuotas">${lista}</ul>
+    <div class="af-add"><input id="cu-f-desde" inputmode="numeric" value="${esc(y)}" aria-label="Desde el año" style="max-width:90px"><input id="cu-f-imp" inputmode="decimal" placeholder="€ por afiliado" aria-label="Cuota de FELO por afiliado"><button class="btn btn-sm" id="cu-f-ok" onclick="apCuotaAnadir()">➕ Añadir</button></div>
+    <div class="fr" style="margin-top:12px"><label for="cu-fcuenta">Afiliados que cuentan</label><select id="cu-fcuenta" onchange="S.cuotas.fcuenta=this.value;stor();renderAfiliados();apAfFeloModal()">${Object.entries(AP_FCUENTA).map(([k,v])=>`<option value="${k}"${cu.fcuenta===k?' selected':''}>${v}</option>`).join('')}</select></div>
+    <p class="mut" style="font-size:12px">Si la cuota cambia, añade el importe nuevo «desde» el año en que cambia: los anteriores siguen con el de antes.</p>
+    <div class="factions"><button class="btn" onclick="closeModal()">Cerrar</button></div>`);
 }
-function apCuotaQuitar(k,i){S.cuotas[k].splice(i,1);stor();renderAfiliados();}
+function apCuotaAnadir(){
+  const g=x=>document.getElementById('cu-f-'+x).value.trim();
+  const desde=g('desde'),imp=apNumero(g('imp'));
+  if(!/^\d{4}$/.test(desde)){toast('Escribe el año desde el que se paga (p. ej. 2026)',false);return;}
+  if(imp==null||imp<0){toast('Escribe el importe, p. ej. 12,50',false);return;}
+  S.cuotas.felo=S.cuotas.felo.filter(x=>x.desde!==desde).concat([{desde,imp:r2(imp)}]).sort((x,y)=>x.desde<y.desde?-1:1);
+  stor();renderAfiliados();apAfFeloModal();toast('💶 Cuota de FELO guardada');
+}
+function apCuotaQuitar(k,i){S.cuotas[k].splice(i,1);stor();renderAfiliados();apAfFeloModal();}
 /* ── APLO entero (con servidor, quien ve varias secciones): afiliados de cada una ── */
 async function apAfAploRellenar(){
   const el=document.getElementById('af-aplo');if(!el||!SRV.on||!SRV.listo||apSrvSecciones().length<2)return;
@@ -4499,14 +4382,13 @@ async function apAfAploRellenar(){
   const rows=apSrvSecciones().map(sec=>{
     const f=sec.id===SRV.sec?{socios:S.socios,cuotas:S.cuotas}:porSec.get(sec.id)||{};
     const so=(Array.isArray(f.socios)?f.socios:[]).map(apSocioNorm),cu=apCuotasNorm(f.cuotas);
-    const act=so.filter(s=>apSocioActivo(s,hoy)),felo=apFeloDe(so,cu,y);
-    return{n:sec.n,act:act.length,nom:act.filter(s=>s.pago==='nom').length,ban:act.filter(s=>s.pago==='ban').length,felo};
+    return{n:sec.n,act:so.filter(s=>apSocioActivo(s,hoy)).length,felo:apFeloDe(so,cu,y)};
   });
-  const t=rows.reduce((a,r)=>({act:a.act+r.act,nom:a.nom+r.nom,ban:a.ban+r.ban,felo:a.felo+(r.felo||0)}),{act:0,nom:0,ban:0,felo:0});
+  const t=rows.reduce((a,r)=>({act:a.act+r.act,felo:a.felo+(r.felo||0)}),{act:0,felo:0});
   el.innerHTML=`<div class="tbl-wrap"><div class="tbl-hd"><h3>🏛️ APLO entero <span class="sub">· afiliados de las secciones que ves</span></h3></div>
-    <table><thead><tr><th>Sección</th><th class="tn">De alta hoy</th><th class="tn">Por nómina</th><th class="tn">Por el banco</th><th class="tn">FELO ${y}</th></tr></thead>
-    <tbody>${rows.map(r=>`<tr><td>${esc(r.n)}</td><td class="tn">${N(r.act)}</td><td class="tn">${N(r.nom)}</td><td class="tn">${N(r.ban)}</td><td class="tn">${r.felo==null?'—':E(r.felo/100)}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>Total APLO</td><td class="tn" id="af-aplo-tot">${N(t.act)}</td><td class="tn">${N(t.nom)}</td><td class="tn">${N(t.ban)}</td><td class="tn">${E(t.felo/100)}</td></tr></tfoot></table></div>`;
+    <table><thead><tr><th>Sección</th><th class="tn">De alta hoy</th><th class="tn">FELO ${y}</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td>${esc(r.n)}</td><td class="tn">${N(r.act)}</td><td class="tn">${r.felo==null?'—':E(r.felo/100)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total APLO</td><td class="tn" id="af-aplo-tot">${N(t.act)}</td><td class="tn">${E(t.felo/100)}</td></tr></tfoot></table></div>`;
 }
 /* ACTAS: convocatorias, actas de asambleas y reuniones de la sección, sus acuerdos (con seguimiento) y el acta firmada.
    S.actas = [{id, tipo (AP_ACTA_TIPOS), num ('2026-01': por año, en orden), tit (título; vacío = el del tipo), f (fecha),
@@ -4778,8 +4660,7 @@ function apActasLibro(y){
   if(!l.length)return;
   apImprimirDoc('Libro de actas '+y+' '+(S.org||'APLO'),`<h1>LIBRO DE ACTAS ${esc(y)}</h1><h2>${esc(apOrgDoc())}</h2><ul>${l.map(a=>`<li>${esc(a.num)} · ${FD(a.f)} · ${esc(apActaTit(a))}</li>`).join('')}</ul><div class="salto"></div>`+l.map(apActaHtml).join('<div class="salto"></div>'));
 }
-/* FISCALIDAD: lo que hay que presentar cada año (calendario), si toca o no el Impuesto de Sociedades y los
-   certificados de cuotas para la Renta de los afiliados.
+/* FISCALIDAD: lo que hay que presentar cada año (calendario) y si toca o no el Impuesto de Sociedades.
    S.fisc = {'2026': {clave: {e: 'hecho' | 'no' (no hace falta) | '', f: fecha en que se hizo, nota}}}
    Lo que dice la app es una ayuda: lo que hay que presentar lo confirma la gestoría. */
 let FI={y:null};
@@ -4817,12 +4698,11 @@ function apFiscAlquiler(y){return S.movs.some(m=>m.f.startsWith(y)&&m.imp<0&&/\b
 function apFiscLista(y){
   const y1=String(+y+1),is=apDiagIS(y),umb=cents(AP_UMBRAL_347);
   const d347=ap347(y).filter(f=>f.tot>umb&&!f.t.no).length,prof=apFiscProfesionales(y),alq=apFiscAlquiler(y);
-  const socios=S.socios.filter(s=>s.pago!=='no'&&apSocioMeses(s,y).length).length;
   const l=[
     {k:'cuentas',ico:'🗳️',t:'Aprobar en asamblea las cuentas de '+y+' y el presupuesto de '+y1,f:'',apl:true,
       d:'Lo piden los estatutos (mira en ellos el plazo). La app te prepara el <b>Resumen</b> (🖨️) y el <b>Presupuesto</b> para la asamblea; apunta el acuerdo en 📜 Actas.'},
-    {k:'cert',ico:'📄',t:'Certificados de cuotas para la Renta '+y,f:y1+'-03-31',apl:socios>0?true:null,
-      d:'Las cuotas sindicales se restan en la Renta del afiliado (art. 19.2.d de la Ley del IRPF). Dáselos antes de que empiece la campaña (abril). Las cuotas descontadas en nómina suelen venir ya en el certificado de la empresa; a quien paga por el banco le hace falta el vuestro. '+(socios?'Están abajo: '+N(socios)+' afiliados.':'Primero mete el censo en 👥 Afiliados.')},
+    {k:'cert',ico:'📄',t:'Cuotas sindicales en la Renta '+y+' de los afiliados',f:'',apl:false,
+      d:'Las cuotas sindicales se restan en la Renta del afiliado (art. 19.2.d de la Ley del IRPF). Como la empresa las descuenta en nómina, ese dato lo da la empresa (suele venir en su certificado de retenciones): la asociación no tiene que hacer certificados. Si algún afiliado os pide uno, consultadlo con la gestoría.'},
     {k:'347',ico:'🧾',t:'Modelo 347 de '+y+' (operaciones de más de 3.005,06 €)',f:y1+'-02-28',apl:d347>0,
       d:d347?N(d347)+(d347===1?' proveedor o cliente pasa':' proveedores o clientes pasan')+' de 3.005,06 € en '+y+': mira 🧾 Modelo 347 y pásale la lista a la gestoría.':'Con lo apuntado, nadie pasa de 3.005,06 € en '+y+': no hace falta (salvo que la gestoría diga otra cosa).'},
     {k:'200',ico:'🏛️',t:'Impuesto de Sociedades (Modelo 200) de '+y,f:y1+'-07-25',apl:is.exento?false:is.seguro===false?true:null,
@@ -4863,8 +4743,7 @@ function renderFiscal(){
       <div class="kpi"><div class="kpi-label">Ingresos de ${esc(y)}</div><div class="kpi-val">${E(is.ing/100)}</div><div class="kpi-sub">límite para no declarar: ${E(AP_IS_TOPE)}</div></div>
       <div class="kpi"><div class="kpi-label">Impuesto de Sociedades</div><div class="kpi-val ${is.exento?'pos':is.seguro===false?'neg':'gold'}" id="fi-is">${is.exento?'No se presenta':is.seguro===false?'Hay que presentarlo':'Revisar'}</div></div></div>
     <div class="tbl-wrap"><table class="fi-tbl"><thead><tr><th></th><th>Qué</th><th>Hasta el</th><th>¿Toca?</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table></div>
-    ${apFiscISHTML(y,is)}
-    ${apFiscCertHTML(y)}`;
+    ${apFiscISHTML(y,is)}`;
 }
 function apFiscISHTML(y,is){
   const ok=b=>b?'<span class="pos">✅ Sí</span>':'<span class="neg">❌ No</span>';
@@ -4885,44 +4764,6 @@ function apFiscNota(y,k){
     <div class="fr"><label for="fi-nota">Nota (por ejemplo, quién lo presentó o el nº de justificante)</label><textarea id="fi-nota" rows="3">${esc(st.nota)}</textarea></div>
     <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" onclick="const v=document.getElementById('fi-nota').value.trim();closeModal();apFiscPon('${y}','${k}','nota',v)">Guardar</button></div>`);
   setTimeout(()=>{const t=document.getElementById('fi-nota');if(t)t.focus();},50);
-}
-/* ── Certificados de cuotas para la Renta ── */
-function apFiscCertLista(y){
-  const mv=apSociosMovs(y);
-  return S.socios.map(s=>({s,r:apSocioCuotaAnio(s,y,mv.get(s.id))})).filter(o=>o.r.c>0).sort((a,b)=>a.s.n.localeCompare(b.s.n,'es'));
-}
-function apFiscCertHTML(y){
-  const l=apFiscCertLista(y),tot=l.reduce((a,o)=>a+o.r.c,0),falta=[];
-  if(!S.cargos.teso)falta.push('quién es el tesorero/a');if(!S.nif)falta.push('el NIF de la asociación');if(!S.loc)falta.push('la localidad');
-  return`<div class="tbl-wrap" id="fi-cert"><div class="tbl-hd"><h3>📄 Certificados de cuotas para la Renta ${esc(y)} <span class="sub">· ${N(l.length)} afiliados · ${E(tot/100)}</span></h3>
-      ${l.length?`<div><button class="btn btn-sm" onclick="apFiscCertCopiar('${y}')">📋 Copiar la lista</button> <button class="btn btn-sm bp-btn" id="fi-cert-todos" onclick="apFiscCertImprimir('${y}','')">🖨️ Imprimir todos</button></div>`:''}</div>
-    ${!S.socios.length?`<div class="card-bd mut">Mete el censo en <button class="lnk" onclick="goTab('afi')">👥 Afiliados</button> y aquí saldrá lo que ha pagado cada uno.</div>`:!l.length?`<div class="card-bd mut">Nadie tiene cuotas en ${esc(y)}: mira las fechas de alta y la cuota en 👥 Afiliados.</div>`:`
-    ${falta.length?`<div class="note warn" style="margin:10px 14px">Para que el certificado salga completo, pon en ⚙️ Ajustes › La asociación ${falta.join(', ')}.</div>`:''}
-    <table><thead><tr><th>Afiliado/a</th><th>DNI</th><th>Paga por</th><th class="tn">Meses</th><th class="tn">Cuotas ${esc(y)}</th><th></th></tr></thead><tbody>${l.map(o=>`<tr>
-      <td>${esc(o.s.n)}</td><td class="mono">${esc(o.s.dni)||'<span class="gold">falta</span>'}</td>
-      <td>${AP_PAGOS[o.s.pago]||''}${o.r.por==='banco'?' <span class="mut" title="Suma de sus ingresos en el banco">(cobrado)</span>':o.s.pago==='ban'?' <span class="gold" title="No se han encontrado sus pagos: se pone la cuota de cada mes">(sin pagos: cuota)</span>':''}</td>
-      <td class="tn">${N(o.r.meses)}</td><td class="tn">${E(o.r.c/100)}</td>
-      <td><button class="ico-btn" title="Imprimir su certificado" aria-label="Imprimir el certificado de ${esc(o.s.n)}" onclick="apFiscCertImprimir('${y}','${esc(o.s.id)}')">🖨️</button></td></tr>`).join('')}</tbody></table>
-    <div class="card-bd mut" style="font-size:12px">Los de nómina: la cuota de cada mes de alta (la que pusiste en 👥 Afiliados › Cuotas). Los de banco: lo que se ha cobrado de ellos en ${esc(y)} (si no se encuentra, la cuota de cada mes). Comprueba las cifras antes de firmarlos.</div>`}</div>`;
-}
-function apFiscCertTexto(s,r,y,hoy){
-  const org=apOrgDoc(),t=S.cargos.teso||'……………………';
-  const desde=s.alta&&s.alta>y+'-01-01'?s.alta:y+'-01-01',hasta=s.baja&&s.baja<=y+'-12-31'?s.baja:y+'-12-31';
-  return`<h1>CERTIFICADO DE CUOTAS SINDICALES</h1><h2>Ejercicio ${esc(y)}</h2>
-    <p class="cab">${esc(org)}${S.nif?' · NIF '+esc(S.nif):''}${S.dom?'<br>'+esc(S.dom):''}${S.loc?(S.dom?', ':'<br>')+esc(S.loc):''}</p>
-    <p>D./D.ª <b>${esc(t)}</b>, como tesorero/a de ${esc(org)},</p>
-    <p><b>CERTIFICA:</b></p>
-    <p>Que D./D.ª <b>${esc(s.n)}</b>${s.dni?', con DNI/NIE <b>'+esc(s.dni)+'</b>,':''} ha estado afiliado/a a esta organización sindical del ${FD(desde)} al ${FD(hasta)} y ha satisfecho durante el año ${esc(y)}, en concepto de <b>cuotas sindicales</b>, la cantidad de <b>${E(r.c/100)}</b>${s.pago==='nom'?' (descontada en nómina)':''}.</p>
-    <p>Y para que conste a los efectos de su deducción como gasto de los rendimientos del trabajo en el Impuesto sobre la Renta de las Personas Físicas (artículo 19.2.d de la Ley 35/2006), expido el presente certificado en ${esc(S.loc||'……………')}, a ${esc(apFechaFirma(hoy))}.</p>
-    <div class="firmas"><div></div><div>El/La tesorero/a<br><br><br><br><br>Fdo.: ${esc(S.cargos.teso||'')}</div></div>`;
-}
-function apFiscCertImprimir(y,id){
-  const l=apFiscCertLista(y).filter(o=>!id||o.s.id===id);if(!l.length)return;
-  apImprimirDoc(id?'Certificado de cuotas '+y+' '+l[0].s.n:'Certificados de cuotas '+y+' '+(S.org||'APLO'),l.map(o=>apFiscCertTexto(o.s,o.r,y,apHoy())).join('<div class="salto"></div>'));
-}
-function apFiscCertCopiar(y){
-  const l=apFiscCertLista(y);
-  apSrvCopiar(['Afiliado/a\tDNI\tPaga por\tMeses\tCuotas '+y,...l.map(o=>[o.s.n,o.s.dni,AP_PAGOS[o.s.pago]||'',o.r.meses,N(o.r.c/100)].join('\t'))].join('\n'),'📋 Lista copiada: pégala en Excel');
 }
 /* IMPORTAR · LEER EL ARCHIVO: Excel (.xlsx / .xls, con SheetJS), PDF (con pdf.js), CSV o tabla HTML → filas de celdas
    El lector de Excel (SheetJS 0.18.5, el mismo que usa Portfolio Manager) se descarga solo cuando hace falta. */
@@ -5622,7 +5463,7 @@ function renderAjustes(){
       <div class="fgrid g3"><div class="fr"><label for="aj-pres">Presidente/a</label><input id="aj-pres" value="${esc(S.cargos.pres)}" onchange="apAjSet('pres',this.value)"></div>
         <div class="fr"><label for="aj-secr">Secretario/a</label><input id="aj-secr" value="${esc(S.cargos.secr)}" onchange="apAjSet('secr',this.value)"></div>
         <div class="fr"><label for="aj-teso">Tesorero/a</label><input id="aj-teso" value="${esc(S.cargos.teso)}" onchange="apAjSet('teso',this.value)"></div></div>
-      <div class="hint" style="margin:-4px 0 10px">Salen en las actas, las convocatorias y los certificados de cuotas para la Renta.${SRV.on?' Son los de la sección «'+esc(apSecNombre(SRV.sec))+'».':''}</div>
+      <div class="hint" style="margin:-4px 0 10px">Salen en las actas y las convocatorias.${SRV.on?' Son los de la sección «'+esc(apSecNombre(SRV.sec))+'».':''}</div>
       <p class="mut" style="font-size:12.5px;line-height:1.5">Cada movimiento se clasifica en un <b>concepto</b>, y cada concepto pertenece a una <b>partida</b>. El tipo (ingreso, gasto o «no cuenta») se elige en la partida. Abajo puedes cambiar los nombres, crear partidas y conceptos nuevos o mover un concepto a otra partida.</p>
     </div></div>
     <div class="card"><div class="tbl-hd"><h3>💾 Los datos</h3></div><div class="card-bd">

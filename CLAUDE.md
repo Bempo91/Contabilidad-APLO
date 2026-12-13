@@ -217,15 +217,17 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
      una pasarela en Node que hace de Auth y Storage) con `pruebas/supabase_simulado.sql`. Si no hay PostgreSQL, se omiten.
    - **Próximas fases** pedidas por el usuario: consolidado de las cuentas de Almaraz + Trillo (el censo ya se suma:
      «🏛️ APLO entero» en Afiliados).
-9. **👥 Afiliados** (rev16, `src/nucleo/afiliados.js` + `src/pestanas/afiliados.js`): censo `S.socios` `[{id,n,dni,num,alta,baja,
-   pago:'nom'|'ban'|'no',iban,email,tel,obs}]` (`apSocioNorm`; ids con `apIdUnico`, que no chocan aunque la secretaría cree
-   a la vez) y cuotas `S.cuotas` `{aplo:[{desde:'aaaa-mm',imp}],felo:[{desde:'aaaa',imp}],fcuenta:'ini'|'fin'|'med',desf}`.
-   De alta un día = `alta<=f<baja`; cuenta en un mes si estuvo de alta algún día. Cuotas esperadas por mes (nómina y banco)
-   frente a las recibidas (`cuo_nom`; con `desf`, la del mes siguiente; `cuo_dir`; `cuo_otr`); FELO = afiliados (el 1 de
-   enero, el 31 de diciembre o la media) × cuota, frente a lo pagado (`fed_cuo`). Los ingresos de un afiliado se reconocen
-   por su IBAN o por su nombre (al menos 3 palabras, o todas si tiene 2; `apSocioDeMov`) y los sin clasificar se ofrecen
-   para «Cuotas pagadas directamente». Importa la lista de un Excel/CSV con la cabecera por nombre (`AP_SOC_COLS`;
-   «Apellidos, Nombre» → «Nombre Apellidos»). Con servidor y varias secciones, «🏛️ APLO entero» suma el censo de todas.
+9. **👥 Afiliados** (rev16; simplificada en rev17, `src/nucleo/afiliados.js` + `src/pestanas/afiliados.js`): **solo la lista**
+   de afiliados `S.socios` `[{id,n,dni,num,alta,baja,email,tel,obs}]` (`apSocioNorm`; ids con `apIdUnico`, que no chocan
+   aunque la secretaría cree a la vez) y la cuota de FELO `S.cuotas` `{felo:[{desde:'aaaa',imp}],fcuenta:'ini'|'fin'|'med'}`.
+   **No se guarda cuánto aporta cada afiliado ni cómo paga** (decisión del usuario, rev17): la cuota es la misma en Almaraz y
+   Trillo, la empresa la descuenta en nómina a todos y transfiere el total a la cuenta de cada sección (concepto `cuo_nom`).
+   Por eso no hay forma de pago, IBAN, cuotas esperadas por mes ni reconocimiento de transferencias de afiliados; una copia
+   antigua que los traiga los pierde al abrirse (`apSocioNorm`, `apCuotasNorm`). De alta un día = `alta<=f<baja`; cuenta en
+   un mes si estuvo de alta algún día. FELO = afiliados (el 1 de enero, el 31 de diciembre o la media) × cuota, frente a lo
+   pagado (`fed_cuo`): tarjeta en la pestaña y ventana `apAfFeloModal` (importe, quién cuenta, año a año). Importa la lista
+   de un Excel/CSV con la cabecera por nombre (`AP_SOC_COLS`; «Apellidos, Nombre» → «Nombre Apellidos»; lo demás que traiga,
+   como forma de pago o IBAN, no se guarda). Con servidor y varias secciones, «🏛️ APLO entero» suma los afiliados de todas.
    **Nombres de afiliados = dato protegido**: nunca en GitHub; las pruebas usan nombres inventados.
 10. **📜 Actas** (rev16, `src/pestanas/actas.js`): `S.actas` (`apActaNorm`; forma en el comentario del archivo): convocatoria
    (texto para copiar, `apActaConvocatoriaTxt`), asistentes (o «👥 Elegir del censo»), desarrollo, acuerdos con votos,
@@ -236,13 +238,14 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    la página; `AP_ULT_DOC` = el último, para las pruebas). Datos de la asociación para los documentos en ⚙️ Ajustes:
    `S.dom`, `S.loc`, `S.cargos {pres,secr,teso}`.
 11. **🏛️ Fiscalidad** (rev16, `src/pestanas/fiscal.js`): por ejercicio, lo que hay que presentar (cuentas y presupuesto en
-   asamblea, certificados de cuotas, 347, Impuesto de Sociedades, 111/190, 115/180, IVA, 036, estatutos) con su plazo,
+   asamblea, cuotas sindicales en la Renta, 347, Impuesto de Sociedades, 111/190, 115/180, IVA, 036, estatutos) con su plazo,
    si toca (deducido de lo apuntado) y su estado `S.fisc[año][clave] = {e:'hecho'|'no'|'',f,nota}`; en rojo / dorado lo
    que toca y ha pasado o vence en 30 días. **Impuesto de Sociedades** (`apDiagIS`): sindicatos y asociaciones son
    parcialmente exentos y no lo presentan si (art. 124.3 LIS) ingresos ≤ 75.000 €, rentas no exentas ≤ 2.000 € y todas
    con retención (`int` sí; `oing_o` → «Revisar»). 111/190 si se paga a profesionales con NIF de persona (ficha del 347).
-   **Certificados de cuotas para la Renta** (art. 19.2.d LIRPF): por afiliado, lo cobrado del banco (si paga así) o meses
-   de alta × cuota; se imprimen todos o uno. Es una ayuda: lo confirma la gestoría (se dice en la pestaña).
+   Cuotas sindicales en la Renta (art. 19.2.d LIRPF): «No toca»; como la empresa las descuenta en nómina, el dato lo da ella
+   (la rev16 hacía certificados por afiliado; se quitaron en la rev17). Es una ayuda: lo confirma la gestoría (se dice en la
+   pestaña).
 
 Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para los meses; `fv` es la
 «Valoración» (en compras con tarjeta suele ser el día de la compra).
@@ -254,7 +257,7 @@ src/orden.txt      orden de montaje de las piezas (¡importa!)
 src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
 src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
-                   filtros, terceros (Modelo 347), afiliados (censo y cuotas), lector de facturas, documentos (facturas: almacén, casar con el
+                   filtros, terceros (Modelo 347), afiliados (la lista y la cuota de FELO), lector de facturas, documentos (facturas: almacén, casar con el
                    pago, ZIP), carpeta de la tesorería, servidor (varias personas) y su código SQL, navegación,
                    gráfico de columnas, datos de ejemplo, arranque
 src/pestanas/      resumen, movimientos, facturas, presupuesto, modelo347, afiliados, actas, fiscal, importar/ (leer
@@ -319,7 +322,8 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
   unidad («C:\», «G:\») no se puede elegir (Chromium la bloquea): una carpeta dentro. **rev15**: sin migración; modo
   servidor (ver «Varias personas» arriba). **rev16** (`S.mig.rev16`): solo el aviso de las pestañas nuevas; `apNorm` añade
   `dom`, `loc`, `cargos`, `socios`, `cuotas`, `actas` y `fisc` (ver 9-11 arriba). El código del servidor cambia
-  (`guardar_parte`): hay que volver a pegarlo en Supabase.
+  (`guardar_parte`): hay que volver a pegarlo en Supabase. **rev17**: sin migración; Afiliados queda en la lista y la
+  cuota de FELO (ver 9 arriba): `apSocioNorm` quita `pago` e `iban`, y `apCuotasNorm` quita `aplo` y `desf`.
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -344,7 +348,7 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
    pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); el lector de facturas (facturas
    inventadas con varias maquetaciones, un justificante y un extracto con «TRANSFERENCIA INT / A cuenta»); la carpeta de la tesorería
    (simulada); la actualización desde la rev. 1; varias personas con un Supabase simulado (tesorería general, Trillo y
-   presidencia: quién ve qué, conflictos, sin conexión; y la secretaría: solo actas y censo, y cambios a la vez que se juntan); afiliados (censo desde un CSV, cuotas esperadas y recibidas, FELO), actas (convocatoria, acuerdos, impresión) y fiscalidad (Impuesto de Sociedades, calendario, certificados); y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
+   presidencia: quién ve qué, conflictos, sin conexión; y la secretaría: solo actas y censo, y cambios a la vez que se juntan); afiliados (la lista desde un CSV, sin forma de pago ni IBAN, y FELO), actas (convocatoria, acuerdos, impresión) y fiscalidad (Impuesto de Sociedades, calendario); y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
    «HTML suelto» (IndexedDB): el almacén de claude.ai (`assets`) no se puede probar aquí.
    - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
      `node pruebas/probar.js --actualizar`; cualquier otra es un fallo que hay que arreglar.

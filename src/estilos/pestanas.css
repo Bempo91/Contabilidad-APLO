@@ -273,4 +273,3 @@ tr.fi-ok td:nth-child(2) b{color:var(--tx2)}
 table.fi-cond{width:100%;border-collapse:collapse;font-size:13px}
 table.fi-cond td{padding:6px 8px;border-bottom:1px solid var(--bdr)}
 @media(max-width:700px){.ac-horas{grid-template-columns:1fr 1fr}#ac-censo-l{columns:1}}
-.af-cuo td:first-child{white-space:nowrap}

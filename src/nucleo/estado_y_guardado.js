@@ -5,9 +5,9 @@
      terceros:[{id,n,nif,claves:[…],no,mot}] (fichas del Modelo 347: ver src/nucleo/terceros.js),
      docs:[…] (facturas y justificantes: ver src/nucleo/documentos.js; el PDF se guarda aparte),
      carOrden ('ap' subcarpetas por año y partida · 'a' solo por año: ZIP y carpeta de la tesorería),
-     dom (domicilio de la asociación), loc (localidad, para fechar actas y certificados), cargos:{pres,secr,teso} (nombres de
-     quien preside, la secretaría y la tesorería: firman actas y certificados),
-     socios:[…], cuotas:{…} (censo de afiliados y cuotas de APLO y de FELO: ver src/nucleo/afiliados.js),
+     dom (domicilio de la asociación), loc (localidad, para fechar las actas), cargos:{pres,secr,teso} (nombres de
+     quien preside, la secretaría y la tesorería: firman las actas),
+     socios:[…], cuotas:{…} (lista de afiliados y cuota de FELO: ver src/nucleo/afiliados.js),
      actas:[…] (actas de asambleas y reuniones: ver src/pestanas/actas.js),
      fisc:{'2026':{clave:{e:'hecho'|'no'|'',f,nota}}} (calendario fiscal: src/pestanas/fiscal.js), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
@@ -19,7 +19,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev16';const AP_DATE='12-12-2026';
+const AP_VER='rev17';const AP_DATE='13-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -169,7 +169,7 @@ function apMigraciones(){
   if(!S.mig.rev16){
     /* rev16: censo de afiliados y cuotas, actas y calendario fiscal (los campos nuevos los pone apNorm) */
     S.mig.rev16=1;hubo=true;
-    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'👥 Novedades: pestañas «Afiliados» (censo y cuotas de APLO y de FELO), «Actas» (convocatorias, actas y acuerdos) y «Fiscalidad» (calendario de impuestos y certificados para la Renta)';
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'👥 Novedades: pestañas «Afiliados» (la lista de afiliados y la cuota de FELO), «Actas» (convocatorias, actas y acuerdos) y «Fiscalidad» (calendario de impuestos)';
   }
   return hubo;
 }

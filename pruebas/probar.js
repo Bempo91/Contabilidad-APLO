@@ -740,51 +740,45 @@ async function main(){
     ok(await pag.evaluate(()=>!document.querySelector('ul.prop-l')&&apPropuestas().length===0),'ya no queda ninguna propuesta');
     errTodos.push(...errores);await nav.close();}
 
-  console.log('7d) Afiliados, cuotas, actas y fiscalidad (rev. 16; censo, movimientos y reuniones INVENTADOS)');
+  console.log('7d) Afiliados (lista y FELO), actas y fiscalidad (rev. 16-17; lista, movimientos y reuniones INVENTADOS)');
   {const{nav,pag,errores}=await abrir(chromium);
    const IB_LUIS=cuentaInventada('00000000000000000001').iban,IB_ABOG='ES7700000000000000000099';
    const fCsv=path.join(TMP,'afiliados_prueba.csv');
    fs.writeFileSync(fCsv,'﻿Nº;Apellidos, Nombre;DNI;Fecha de alta;Fecha de baja;Forma de pago;IBAN\n'+
      '1;"PRUEBA UNO, ANA";00000001R;01/01/2020;;Nómina;\n2;"PRUEBA DOS, LUIS";00000002W;15/03/2025;;Banco;'+IB_LUIS+'\n'+
      '3;"PRUEBA TRES, EVA";00000003A;01/01/2018;30/06/2025;Nómina;\n4;"EJEMPLO CUATRO, JUAN CARLOS";;01/01/2019;;Banco;\n');
-   await pag.evaluate(({IB_LUIS,IB_ABOG})=>{
+   await pag.evaluate(({IB_ABOG})=>{
      const ms=[];let sal=10000,i=0;
      const add=(f,con,imp,cat)=>{sal=Math.round((sal+imp)*100)/100;i++;ms.push({id:'t'+i,f,fv:f,con,mov:'',obs:'',imp,sal,div:'EUR',cat,man:cat?1:0,reg:'',nota:'',src:'prueba',k:'k'+i,lote:'',sq:i});};
      for(let m=1;m<=12;m++){const mm=String(m).padStart(2,'0');
-       add('2025-'+mm+'-28','ABONO TRANSFERENCIAS CENTRALES NUCLEARES ALMARAZ TR',m<=6?30:15,'cuo_nom');
-       if(m>=4)add('2025-'+mm+'-05','TRANSFERENCIA DE '+IB_LUIS,15,'');
-       if(m%2===0)add('2025-'+mm+'-10','TRANSFERENCIA DE JUAN CARLOS EJEMPLO CUATRO CUOTA',15,'');}
+       add('2025-'+mm+'-28','ABONO TRANSFERENCIAS CENTRALES NUCLEARES ALMARAZ TR',m<=6?30:15,'cuo_nom');}
      add('2025-12-31','LIQUIDACION INTERESES',3.5,'int');add('2025-03-15','TRANSFERENCIA A FEDERACION FELO',-90,'fed_cuo');
      add('2025-05-10','TRANSFERENCIA A '+IB_ABOG,-400,'abog');add('2026-02-10','VENTA DE PAPELETAS',150,'oing_o');
      ms.sort((a,b)=>a.f<b.f?-1:1);S.movs=ms;
      S.terceros=[{id:'ter_abog',n:'Abogado Inventado',nif:'00000004G',claves:[IB_ABOG],no:0,mot:''}];
      S.org='Asociación de Prueba';S.nif='G00000000';S.loc='Villaprueba';S.cargos={pres:'Presidenta Prueba',secr:'Secretario Prueba',teso:'Tesorera Prueba'};
-     stor();goTab('afi');},{IB_LUIS,IB_ABOG});
-   // Censo: importar la lista
+     stor();goTab('afi');},{IB_ABOG});
+   // La lista de afiliados: importarla de un CSV (la forma de pago y el IBAN que traiga no se guardan)
    await pag.setInputFiles('#af-file',fCsv);await pag.waitForSelector('#af-imp-ok');
-   ok((await pag.innerText('#modal-body')).includes('He leído 4 afiliados'),'importar el censo de un CSV: lee los 4 afiliados (cabecera por nombre: «Apellidos, Nombre», DNI, alta, baja, pago, IBAN)');
+   ok((await pag.innerText('#modal-body')).includes('He leído 4 afiliados'),'importar la lista de un CSV: lee los 4 afiliados (cabecera por nombre: «Apellidos, Nombre», DNI, alta, baja)');
    await pag.click('#af-imp-ok');
-   let v=await pag.evaluate(()=>({n:S.socios.length,nom:S.socios.map(s=>s.n).sort().join('|'),luis:S.socios.find(s=>/LUIS/.test(s.n)),eva:S.socios.find(s=>/EVA/.test(s.n)),alta:document.getElementById('af-n-alta').textContent,filas:document.querySelectorAll('#af-tabla tbody tr').length}));
-   ok(v.n===4&&v.nom==='ANA PRUEBA UNO|EVA PRUEBA TRES|JUAN CARLOS EJEMPLO CUATRO|LUIS PRUEBA DOS'&&v.luis.pago==='ban'&&v.luis.iban===IB_LUIS&&v.luis.alta==='2025-03-15'&&v.eva.baja==='2025-06-30'&&v.eva.pago==='nom','los nombres quedan «Nombre Apellidos», con su forma de pago, alta, baja e IBAN');
-   ok(v.alta==='3'&&v.filas===3,'de alta hoy: 3 (Eva se dio de baja); la tabla enseña los de alta');
-   // Lo que llega del banco de los que pagan por su cuenta
-   v=await pag.evaluate(()=>{const mv=apSociosMovs('2025'),id=re=>S.socios.find(s=>re.test(s.n)).id;return{luis:(mv.get(id(/LUIS/))||[]).length,juan:(mv.get(id(/JUAN/))||[]).length,sin:apAfSinClasificar().length};});
-   ok(v.luis===9&&v.juan===6&&v.sin===15,'reconoce en el banco los pagos de cada afiliado: 9 de Luis por su IBAN y 6 de Juan Carlos por su nombre');
-   await pag.click('#af-clasificar');
-   ok(await pag.evaluate(()=>S.movs.filter(m=>m.cat==='cuo_dir').length===15&&!document.getElementById('af-clasificar')),'«✋ Ponerlos» los clasifica como «Cuotas pagadas directamente»');
-   // Cuotas de APLO y de FELO
-   await pag.click('#af-v-cuotas');
-   await pag.fill('#cu-a-desde','2020-01');await pag.fill('#cu-a-imp','15');await pag.click('#cu-a-ok');
+   let v=await pag.evaluate(()=>({n:S.socios.length,nom:S.socios.map(s=>s.n).sort().join('|'),luis:S.socios.find(s=>/LUIS/.test(s.n)),eva:S.socios.find(s=>/EVA/.test(s.n)),js:JSON.stringify(S.socios),alta:document.getElementById('af-n-alta').textContent,filas:document.querySelectorAll('#af-tabla tbody tr').length,cab:[...document.querySelectorAll('#af-tabla thead th')].map(t=>t.textContent).join(' ').trim(),t:document.getElementById('content').innerText}));
+   ok(v.n===4&&v.nom==='ANA PRUEBA UNO|EVA PRUEBA TRES|JUAN CARLOS EJEMPLO CUATRO|LUIS PRUEBA DOS'&&v.luis.alta==='2025-03-15'&&v.eva.baja==='2025-06-30','los nombres quedan «Nombre Apellidos», con su alta y su baja');
+   ok(!('pago' in v.luis)&&!('iban' in v.luis)&&!v.js.includes(IB_LUIS),'la forma de pago y el IBAN que traiga la lista no se guardan');
+   ok(v.alta==='3'&&v.filas===3&&v.cab==='Nº Nombre DNI Alta Baja Correo Teléfono'&&!/Por el banco|Cuotas esperadas|Cuota de afiliado/.test(v.t),'de alta hoy: 3 (Eva se dio de baja); solo la lista, sin lo que aporta cada uno · '+v.cab);
+   // Cuota de FELO (por afiliado)
+   await pag.click('#af-felo-kpi');await pag.waitForSelector('#cu-f-ok');
    await pag.fill('#cu-f-desde','2020');await pag.fill('#cu-f-imp','30');await pag.click('#cu-f-ok');
-   v=await pag.evaluate(()=>({c:JSON.stringify(S.cuotas),e1:apCuotaEsperada('2025-01'),e7:apCuotaEsperada('2025-07'),r1:apCuotaRecibida('2025-01'),r7:apCuotaRecibida('2025-07'),fe:apFeloEsperada('2025'),fp:apFeloPagada('2025')}));
-   ok(v.c==='{"aplo":[{"desde":"2020-01","imp":15}],"felo":[{"desde":"2020","imp":30}],"fcuenta":"ini","desf":0}','se apuntan la cuota de APLO (15 € al mes desde 2020) y la de FELO (30 € por afiliado y año)');
-   ok(v.e1.nom===3000&&v.e1.ban===1500&&v.e7.nom===1500&&v.e7.ban===3000&&v.r1.nom===3000&&v.r7.nom===1500&&v.r7.ban===1500,'cuotas esperadas por mes: enero 30 € por nómina y 15 € por banco; julio 15 € y 30 € (Eva de baja, Luis de alta); en julio llegan 15 € y 15 €');
-   ok(v.fe===9000&&v.fp===9000,'FELO 2025: 3 afiliados de alta el 1 de enero × 30 € = 90 €, y es lo que se pagó');
-   await pag.evaluate(()=>{AF.y='2025';renderAfiliados();});
-   v=await pag.evaluate(()=>({t:document.getElementById('content').innerText,r:document.getElementById('af-recibido').textContent,d:document.getElementById('af-dif').textContent}));
-   ok(v.t.includes('Cuotas esperadas 2025')&&/^495,00\s€$/.test(v.r)&&/105,00/.test(v.d),'2025: esperadas 600 €, recibidas 495 € (Luis empezó a pagar en abril y Juan Carlos paga cada dos meses) · '+v.r+' · '+v.d);
+   v=await pag.evaluate(()=>({c:JSON.stringify(S.cuotas),fe:apFeloEsperada('2025'),fp:apFeloPagada('2025'),m:document.getElementById('modal-body').innerText,k:document.getElementById('af-felo').textContent}));
+   ok(v.c==='{"felo":[{"desde":"2020","imp":30}],"fcuenta":"ini"}','se apunta la cuota de FELO: 30 € por afiliado y año desde 2020');
+   ok(v.fe===9000&&v.fp===9000&&/2025\t3\t30,00\s€\t90,00\s€\t90,00\s€\t0,00\s€/.test(v.m),'FELO 2025: 3 afiliados de alta el 1 de enero × 30 € = 90 €, y es lo que se pagó');
+   ok(/^90,00\s€$/.test(v.k),'y la tarjeta de FELO 2026: 3 afiliados × 30 € = 90 € · '+v.k);
+   await pag.click('#modal-body .factions .btn');
+   // Una copia de la rev. 16 (con forma de pago, IBAN y cuota de afiliado) se abre sin esos datos
+   v=await pag.evaluate(()=>({s:JSON.stringify(apSocioNorm({id:'x',n:'Persona Inventada',pago:'ban',iban:'ES0000000000000000000000'})),c:JSON.stringify(apCuotasNorm({aplo:[{desde:'2020-01',imp:15}],felo:[{desde:'2020',imp:30}],fcuenta:'fin',desf:1}))}));
+   ok(v.s==='{"id":"x","n":"Persona Inventada","dni":"","num":"","alta":"","baja":"","email":"","tel":"","obs":""}'&&v.c==='{"felo":[{"desde":"2020","imp":30}],"fcuenta":"fin"}','una copia de la rev. 16 se abre sin la forma de pago, el IBAN ni la cuota de afiliado');
    // Un afiliado nuevo a mano y el aviso de repetido
-   await pag.click('#af-v-censo');await pag.click('#af-nuevo');await pag.fill('#so-n','ANA PRUEBA UNO');await pag.click('#so-ok');
+   await pag.click('#af-nuevo');await pag.fill('#so-n','ANA PRUEBA UNO');await pag.click('#so-ok');
    ok(await pag.evaluate(()=>S.socios.length===4&&!!document.getElementById('so-ok')&&/Ya hay un afiliado/.test(document.getElementById('toast').textContent)),'si ya hay alguien con ese nombre, avisa antes de añadirlo');
    await pag.fill('#so-n','Nuevo Afiliado Inventado');await pag.fill('#so-alta','2026-11-01');await pag.click('#so-ok');
    ok(await pag.evaluate(()=>S.socios.length===5&&apSociosEn(apHoy()).length===4),'➕ Nuevo afiliado: queda en el censo');
@@ -821,18 +815,13 @@ async function main(){
    ok(await pag.evaluate(()=>apAcuerdosPend()===1&&S.actas[0].acu.filter(x=>x.est==='hecho').length===1),'marcar un acuerdo como hecho');
    // Fiscalidad
    await pag.evaluate(()=>{FI.y='2025';goTab('fisc');});
-   v=await pag.evaluate(()=>{const{l,is}=apFiscLista('2025'),apl=k=>l.find(o=>o.k===k).apl;return{is:document.getElementById('fi-is').textContent,ing:is.ing,noex:is.tnoex,c347:apl('347'),c200:apl('200'),c111:apl('111'),cert:apl('cert'),c180:apl('180')};});
-   ok(v.is==='No se presenta'&&v.ing===49850&&v.noex===350&&v.c200===false,'Impuesto de Sociedades 2025: 498,50 € de ingresos y 3,50 € de intereses → no se presenta (art. 124.3)');
-   ok(v.c347===false&&v.c111===true&&v.cert===true&&v.c180===false,'calendario 2025: el 347 no toca (nadie pasa de 3.005,06 €); el 111/190 sí (abogado con NIF de persona); certificados sí');
-   v=await pag.evaluate(()=>apFiscCertLista('2025').map(o=>o.s.n.split(' ')[0]+':'+o.r.c+':'+o.r.por).join(' '));
-   ok(v==='ANA:18000:cuota EVA:9000:cuota JUAN:9000:banco LUIS:13500:banco','certificados 2025: Ana 180 € (12 meses), Eva 90 € (hasta su baja), Juan Carlos 90 € y Luis 135 € (lo cobrado del banco)');
-   await pag.click('#fi-cert-todos');await pag.waitForTimeout(300);
-   v=await pag.evaluate(()=>AP_ULT_DOC);
-   ok(v.split('CERTIFICADO DE CUOTAS SINDICALES').length===5&&/la cantidad de <b>180,00\s€<\/b> \(descontada en nómina\)/.test(v)&&v.includes('del 01/01/2025 al 30/06/2025')&&v.includes('artículo 19.2.d de la Ley 35/2006')&&v.includes('Tesorera Prueba')&&v.includes('Villaprueba, a 2 de diciembre de 2026'),'🖨️ los 4 certificados, cada uno con su importe, sus fechas, la ley y la firma');
+   v=await pag.evaluate(()=>{const{l,is}=apFiscLista('2025'),apl=k=>l.find(o=>o.k===k).apl;return{is:document.getElementById('fi-is').textContent,ing:is.ing,noex:is.tnoex,c347:apl('347'),c200:apl('200'),c111:apl('111'),cert:apl('cert'),c180:apl('180'),sinCert:!document.getElementById('fi-cert')};});
+   ok(v.is==='No se presenta'&&v.ing===27350&&v.noex===350&&v.c200===false,'Impuesto de Sociedades 2025: 273,50 € de ingresos y 3,50 € de intereses → no se presenta (art. 124.3)');
+   ok(v.c347===false&&v.c111===true&&v.cert===false&&v.c180===false&&v.sinCert,'calendario 2025: el 347 no toca (nadie pasa de 3.005,06 €); el 111/190 sí (abogado con NIF de persona); los certificados de cuotas no (la cuota va en la nómina)');
    await pag.selectOption('#content select[aria-label^="Estado de «Modelo 347"]','no');
-   await pag.selectOption('#content select[aria-label^="Estado de «Certificados"]','hecho');
+   await pag.selectOption('#content select[aria-label^="Estado de «Aprobar en asamblea"]','hecho');
    v=await pag.evaluate(()=>({f:JSON.stringify(S.fisc),pend:document.getElementById('fi-pend').textContent}));
-   ok(v.f==='{"2025":{"347":{"e":"no","f":"","nota":""},"cert":{"e":"hecho","f":"2026-12-02","nota":""}}}','se marca lo hecho y lo que no hace falta (y se guarda) · '+v.f);
+   ok(v.f==='{"2025":{"347":{"e":"no","f":"","nota":""},"cuentas":{"e":"hecho","f":"2026-12-02","nota":""}}}','se marca lo hecho y lo que no hace falta (y se guarda) · '+v.f);
    await pag.evaluate(()=>{FI.y='2026';renderFiscal();});
    ok(await pag.evaluate(()=>document.getElementById('fi-is').textContent==='Revisar'),'2026: hay «Otros ingresos» (150 €) → el Impuesto de Sociedades sale «Revisar»');
    // Ajustes: datos de la asociación
@@ -1063,7 +1052,7 @@ async function main(){
     ok(v==='trillo/actas/abc123.pdf'&&srv.archivos.has('facturas/trillo/actas/abc123.pdf'),'el acta firmada (PDF) sí la puede subir: «trillo/actas/…»');
     // A la vez: la tesorería de Trillo cambia un movimiento y la secretaría da de alta un afiliado
     await pt.evaluate(()=>{S.movs[6].nota='nota de la tesorería de Trillo';stor();});await pt.waitForTimeout(300);await listo(pt);
-    await pq.evaluate(()=>{S.socios.push(apSocioNorm({id:'so_prueba',n:'Afiliada Inventada Uno',dni:'00000000T',alta:'2020-01-01',pago:'nom'}));stor();});
+    await pq.evaluate(()=>{S.socios.push(apSocioNorm({id:'so_prueba',n:'Afiliada Inventada Uno',dni:'00000000T',alta:'2020-01-01'}));stor();});
     await pq.waitForTimeout(300);await listo(pq);
     await pt.evaluate(()=>{S.movs[7].nota='otra nota de Trillo';stor();});await pt.waitForTimeout(300);await listo(pt);
     d=(await srv.sql("select jsonb_array_length(datos->'socios') ns,jsonb_array_length(datos->'actas') na,datos->'movs'->6->>'nota' a,datos->'movs'->7->>'nota' b from datos where seccion='trillo'"))[0];

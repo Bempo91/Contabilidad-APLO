@@ -1,5 +1,4 @@
-/* FISCALIDAD: lo que hay que presentar cada año (calendario), si toca o no el Impuesto de Sociedades y los
-   certificados de cuotas para la Renta de los afiliados.
+/* FISCALIDAD: lo que hay que presentar cada año (calendario) y si toca o no el Impuesto de Sociedades.
    S.fisc = {'2026': {clave: {e: 'hecho' | 'no' (no hace falta) | '', f: fecha en que se hizo, nota}}}
    Lo que dice la app es una ayuda: lo que hay que presentar lo confirma la gestoría. */
 let FI={y:null};
@@ -37,12 +36,11 @@ function apFiscAlquiler(y){return S.movs.some(m=>m.f.startsWith(y)&&m.imp<0&&/\b
 function apFiscLista(y){
   const y1=String(+y+1),is=apDiagIS(y),umb=cents(AP_UMBRAL_347);
   const d347=ap347(y).filter(f=>f.tot>umb&&!f.t.no).length,prof=apFiscProfesionales(y),alq=apFiscAlquiler(y);
-  const socios=S.socios.filter(s=>s.pago!=='no'&&apSocioMeses(s,y).length).length;
   const l=[
     {k:'cuentas',ico:'🗳️',t:'Aprobar en asamblea las cuentas de '+y+' y el presupuesto de '+y1,f:'',apl:true,
       d:'Lo piden los estatutos (mira en ellos el plazo). La app te prepara el <b>Resumen</b> (🖨️) y el <b>Presupuesto</b> para la asamblea; apunta el acuerdo en 📜 Actas.'},
-    {k:'cert',ico:'📄',t:'Certificados de cuotas para la Renta '+y,f:y1+'-03-31',apl:socios>0?true:null,
-      d:'Las cuotas sindicales se restan en la Renta del afiliado (art. 19.2.d de la Ley del IRPF). Dáselos antes de que empiece la campaña (abril). Las cuotas descontadas en nómina suelen venir ya en el certificado de la empresa; a quien paga por el banco le hace falta el vuestro. '+(socios?'Están abajo: '+N(socios)+' afiliados.':'Primero mete el censo en 👥 Afiliados.')},
+    {k:'cert',ico:'📄',t:'Cuotas sindicales en la Renta '+y+' de los afiliados',f:'',apl:false,
+      d:'Las cuotas sindicales se restan en la Renta del afiliado (art. 19.2.d de la Ley del IRPF). Como la empresa las descuenta en nómina, ese dato lo da la empresa (suele venir en su certificado de retenciones): la asociación no tiene que hacer certificados. Si algún afiliado os pide uno, consultadlo con la gestoría.'},
     {k:'347',ico:'🧾',t:'Modelo 347 de '+y+' (operaciones de más de 3.005,06 €)',f:y1+'-02-28',apl:d347>0,
       d:d347?N(d347)+(d347===1?' proveedor o cliente pasa':' proveedores o clientes pasan')+' de 3.005,06 € en '+y+': mira 🧾 Modelo 347 y pásale la lista a la gestoría.':'Con lo apuntado, nadie pasa de 3.005,06 € en '+y+': no hace falta (salvo que la gestoría diga otra cosa).'},
     {k:'200',ico:'🏛️',t:'Impuesto de Sociedades (Modelo 200) de '+y,f:y1+'-07-25',apl:is.exento?false:is.seguro===false?true:null,
@@ -83,8 +81,7 @@ function renderFiscal(){
       <div class="kpi"><div class="kpi-label">Ingresos de ${esc(y)}</div><div class="kpi-val">${E(is.ing/100)}</div><div class="kpi-sub">límite para no declarar: ${E(AP_IS_TOPE)}</div></div>
       <div class="kpi"><div class="kpi-label">Impuesto de Sociedades</div><div class="kpi-val ${is.exento?'pos':is.seguro===false?'neg':'gold'}" id="fi-is">${is.exento?'No se presenta':is.seguro===false?'Hay que presentarlo':'Revisar'}</div></div></div>
     <div class="tbl-wrap"><table class="fi-tbl"><thead><tr><th></th><th>Qué</th><th>Hasta el</th><th>¿Toca?</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table></div>
-    ${apFiscISHTML(y,is)}
-    ${apFiscCertHTML(y)}`;
+    ${apFiscISHTML(y,is)}`;
 }
 function apFiscISHTML(y,is){
   const ok=b=>b?'<span class="pos">✅ Sí</span>':'<span class="neg">❌ No</span>';
@@ -105,42 +102,4 @@ function apFiscNota(y,k){
     <div class="fr"><label for="fi-nota">Nota (por ejemplo, quién lo presentó o el nº de justificante)</label><textarea id="fi-nota" rows="3">${esc(st.nota)}</textarea></div>
     <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" onclick="const v=document.getElementById('fi-nota').value.trim();closeModal();apFiscPon('${y}','${k}','nota',v)">Guardar</button></div>`);
   setTimeout(()=>{const t=document.getElementById('fi-nota');if(t)t.focus();},50);
-}
-/* ── Certificados de cuotas para la Renta ── */
-function apFiscCertLista(y){
-  const mv=apSociosMovs(y);
-  return S.socios.map(s=>({s,r:apSocioCuotaAnio(s,y,mv.get(s.id))})).filter(o=>o.r.c>0).sort((a,b)=>a.s.n.localeCompare(b.s.n,'es'));
-}
-function apFiscCertHTML(y){
-  const l=apFiscCertLista(y),tot=l.reduce((a,o)=>a+o.r.c,0),falta=[];
-  if(!S.cargos.teso)falta.push('quién es el tesorero/a');if(!S.nif)falta.push('el NIF de la asociación');if(!S.loc)falta.push('la localidad');
-  return`<div class="tbl-wrap" id="fi-cert"><div class="tbl-hd"><h3>📄 Certificados de cuotas para la Renta ${esc(y)} <span class="sub">· ${N(l.length)} afiliados · ${E(tot/100)}</span></h3>
-      ${l.length?`<div><button class="btn btn-sm" onclick="apFiscCertCopiar('${y}')">📋 Copiar la lista</button> <button class="btn btn-sm bp-btn" id="fi-cert-todos" onclick="apFiscCertImprimir('${y}','')">🖨️ Imprimir todos</button></div>`:''}</div>
-    ${!S.socios.length?`<div class="card-bd mut">Mete el censo en <button class="lnk" onclick="goTab('afi')">👥 Afiliados</button> y aquí saldrá lo que ha pagado cada uno.</div>`:!l.length?`<div class="card-bd mut">Nadie tiene cuotas en ${esc(y)}: mira las fechas de alta y la cuota en 👥 Afiliados.</div>`:`
-    ${falta.length?`<div class="note warn" style="margin:10px 14px">Para que el certificado salga completo, pon en ⚙️ Ajustes › La asociación ${falta.join(', ')}.</div>`:''}
-    <table><thead><tr><th>Afiliado/a</th><th>DNI</th><th>Paga por</th><th class="tn">Meses</th><th class="tn">Cuotas ${esc(y)}</th><th></th></tr></thead><tbody>${l.map(o=>`<tr>
-      <td>${esc(o.s.n)}</td><td class="mono">${esc(o.s.dni)||'<span class="gold">falta</span>'}</td>
-      <td>${AP_PAGOS[o.s.pago]||''}${o.r.por==='banco'?' <span class="mut" title="Suma de sus ingresos en el banco">(cobrado)</span>':o.s.pago==='ban'?' <span class="gold" title="No se han encontrado sus pagos: se pone la cuota de cada mes">(sin pagos: cuota)</span>':''}</td>
-      <td class="tn">${N(o.r.meses)}</td><td class="tn">${E(o.r.c/100)}</td>
-      <td><button class="ico-btn" title="Imprimir su certificado" aria-label="Imprimir el certificado de ${esc(o.s.n)}" onclick="apFiscCertImprimir('${y}','${esc(o.s.id)}')">🖨️</button></td></tr>`).join('')}</tbody></table>
-    <div class="card-bd mut" style="font-size:12px">Los de nómina: la cuota de cada mes de alta (la que pusiste en 👥 Afiliados › Cuotas). Los de banco: lo que se ha cobrado de ellos en ${esc(y)} (si no se encuentra, la cuota de cada mes). Comprueba las cifras antes de firmarlos.</div>`}</div>`;
-}
-function apFiscCertTexto(s,r,y,hoy){
-  const org=apOrgDoc(),t=S.cargos.teso||'……………………';
-  const desde=s.alta&&s.alta>y+'-01-01'?s.alta:y+'-01-01',hasta=s.baja&&s.baja<=y+'-12-31'?s.baja:y+'-12-31';
-  return`<h1>CERTIFICADO DE CUOTAS SINDICALES</h1><h2>Ejercicio ${esc(y)}</h2>
-    <p class="cab">${esc(org)}${S.nif?' · NIF '+esc(S.nif):''}${S.dom?'<br>'+esc(S.dom):''}${S.loc?(S.dom?', ':'<br>')+esc(S.loc):''}</p>
-    <p>D./D.ª <b>${esc(t)}</b>, como tesorero/a de ${esc(org)},</p>
-    <p><b>CERTIFICA:</b></p>
-    <p>Que D./D.ª <b>${esc(s.n)}</b>${s.dni?', con DNI/NIE <b>'+esc(s.dni)+'</b>,':''} ha estado afiliado/a a esta organización sindical del ${FD(desde)} al ${FD(hasta)} y ha satisfecho durante el año ${esc(y)}, en concepto de <b>cuotas sindicales</b>, la cantidad de <b>${E(r.c/100)}</b>${s.pago==='nom'?' (descontada en nómina)':''}.</p>
-    <p>Y para que conste a los efectos de su deducción como gasto de los rendimientos del trabajo en el Impuesto sobre la Renta de las Personas Físicas (artículo 19.2.d de la Ley 35/2006), expido el presente certificado en ${esc(S.loc||'……………')}, a ${esc(apFechaFirma(hoy))}.</p>
-    <div class="firmas"><div></div><div>El/La tesorero/a<br><br><br><br><br>Fdo.: ${esc(S.cargos.teso||'')}</div></div>`;
-}
-function apFiscCertImprimir(y,id){
-  const l=apFiscCertLista(y).filter(o=>!id||o.s.id===id);if(!l.length)return;
-  apImprimirDoc(id?'Certificado de cuotas '+y+' '+l[0].s.n:'Certificados de cuotas '+y+' '+(S.org||'APLO'),l.map(o=>apFiscCertTexto(o.s,o.r,y,apHoy())).join('<div class="salto"></div>'));
-}
-function apFiscCertCopiar(y){
-  const l=apFiscCertLista(y);
-  apSrvCopiar(['Afiliado/a\tDNI\tPaga por\tMeses\tCuotas '+y,...l.map(o=>[o.s.n,o.s.dni,AP_PAGOS[o.s.pago]||'',o.r.meses,N(o.r.c/100)].join('\t'))].join('\n'),'📋 Lista copiada: pégala en Excel');
 }

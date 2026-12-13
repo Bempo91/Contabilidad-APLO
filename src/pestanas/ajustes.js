@@ -26,7 +26,7 @@ function renderAjustes(){
       <div class="fgrid g3"><div class="fr"><label for="aj-pres">Presidente/a</label><input id="aj-pres" value="${esc(S.cargos.pres)}" onchange="apAjSet('pres',this.value)"></div>
         <div class="fr"><label for="aj-secr">Secretario/a</label><input id="aj-secr" value="${esc(S.cargos.secr)}" onchange="apAjSet('secr',this.value)"></div>
         <div class="fr"><label for="aj-teso">Tesorero/a</label><input id="aj-teso" value="${esc(S.cargos.teso)}" onchange="apAjSet('teso',this.value)"></div></div>
-      <div class="hint" style="margin:-4px 0 10px">Salen en las actas, las convocatorias y los certificados de cuotas para la Renta.${SRV.on?' Son los de la sección «'+esc(apSecNombre(SRV.sec))+'».':''}</div>
+      <div class="hint" style="margin:-4px 0 10px">Salen en las actas y las convocatorias.${SRV.on?' Son los de la sección «'+esc(apSecNombre(SRV.sec))+'».':''}</div>
       <p class="mut" style="font-size:12.5px;line-height:1.5">Cada movimiento se clasifica en un <b>concepto</b>, y cada concepto pertenece a una <b>partida</b>. El tipo (ingreso, gasto o «no cuenta») se elige en la partida. Abajo puedes cambiar los nombres, crear partidas y conceptos nuevos o mover un concepto a otra partida.</p>
     </div></div>
     <div class="card"><div class="tbl-hd"><h3>💾 Los datos</h3></div><div class="card-bd">
