@@ -229,7 +229,7 @@ async function apSrvSubirYa(){
    actas y la tesorería los movimientos), se juntan solos y se vuelve a subir. Devuelve true si se ha arreglado.
    La tesorería solo junta sola si una de las dos ha cambiado únicamente partes sueltas (actas, censo, fiscalidad):
    lo demás (movimientos, conceptos, filtros, facturas) depende entre sí y lo decide la persona. */
-const AP_SRV_LIBRES=['nid','mig'];
+const AP_SRV_LIBRES=['nid','mig','log'];
 const AP_SRV_SUELTAS=['actas','socios','fisc'];
 async function apSrvJuntar(){
   const sec=SRV.sec;if(!SRV.base)return false;
@@ -242,6 +242,8 @@ async function apSrvJuntar(){
   if(SRV.edita&&!yoCambio.every(k=>AP_SRV_SUELTAS.includes(k))&&!elCambio.every(k=>AP_SRV_SUELTAS.includes(k)))return false;
   const junto=Object.assign({},suyo);yoCambio.forEach(k=>{junto[k]=mio[k];});
   junto.nid=Math.max(+mio.nid||0,+suyo.nid||0);junto.mig=Object.assign({},suyo.mig,mio.mig);
+  /* registro de cambios: lo suyo y, detrás, lo mío desde la última vez que se juntó */
+  const suyos=new Set((suyo.log||[]).map(x=>JSON.stringify(x)));junto.log=SRV.edita?[...(suyo.log||[]),...(mio.log||[]).filter(x=>!suyos.has(JSON.stringify(x)))].slice(-AP_LOG_MAX):suyo.log||[];
   S=apNorm(junto);SRV.ver=fila.version;SRV.base=suyo;SRV.por=fila.por||'';SRV.cambiado=fila.cambiado||'';
   const txt=apState();try{localStorage.setItem(apK(AP_LS),txt);localStorage.setItem('ap_ver@'+sec,String(SRV.ver));}catch(_){}
   apSrvPunto(txt);
@@ -277,7 +279,7 @@ function apSrvConflictoAlAbrir(cache){
 }
 let AP_SRV_CACHE=null;
 function apSrvDescargarCache(){if(AP_SRV_CACHE)apDownload(JSON.stringify({app:'contabilidad-aplo',ver:AP_VER,fecha:apAhora(),datos:JSON.parse(AP_SRV_CACHE)},null,1),apNombreCopia());}
-function apSrvUsarCache(){if(!AP_SRV_CACHE)return;S=apNorm(JSON.parse(AP_SRV_CACHE));AP_SRV_CACHE=null;stor();goTab(TAB);}
+function apSrvUsarCache(){if(!AP_SRV_CACHE)return;S=apNorm(JSON.parse(AP_SRV_CACHE));AP_SRV_CACHE=null;AP_LOG_SALTA='Cambios recuperados de otro navegador';stor();goTab(TAB);}
 /* Al volver a la app (otra pestaña, otra ventana): si alguien guardó, se cargan sus datos */
 async function apSrvMirar(){
   if(!SRV.on||!SRV.listo||SRV.pend||SRV.subiendo||SRV.otra)return false;
@@ -305,7 +307,7 @@ async function apSrvBajarDoc(d){return apSrvPide('/storage/v1/object/authenticat
 let AP_SRV_ARCH=false;
 async function apSrvSubirArchivos(){
   if(AP_SRV_ARCH||!SRV.on||!SRV.edita)return 0;
-  const ds=S.docs.filter(d=>!d.srv&&(d.loc||d.a));if(!ds.length)return 0;
+  const ds=[...S.docs,...S.extr,...S.hojas.flatMap(h=>h.anex)].filter(d=>!d.srv&&(d.loc||d.a));if(!ds.length)return 0;
   AP_SRV_ARCH=true;let n=0;const sec=SRV.sec;
   try{for(const d of ds){if(SRV.sec!==sec)break;const b=await apDocArchivoGuardado(d);if(!b)continue;try{await apSrvSubirDoc(d,await b.arrayBuffer());n++;}catch(e){if(e.red)break;}}}
   finally{AP_SRV_ARCH=false;}
@@ -459,7 +461,7 @@ function apSrvSubirLocal(){
   const d=apSrvLocal();if(!d)return;
   const hay=S.movs.length||S.docs.length;
   apConfirm('⬆️ Subir los datos de este navegador',`Se suben a «<b>${esc(apSecNombre(SRV.sec))}</b>» los datos que tenías en este navegador: <b>${N(d.movs.length)}</b> movimientos y <b>${N(d.docs.length)}</b> facturas (con sus PDF).${hay?`<br><br>⚠ En el servidor «${esc(apSecNombre(SRV.sec))}» ya tiene ${N(S.movs.length)} movimientos: <b>se sustituyen</b> (lo de ahora queda en el historial del servidor).`:''}`,'Subirlos',async()=>{
-    S=apNorm(JSON.parse(JSON.stringify(d)));S.docs.forEach(x=>{delete x.srv;});apMigraciones();stor();goTab(TAB);
+    S=apNorm(JSON.parse(JSON.stringify(d)));[...S.docs,...S.extr,...S.hojas.flatMap(h=>h.anex)].forEach(x=>{delete x.srv;});apMigraciones();AP_LOG_SALTA='Datos subidos desde un navegador';stor();goTab(TAB);
     toast('⏳ Subiendo los datos y las facturas…',true,60000);
     await apSrvSubirYa();const n=await apSrvSubirArchivos();await apSrvSubirYa();
     const falta=S.docs.filter(x=>!x.srv).length;if(!SRV.pend){try{localStorage.setItem('ap_srv_subido',SRV.sec);}catch(_){}}

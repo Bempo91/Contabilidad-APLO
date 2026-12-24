@@ -260,6 +260,22 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    - **La firmada** (`apHgFirmada`, o añadida en Facturas: se reconoce por su nº): cuenta las firmas digitales (`apPdfFirmas`, `d.fir`), pasa a `S.docs` con el mismo
      nº (`hg` 1, `hoja` = id de la hoja) y se une a su pago; si aún no está, `apHgBuscarPagos` lo busca al importar el extracto.
    - Afiliados y Actas no salen en el menú si están vacías (`apTabVisible`, `S.verAfi` en Ajustes): las lleva otra web de la asociación.
+13. **✅ Control** (rev19, `src/nucleo/control.js` + `src/nucleo/expediente.js` + `src/pestanas/control.js`): cómo está cada año de cara a
+   Hacienda. Decisión del usuario: **sin libro diario, mayor ni balance**; en su lugar, una **contabilidad mínima** (`apCtlMinimo`): libro de
+   ingresos y gastos, justificantes, extractos originales, resumen aprobado en asamblea, impuestos (347 e IS) y lista de bienes
+   (`S.fisc[año].inv.nota`).
+   - **Semáforo** `apCtlMov(m,apDocsPorMov())`: `v` justificado · `a` revisar (no cuadra, sin NIF, falta el archivo, una sola firma, «no lleva»
+     sin motivo) · `r` falta · `n` no necesita. «No lleva justificante» (`m.nj`) pide siempre un motivo (`m.njm`). `apCtlAvisos`: saldos,
+     facturas repetidas (mismo NIF y nº, o misma fecha y total), sin pago, hojas sin firmar, 347 sin NIF, apuntes a mano.
+   - **Registro** `S.log` (máx. `AP_LOG_MAX`): lo escribe `stor()` (`apCtlGuardia` → `apLogComparar`) comparando `S` con lo guardado en el
+     navegador; no hay que apuntar nada a mano. Muchos iguales a la vez = una línea. `AP_LOG_SALTA='texto'` antes de `stor()` cuando se cambia
+     todo de golpe. Con servidor, al juntar se suman los dos registros (`apSrvJuntar`; es una clave libre).
+   - **Cierre** `S.cierres[año]`: un cambio que toque un año cerrado (`apCierreHuella`: movimientos, documentos de sus pagos, presupuesto) se
+     deshace entero y **`stor()` devuelve false**: si algo posterior depende de haberlo guardado, míralo. `apAplicar` se salta los años cerrados.
+     Para cerrar o reabrir (con motivo), `AP_CTL_PASO`. Es una protección de la app, no del servidor.
+   - **Extractos** `S.extr`: al importar se guarda el archivo del banco (navegador, claude.ai, servidor o `Extractos/` de la carpeta).
+   - **Expediente** `apExpediente(y)`: ZIP con el PDF (cuentas, libro numerado, documentos, 347, pendiente; `ApPdfTabla`), el Excel para la
+     gestoría, los extractos, los justificantes y `Cambios.csv`. `apLibro(y)` da las filas (renta exenta / no exenta: `AP_NOEX`).
 
 Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para los meses; `fv` es la
 «Valoración» (en compras con tarjeta suele ser el día de la compra).
@@ -270,11 +286,11 @@ Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para
 src/orden.txt      orden de montaje de las piezas (¡importa!)
 src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
-src/nucleo/        crear PDF (hoja de gastos), formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
+src/nucleo/        crear PDF (hoja de gastos), control (semáforo, registro, cierre), expediente del año, formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
                    filtros, terceros (Modelo 347), afiliados (la lista y la cuota de FELO), lector de facturas, documentos (facturas: almacén, casar con el
                    pago, ZIP), carpeta de la tesorería, servidor (varias personas) y su código SQL, navegación,
                    gráfico de columnas, datos de ejemplo, arranque
-src/pestanas/      resumen, movimientos, facturas, hojas (de gastos), presupuesto, modelo347, afiliados, actas, fiscal, importar/ (leer
+src/pestanas/      resumen, movimientos, facturas, hojas (de gastos), presupuesto, modelo347, afiliados, actas, fiscal, control, importar/ (leer
                    archivo, entender el extracto, PDF, pestaña), filtros, ajustes
 dist/contabilidad_aplo.html  la app montada (no editar a mano)
 build.py           monta la app
@@ -338,7 +354,8 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
   `dom`, `loc`, `cargos`, `socios`, `cuotas`, `actas` y `fisc` (ver 9-11 arriba). El código del servidor cambia
   (`guardar_parte`): hay que volver a pegarlo en Supabase. **rev17**: sin migración; Afiliados queda en la lista y la
   cuota de FELO (ver 9 arriba): `apSocioNorm` quita `pago` e `iban`, y `apCuotasNorm` quita `aplo` y `desf`. **rev18**
-  (`S.mig.rev18`): solo el aviso; `apNorm` añade `hojas`, `hgc` y `verAfi` (ver 12 arriba).
+  (`S.mig.rev18`): solo el aviso; `apNorm` añade `hojas`, `hgc` y `verAfi` (ver 12 arriba). **rev19** (`S.mig.rev19`): solo el
+  aviso; `apNorm` añade `cierres`, `extr` y `log`, y los movimientos ganan `njm` (ver 13 arriba).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -363,7 +380,7 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
    pago propuesto, adjuntar desde un pago, ZIP y recuperarlo en un navegador limpio); el lector de facturas (facturas
    inventadas con varias maquetaciones, un justificante y un extracto con «TRANSFERENCIA INT / A cuenta»); la carpeta de la tesorería
    (simulada); la actualización desde la rev. 1; varias personas con un Supabase simulado (tesorería general, Trillo y
-   presidencia: quién ve qué, conflictos, sin conexión; y la secretaría: solo actas y censo, y cambios a la vez que se juntan); afiliados (la lista desde un CSV, sin forma de pago ni IBAN, y FELO), actas (convocatoria, acuerdos, impresión) y fiscalidad (Impuesto de Sociedades, calendario); y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
+   presidencia: quién ve qué, conflictos, sin conexión; y la secretaría: solo actas y censo, y cambios a la vez que se juntan); afiliados (la lista desde un CSV, sin forma de pago ni IBAN, y FELO), actas (convocatoria, acuerdos, impresión) y fiscalidad (Impuesto de Sociedades, calendario); control (semáforo, avisos, registro, cierre y expediente); y compara el texto de cada pestaña con las «fotos» de `pruebas/referencias/`. Las pruebas usan el modo
    «HTML suelto» (IndexedDB): el almacén de claude.ai (`assets`) no se puede probar aquí.
    - Si hay diferencias, **revísalas una a una**: las esperadas por el cambio se aceptan con
      `node pruebas/probar.js --actualizar`; cualquier otra es un fallo que hay que arreglar.

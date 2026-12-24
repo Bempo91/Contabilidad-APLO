@@ -20,7 +20,7 @@ function apDocTipo(f){
   if(Object.values(AP_DOC_TIPOS).includes(t))return t;
   return AP_DOC_TIPOS[x]||'';
 }
-function apDocExt(d){return(Object.entries(AP_DOC_TIPOS).find(([,t])=>t===d.tipo)||['pdf'])[0].replace('jpeg','jpg');}
+function apDocExt(d){if(d.ext)return d.ext;return(Object.entries(AP_DOC_TIPOS).find(([,t])=>t===d.tipo)||['pdf'])[0].replace('jpeg','jpg');}
 /* ── Almacenes ── */
 let AP_ASSETS_P=null;
 function apAssets(){
@@ -102,7 +102,7 @@ async function apDocsAnadir(files,movId){
     }catch(e){r.errores.push(f.name+': '+(e&&e.message||'no se pudo guardar'));}
   }
   if(!movId)apDocsJuntas(r);
-  if(r.nuevos.length||r.recuperados||movId)stor();
+  if((r.nuevos.length||r.recuperados||movId)&&!stor()){r.errores.push('el año de ese pago está cerrado');r.nuevos=[];r.auto=[];r.recuperados=0;}
   return r;
 }
 /* Varias facturas del MISMO proveedor (mismo NIF o cuenta) pagadas de una vez: si entre las que acabas de añadir sin

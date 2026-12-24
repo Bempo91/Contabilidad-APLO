@@ -299,3 +299,21 @@ ul.hg-avs{list-style:none;padding:0;margin:10px 0 0;font-size:12.5px;line-height
 .hg-tot{border-top:1px solid var(--bdr);margin-top:6px;padding-top:12px;font-weight:600;font-size:16px}
 @media(max-width:980px){.hg-ed{grid-template-columns:minmax(0,1fr)}.hg-lado{position:static}}
 .hg-ed .card .hint{font-size:12px;color:var(--tx3);margin-top:4px}
+
+/* Control */
+.ctl-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.ctl-leg{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--tx2)}
+.ctl-leg b{color:var(--tx)}
+.ctl-barra{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;margin-top:12px;background:var(--srf2)}
+.ctl-barra span{display:block;min-width:2px}
+.ctl-v{background:var(--pos)}.ctl-a{background:var(--gold)}.ctl-r{background:var(--neg)}
+.ctl-min{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--bdr);font-size:13.5px;line-height:1.5}
+.ctl-min>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.ctl-min small{display:block;font-size:12px}
+.ctl-min .btn{flex-shrink:0}
+.ctl-st{width:20px;text-align:center}
+.ctl-tbl td{vertical-align:top}
+.ctl-tbl .con{max-width:340px;overflow-wrap:anywhere}
+.ctl-tbl .con small{display:block;font-size:11.5px}
+.ctl-tbl .acts-c .btn{margin:0 0 4px 4px}
+@media(max-width:700px){.ctl-min{flex-wrap:wrap}}

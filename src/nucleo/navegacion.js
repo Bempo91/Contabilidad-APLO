@@ -9,6 +9,7 @@ const AP_TABS=[
   {id:'afi',ico:'👥',n:'Afiliados',fn:()=>renderAfiliados()},
   {id:'actas',ico:'📜',n:'Actas',fn:()=>renderActas()},
   {id:'fisc',ico:'🏛️',n:'Fiscalidad',fn:()=>renderFiscal()},
+  {id:'control',ico:'✅',n:'Control',fn:()=>renderControl()},
   {id:'importar',ico:'📥',n:'Importar extracto',fn:()=>renderImportar()},
   {id:'filtros',ico:'🪄',n:'Filtros',fn:()=>renderFiltros()},
   {id:'ajustes',ico:'⚙️',n:'Ajustes',fn:()=>renderAjustes()},

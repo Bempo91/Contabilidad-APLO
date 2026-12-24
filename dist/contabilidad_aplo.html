@@ -460,6 +460,24 @@ ul.hg-avs{list-style:none;padding:0;margin:10px 0 0;font-size:12.5px;line-height
 .hg-tot{border-top:1px solid var(--bdr);margin-top:6px;padding-top:12px;font-weight:600;font-size:16px}
 @media(max-width:980px){.hg-ed{grid-template-columns:minmax(0,1fr)}.hg-lado{position:static}}
 .hg-ed .card .hint{font-size:12px;color:var(--tx3);margin-top:4px}
+
+/* Control */
+.ctl-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.ctl-leg{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--tx2)}
+.ctl-leg b{color:var(--tx)}
+.ctl-barra{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;margin-top:12px;background:var(--srf2)}
+.ctl-barra span{display:block;min-width:2px}
+.ctl-v{background:var(--pos)}.ctl-a{background:var(--gold)}.ctl-r{background:var(--neg)}
+.ctl-min{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--bdr);font-size:13.5px;line-height:1.5}
+.ctl-min>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.ctl-min small{display:block;font-size:12px}
+.ctl-min .btn{flex-shrink:0}
+.ctl-st{width:20px;text-align:center}
+.ctl-tbl td{vertical-align:top}
+.ctl-tbl .con{max-width:340px;overflow-wrap:anywhere}
+.ctl-tbl .con small{display:block;font-size:11.5px}
+.ctl-tbl .acts-c .btn{margin:0 0 4px 4px}
+@media(max-width:700px){.ctl-min{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -539,7 +557,9 @@ function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'
 
 /* Avisos breves (abajo a la derecha) */
 let AP_TT=null;
+let AP_TOAST_NO=false;   // true un momento: el cambio se ha deshecho (año cerrado) y no hay que decir «✓ guardado»
 function toast(msg,ok=true,ms=3800){
+  if(AP_TOAST_NO)return;
   const el=document.getElementById('toast');if(!el)return;
   el.textContent=msg;el.className=ok?'ok':'err';el.hidden=false;
   clearTimeout(AP_TT);AP_TT=setTimeout(()=>{el.hidden=true;},ms);
@@ -703,17 +723,18 @@ const AP_REGLAS_SERIE=[
      actas:[…] (actas de asambleas y reuniones: ver src/pestanas/actas.js),
      fisc:{'2026':{clave:{e:'hecho'|'no'|'',f,nota}}} (calendario fiscal: src/pestanas/fiscal.js),
      hojas:[…] (hojas de gastos hechas en la app), hgc:{nom,cab,km} (su cabecera): ver src/pestanas/hojas.js,
-     verAfi (1 = enseñar Afiliados y Actas en el menú aunque estén vacías), nid, mig:{} }
+     verAfi (1 = enseñar Afiliados y Actas en el menú aunque estén vacías),
+     cierres:{'2025':{…}} (años cerrados), extr:[…] (extractos originales del banco), log:[…] (registro de cambios): ver src/nucleo/control.js, nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      des (descripción puesta por el usuario; si no existe, se ve la del banco: apDes(m)),
      obs (observaciones o nota escrita sobre el PDF: van en la columna «Notas»), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
      div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
-     ext (1 = extraordinario; si no lo es, el campo no existe), nj (1 = no lleva justificante; si no, no existe),
+     ext (1 = extraordinario; si no lo es, el campo no existe), nj (1 = no lleva justificante; si no, no existe), njm (por qué),
      cta (nombre de la cuenta; si no existe = «Cuenta principal»),
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev18';const AP_DATE='24-12-2026';
+const AP_VER='rev19';const AP_DATE='24-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -734,7 +755,7 @@ function apNuevo(){
   const o={v:1,org:'APLO',nif:'',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
     movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',
-    dom:'',loc:'',cargos:{pres:'',secr:'',teso:''},socios:[],cuotas:apCuotasNorm(null),actas:[],fisc:{},hojas:[],hgc:apHgcNorm(null),verAfi:0,nid:100,mig:{}};
+    dom:'',loc:'',cargos:{pres:'',secr:'',teso:''},socios:[],cuotas:apCuotasNorm(null),actas:[],fisc:{},hojas:[],hgc:apHgcNorm(null),verAfi:0,cierres:{},extr:[],log:[],nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -761,6 +782,7 @@ function apNorm(d){
     socios:Array.isArray(d.socios)?d.socios:[],cuotas:apCuotasNorm(d.cuotas),actas:Array.isArray(d.actas)?d.actas:[],
     fisc:d.fisc&&typeof d.fisc==='object'&&!Array.isArray(d.fisc)?d.fisc:{},
     hojas:Array.isArray(d.hojas)?d.hojas.map(apHgNorm):[],hgc:apHgcNorm(d.hgc),verAfi:d.verAfi?1:0,
+    cierres:d.cierres&&typeof d.cierres==='object'&&!Array.isArray(d.cierres)?d.cierres:{},extr:(Array.isArray(d.extr)?d.extr:[]).map(x=>({...x,y:Array.isArray(x.y)?x.y:[]})),log:Array.isArray(d.log)?d.log:[],
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
   if(d.cargos&&typeof d.cargos==='object')['pres','secr','teso'].forEach(k=>{o.cargos[k]=String(d.cargos[k]||'');});
   o.socios=o.socios.map((x,i)=>{const s=apSocioNorm(x);if(!s.id)s.id='so_'+i;return s;});
@@ -871,6 +893,11 @@ function apMigraciones(){
     S.mig.rev18=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🚗 Novedad: pestaña «Hojas de gastos»: rellena la hoja de APLO, añádele los tickets y envíala a firmar en un solo PDF';
   }
+  if(!S.mig.rev19){
+    /* rev19: control de Hacienda (los campos nuevos los pone apNorm) */
+    S.mig.rev19=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'✅ Novedad: pestaña «Control»: qué pagos están justificados, el expediente de cada año para Hacienda y el cierre del año';
+  }
   return hubo;
 }
 /* Añade a un filtro de serie las opciones que aún no tiene (si el usuario lo borró, no hace nada) */
@@ -880,10 +907,13 @@ function apAnadirPalabras(id,lista){
   if(nuevas.length)r.txt=r.txt+', '+nuevas.join(', ');
 }
 function apState(){return JSON.stringify(S);}
+/* Guarda en el navegador. Antes, apCtlGuardia (control.js) apunta los cambios y, si tocan un año cerrado, los deshace:
+   entonces devuelve false */
 function stor(){
+  if(!apCtlGuardia()){updDirty();renderNav();return false;}
   try{localStorage.setItem(apK(AP_LS),apState());}catch(e){toast('No se pudo guardar en el navegador (almacenamiento lleno)',false);}
   try{localStorage.setItem(apK('ap_ts'),apAhora());}catch(e){}
-  updTs();updDirty();renderNav();apCarpetaOrdenarPronto();apSrvTrasCambio();
+  updTs();updDirty();renderNav();apCarpetaOrdenarPronto();apSrvTrasCambio();return true;
 }
 function updTs(){const e=document.getElementById('ts');if(!e)return;let t='';try{t=localStorage.getItem(apK('ap_ts'))||'';}catch(_){}e.textContent=t?'Último cambio: '+t:'';}
 
@@ -1029,7 +1059,7 @@ function importData(file){
     let j;try{j=JSON.parse(fr.result);}catch(e){toast('Ese archivo no es una copia válida (no es JSON)',false);return;}
     const d=j&&j.app==='contabilidad-aplo'?j.datos:(j&&Array.isArray(j.movs)?j:null);
     if(!d||!Array.isArray(d.movs)){toast('Ese archivo no es una copia de Contabilidad APLO',false);return;}
-    S=apNorm(d);apMigraciones();stor();goTab(TAB);
+    AP_LOG_SALTA='📂 Copia abierta: '+file.name+(j.fecha?' (guardada el '+j.fecha+')':'');S=apNorm(d);apMigraciones();stor();goTab(TAB);
     toast('📂 Copia cargada: '+N(S.movs.length)+' movimientos · si no era la buena, pulsa Deshacer',true);
   };
   fr.readAsText(file);
@@ -1102,7 +1132,7 @@ function apClasifica(m,cs,tx){
 function apAplicar(lista){
   const cs=apReglasActivas(),dt=apDocsTexto();let cambios=0;
   (lista||S.movs).forEach(m=>{
-    if(m.man)return;
+    if(m.man||apCerrado(m.f))return;   // un año cerrado no se vuelve a clasificar
     const r=apClasifica(m,cs,apTextos(m,dt)),cat=r?r.cat:'',reg=r?r.id:'';
     if(m.cat!==cat||m.reg!==reg)cambios++;
     m.cat=cat;m.reg=reg;
@@ -1730,7 +1760,7 @@ function apDocTipo(f){
   if(Object.values(AP_DOC_TIPOS).includes(t))return t;
   return AP_DOC_TIPOS[x]||'';
 }
-function apDocExt(d){return(Object.entries(AP_DOC_TIPOS).find(([,t])=>t===d.tipo)||['pdf'])[0].replace('jpeg','jpg');}
+function apDocExt(d){if(d.ext)return d.ext;return(Object.entries(AP_DOC_TIPOS).find(([,t])=>t===d.tipo)||['pdf'])[0].replace('jpeg','jpg');}
 /* ── Almacenes ── */
 let AP_ASSETS_P=null;
 function apAssets(){
@@ -1812,7 +1842,7 @@ async function apDocsAnadir(files,movId){
     }catch(e){r.errores.push(f.name+': '+(e&&e.message||'no se pudo guardar'));}
   }
   if(!movId)apDocsJuntas(r);
-  if(r.nuevos.length||r.recuperados||movId)stor();
+  if((r.nuevos.length||r.recuperados||movId)&&!stor()){r.errores.push('el año de ese pago está cerrado');r.nuevos=[];r.auto=[];r.recuperados=0;}
   return r;
 }
 /* Varias facturas del MISMO proveedor (mismo NIF o cuenta) pagadas de una vez: si entre las que acabas de añadir sin
@@ -2174,6 +2204,265 @@ async function apHojaPdf(h,anexos){
 const AP_ORG_LARGO='Asociación Profesional de Personal con Licencia de Operación de Centrales Nucleares';
 /* El logotipo de APLO (JPG de 360 × 180), el de la plantilla */
 const AP_LOGO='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';
+/* CONTROL: que cada pago quede justificado y que lo ya presentado no cambie sin dejar rastro. Lo enseña ✅ Control
+   (src/pestanas/control.js).
+   · Semáforo de cada movimiento (apCtlMov): 'v' justificado · 'a' revisar · 'r' falta · 'n' no necesita justificante.
+   · Avisos del año (apCtlAvisos): facturas repetidas, sin NIF, sin pago, saldo que no cuadra…
+   · Registro de cambios: S.log = [{t (cuándo), q (quién, con servidor), k (qué cosa: id|campo), o (nombre de la cosa),
+     c (campo), a (antes), b (después)}]. Lo escribe solo stor(), comparando con lo último guardado en el navegador.
+   · Años cerrados: S.cierres = {'2025':{f, q, ini, fin, ent, sal, n, docs}} (saldos en céntimos). Un cambio que toque un
+     año cerrado se deshace entero (apCtlGuardia, desde stor()): hay que reabrirlo, con un motivo que queda en el registro.
+   · S.extr = [{id, nom, tipo, tam, h, y:[años], loc / a / srv}]: los extractos del banco (se guardan al importarlos). */
+const AP_LOG_MAX=1500;
+let AP_LOG_SALTA='',AP_CTL_PASO='';   // AP_LOG_SALTA: el próximo stor() es una copia abierta entera (una sola línea) · AP_CTL_PASO: año que se cierra o reabre
+function apQuien(){return SRV.on&&SRV.yo?(SRV.yo.nombre||SRV.yo.email||''):'';}
+function apLogPon(l){S.log.push({t:apAhora(),q:apQuien(),k:'',o:'',c:'',a:'',b:'',...l});if(S.log.length>AP_LOG_MAX)S.log=S.log.slice(-AP_LOG_MAX);}
+/* Lo que se vigila de cada cosa: [campo, nombre, cómo se enseña] */
+const AP_LOG_MOV=[['f','fecha',v=>FD(v)],['imp','importe',v=>ES(+v)],['con','descripción del banco'],['des','descripción'],['cat','concepto',(v,s)=>{const c=s.cats.find(x=>x.id===v);return c?c.n:'sin clasificar';}],
+  ['nota','nota'],['nj','no lleva justificante',v=>v?'sí':'no'],['njm','por qué no lleva justificante'],['ext','extraordinario',v=>v?'sí':'no']];
+const AP_LOG_DOC=[['num','nº'],['f','fecha',v=>FD(v)],['tot','total',v=>E((+v||0)/100)],['emi','proveedor'],['nif','NIF'],['nfac','nº de factura'],['con','concepto'],['nota','nota'],['h','archivo',v=>v?'huella '+String(v).slice(0,8):''],
+  ['movs','pago',(v,s)=>(v||[]).map(id=>{const m=s.movs.find(x=>x.id===id);return m?ES(m.imp)+' del '+FD(m.f):'?';}).join(' + ')||'ninguno']];
+const AP_LOG_HOJA=[['num','nº'],['nom','quién'],['obj','objeto'],['sal','salida',v=>FD(v)],['tot','total',v=>E((+v||0)/100)],['env','enviada',v=>v?FD(v):'no'],['doc','firmada',v=>v?'sí':'no']];
+/* Diferencias entre dos listas: altas, bajas y campos que cambian */
+function apLogDif(antes,ahora,campos,sa,sb,tipo,nombre){
+  const A=new Map(antes.map(x=>[x.id,x])),B=new Map(ahora.map(x=>[x.id,x])),out=[],v=(x,k)=>JSON.stringify(x[k]==null?'':x[k]);
+  const ver=(c,x,s)=>String(c[2]?c[2](x[c[0]],s):x[c[0]]==null?'':x[c[0]]);
+  B.forEach((x,id)=>{const o=A.get(id);if(!o){out.push({k:id,o:nombre(x),c:'alta',a:'',b:'',tipo});return;}
+    if(o===x)return;campos.forEach(c=>{if(v(o,c[0])!==v(x,c[0])&&(o[c[0]]||x[c[0]]))out.push({k:id+'|'+c[0],o:nombre(x),c:c[1],a:ver(c,o,sa),b:ver(c,x,sb),tipo,man:tipo!=='movimientos'||c[0]!=='cat'||x.man});});});
+  A.forEach((x,id)=>{if(!B.has(id))out.push({k:id,o:nombre(x),c:'baja',a:'',b:'',tipo});});
+  return out;
+}
+function apLogComparar(p){
+  const nm=m=>'Movimiento del '+FD(m.f)+' · '+ES(m.imp)+' · '+apDes(m).slice(0,60),nd=d=>'Documento '+d.num+(d.emi?' · '+d.emi:''),nh=h=>'Hoja de gastos '+h.num+' · '+h.nom;
+  const hj=s=>(s.hojas||[]).map(h=>({...h,tot:apHgTot(apHgNorm(h)).tot}));
+  const ls=[...apLogDif(p.movs.filter(m=>m.src!=='ejemplo'),S.movs.filter(m=>m.src!=='ejemplo'),AP_LOG_MOV,p,S,'movimientos',nm),...apLogDif(p.docs||[],S.docs,AP_LOG_DOC,p,S,'documentos',nd),...apLogDif(hj(p),hj(S),AP_LOG_HOJA,p,S,'hojas de gastos',nh)];
+  const pz=(s,y)=>Object.values((s.presu||{})[y]||{}).reduce((a,b)=>a+(+b||0),0);
+  new Set([...Object.keys(p.presu||{}),...Object.keys(S.presu)]).forEach(y=>{if(JSON.stringify((p.presu||{})[y])!==JSON.stringify(S.presu[y]))ls.push({k:'presu|'+y,o:'Presupuesto de '+y,c:'suma de partidas',a:N(pz(p,y),2),b:N(pz(S,y),2),tipo:'presupuesto'});});
+  /* muchos del mismo tipo a la vez (importar, un filtro nuevo): una sola línea */
+  const gr=new Map();ls.forEach(l=>{const k=l.tipo+'|'+(l.man===false?'(con los filtros) ':'')+l.c;if(!gr.has(k))gr.set(k,[]);gr.get(k).push(l);});
+  gr.forEach((l,k)=>{
+    const[tp,c]=k.split('|');
+    if(l.length>5){apLogPon({o:N(l.length)+' '+tp,c:c==='alta'?'añadidos':c==='baja'?'quitados':'cambia: '+c});return;}
+    l.forEach(x=>{
+      const u=S.log[S.log.length-1];
+      /* lo mismo cambiado dos veces seguidas (al escribir): una línea, con lo que había al principio */
+      if(u&&x.c!=='alta'&&x.c!=='baja'&&u.k===x.k&&u.q===apQuien()&&u.t.slice(0,8)===apAhora().slice(0,8)){u.b=x.b;if(u.a===u.b)S.log.pop();return;}
+      apLogPon({k:x.k,o:x.o,c:c.startsWith('(')?c:x.c,a:x.a.slice(0,120),b:x.b.slice(0,120)});
+    });
+  });
+}
+/* ── Cierre de un año ── */
+function apCerrado(f){return!!S.cierres[String(f||'').slice(0,4)];}
+/* Todo lo que queda fijo de un año cerrado: sus movimientos, los documentos de sus pagos y su presupuesto */
+function apCierreHuella(s,y){
+  const ms=s.movs.filter(m=>m.f.startsWith(y)&&m.src!=='ejemplo'),ids=new Set(ms.map(m=>m.id));
+  return JSON.stringify([ms.map(m=>[m.id,m.f,m.imp,m.sal,m.con,m.des||'',m.cat,m.nota||'',m.nj||0,m.njm||'',m.ext||0]).sort((a,b)=>a[0]<b[0]?-1:1),
+    (s.docs||[]).filter(d=>d.movs.some(x=>ids.has(x))).map(d=>[d.id,d.num,d.f,d.tot,d.emi,d.nif,d.nfac,d.con,d.cl,d.nota,d.h,d.movs]).sort((a,b)=>a[0]<b[0]?-1:1),(s.presu||{})[y]||null]);
+}
+/* Desde stor(), antes de guardar. Devuelve false si el cambio toca un año cerrado: entonces S vuelve a lo guardado */
+function apCtlGuardia(){
+  let txt=null;try{txt=localStorage.getItem(apK(AP_LS));}catch(_){}
+  const salta=AP_LOG_SALTA,paso=AP_CTL_PASO;AP_LOG_SALTA='';AP_CTL_PASO='';
+  if(salta){apLogPon({o:salta});return true;}
+  if(!txt)return true;
+  let p;try{p=JSON.parse(txt);}catch(_){return true;}
+  const cer=Object.keys(p.cierres||{}).filter(y=>y!==paso);
+  const mal=cer.filter(y=>!S.cierres[y]||apCierreHuella(p,y)!==apCierreHuella(S,y));
+  if(mal.length){
+    S=apNorm(p);AP_TOAST_NO=true;
+    setTimeout(()=>{AP_TOAST_NO=false;goTab(TAB);openModal(`<div class="mtitle">🔒 ${esc(mal[0])} está cerrado<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+      <p class="mtext">Ese cambio tocaba movimientos, facturas o el presupuesto de <b>${esc(mal.join(', '))}</b>, que ya está cerrado. <b>No se ha guardado nada</b> de lo último que has hecho.</p>
+      <p class="mtext" style="margin-top:8px">Si hay que corregirlo, reabre el año (pide un motivo y queda apuntado), haz el cambio y vuelve a cerrarlo.</p>
+      <div class="factions"><button class="btn" onclick="closeModal()">Dejarlo como está</button><button class="btn bp-btn" id="ctl-ir" onclick="closeModal();CTF.y='${esc(mal[0])}';goTab('control')">Ir a ✅ Control</button></div>`,'sm');},60);
+    return false;
+  }
+  if(!(SRV.on&&!SRV.edita))apLogComparar(p);
+  return true;
+}
+function apCierreDatos(y){
+  const ms=S.movs.filter(m=>m.f.startsWith(y)),sal=apSaldos({y,m:''}),ids=new Set(ms.map(m=>m.id));let ent=0,sa=0;
+  ms.forEach(m=>{const c=cents(m.imp);if(c>0)ent+=c;else sa-=c;});
+  return{f:apHoy(),q:apQuien(),ini:sal?cents(sal.ini):null,fin:sal?cents(sal.fin):null,ent,sal:sa,n:ms.length,docs:S.docs.filter(d=>d.movs.some(x=>ids.has(x))).length};
+}
+function apCerrarAnio(y){
+  const c=apCierreDatos(y);S.cierres[y]=c;
+  apLogPon({o:'🔒 Año '+y+' cerrado',c:'saldo final',b:c.fin==null?'—':E(c.fin/100)});AP_CTL_PASO=y;stor();
+}
+function apReabrirAnio(y,mot){delete S.cierres[y];apLogPon({o:'🔓 Año '+y+' reabierto',c:'motivo',b:mot});AP_CTL_PASO=y;stor();}
+/* ── Semáforo ── {c: 'v' | 'a' | 'r' | 'n', t: por qué, ds: sus documentos} */
+function apCtlMov(m,dm){
+  const ds=dm.get(m.id)||[],p=apParDe(m.cat),r=(c,t)=>({c,t,ds});
+  if(!(m.imp<0))return m.cat?r('n','Ingreso: lo justifica el extracto del banco'):r('a','Ingreso sin clasificar');
+  if(apTipoMov(m)==='x')return r('n','Entre cuentas propias');
+  if(p&&p.id==='banco'&&!ds.length)return r('n','Gasto del banco: lo justifica el extracto');
+  if(!ds.length){
+    if(m.nj)return m.njm?r('v','No lleva justificante: '+m.njm):r('a','Marcado «no lleva justificante», pero sin decir por qué');
+    return r('r',m.cat?'Falta la factura o el justificante':'Falta el justificante y está sin clasificar');
+  }
+  const mal=[];
+  if(!m.cat)mal.push('sin clasificar');
+  ds.forEach(d=>{
+    if(!d.tot)mal.push(d.num+': sin importe');
+    if(!(d.a||d.loc||d.srv))mal.push(d.num+': falta el archivo');
+    if(d.hoja&&d.tipo==='application/pdf'&&d.fir===1)mal.push(d.num+': solo lleva una de las dos firmas');
+    if(d.cl==='fac'&&!d.nif)mal.push(d.num+': factura sin el NIF del proveedor');
+  });
+  const x=ds.find(d=>d.tot&&apDocDescuadre(d));
+  if(x)mal.push('pagado '+E(-m.imp)+' y '+(ds.length>1?'sus documentos suman '+E(ds.reduce((s,d)=>s+(d.tot||0),0)/100):'la factura es de '+E(x.tot/100)));
+  return mal.length?r('a',mal.join(' · ')):r('v',ds.map(d=>d.num).join(', '));
+}
+function apCtl(y){
+  const dm=apDocsPorMov(),l=S.movs.filter(m=>m.f.startsWith(y)).sort(apCrono).map(m=>({m,...apCtlMov(m,dm)})),t={v:0,a:0,r:0,n:0},e={v:0,a:0,r:0};
+  l.forEach(x=>{t[x.c]++;if(x.m.imp<0&&x.c!=='n')e[x.c]-=cents(x.m.imp);});
+  return{l,t,e,tot:e.v+e.a+e.r};
+}
+/* Facturas que parecen la misma: mismo proveedor y nº, o mismo proveedor, fecha y total (con archivos distintos) */
+function apCtlRepetidas(){
+  const gr=new Map();
+  const mete=(k,d)=>{if(!gr.has(k))gr.set(k,[]);gr.get(k).push(d);};
+  S.docs.forEach(d=>{const q=d.nif||norm(d.emi);if(!q||d.hg)return;const n=norm(d.nfac).replace(/ /g,'');if(n)mete('n|'+q+'|'+n,d);if(d.tot&&d.f)mete('t|'+q+'|'+d.f+'|'+d.tot,d);});
+  const vistos=new Set(),out=[];
+  gr.forEach((ds,k)=>{if(ds.length<2)return;const id=ds.map(d=>d.id).sort().join();if(vistos.has(id))return;vistos.add(id);
+    out.push({ds,t:k[0]==='n'?'el mismo nº de factura ('+ds[0].nfac+')':'la misma fecha y el mismo total'});});
+  return out;
+}
+/* Avisos del año: [{c: 'a' | 'r', t: html, b: [texto del botón, acción]}] */
+function apCtlAvisos(y){
+  const out=[],pon=(c,t,b)=>out.push({c,t,b}),del=S.docs.filter(d=>apDocAnio(d)===y);
+  apCuentas().forEach(cta=>{const q=apCuadre({y,m:''},cta);if(q&&q.saltos.length)pon('r','El saldo del banco no cuadra en '+N(q.saltos.length)+(q.saltos.length===1?' punto':' puntos')+': el primero, entre el '+FD(q.saltos[0].a.f)+' y el '+FD(q.saltos[0].b.f)+' ('+ES(q.saltos[0].d)+'). Falta algún movimiento.',['Importar el extracto',"goTab('importar')"]);});
+  /* el saldo final de un año tiene que ser el inicial del siguiente */
+  const a=apSaldos({y:String(+y-1),m:''}),b=apSaldos({y,m:''});if(a&&b&&a.n===b.n&&cents(a.fin)!==cents(b.ini))pon('r','El saldo con el que empieza '+y+' ('+E(b.ini)+') no es el que quedó al final de '+(+y-1)+' ('+E(a.fin)+').',['Importar el extracto',"goTab('importar')"]);
+  apCtlRepetidas().filter(g=>g.ds.some(d=>apDocAnio(d)===y)).forEach(g=>{
+    const ms=new Set(g.ds.flatMap(d=>d.movs));
+    pon(ms.size>1?'r':'a','<b>'+g.ds.map(d=>esc(d.num)).join(' y ')+'</b> ('+esc(g.ds[0].emi||g.ds[0].nif)+') tienen '+esc(g.t)+': comprueba que no sea la misma factura dos veces'+(ms.size>1?', porque están en <b>pagos distintos</b>':'')+'.',['Ver la segunda',"apDocModal('"+g.ds[g.ds.length-1].id+"')"]);});
+  const sp=del.filter(d=>!d.movs.some(apMov));if(sp.length)pon('a',(sp.length===1?'1 documento no está unido':N(sp.length)+' documentos no están unidos')+' a ningún pago: '+sp.slice(0,6).map(d=>esc(d.num)).join(', ')+(sp.length>6?'…':'')+'.',['Elegir su pago',"FF.y='"+y+"';FF.e='sin';goTab('docs')"]);
+  const hs=S.hojas.filter(h=>h.num.startsWith(y)&&!apHgDoc(h));if(hs.length)pon('a',(hs.length===1?'1 hoja de gastos está':N(hs.length)+' hojas de gastos están')+' sin la firmada: '+hs.slice(0,6).map(h=>esc(h.num)).join(', ')+'.',['Ver las hojas',"goTab('hojas')"]);
+  const umb=cents(AP_UMBRAL_347),sn=ap347(y).filter(f=>f.tot>umb&&!f.t.no&&!f.t.nif);if(sn.length)pon('a','Modelo 347: '+(sn.length===1?'a 1 tercero que pasa':'a '+N(sn.length)+' terceros que pasan')+' de 3.005,06 € le'+(sn.length===1?'':'s')+' falta el NIF.',['Ver el 347',"goTab('m347')"]);
+  const m=S.movs.filter(x=>x.src==='mano'&&x.f.startsWith(y)).length;if(m)pon('a',(m===1?'1 movimiento está apuntado':N(m)+' movimientos están apuntados')+' a mano (efectivo). El extracto no lo recoge: el justificante es la única prueba.',['Ver los movimientos',"goMovs({y:'"+y+"'})"]);
+  return out;
+}
+/* ── La contabilidad mínima ── lo que basta para explicar un año a Hacienda sin libro diario ni balance.
+   [{k, n, d, ok (true | false | null = no se sabe), t, b:[texto, acción]}] */
+function apCtlMinimo(y){
+  const c=apCtl(y),st=apStats({y}),fin=S.extr.filter(x=>x.y.includes(y)),sal=apSaldos({y,m:''}),lf=apFiscLista(y),d347=lf.l.find(o=>o.k==='347'),hecho=k=>apFiscDe(y,k).e==='hecho',no=k=>apFiscDe(y,k).e==='no',falta=c.t.r+c.t.a;
+  const saltos=sal?sal.saltos:0,inv=apFiscDe(y,'inv');
+  return[
+    {k:'libro',n:'Libro de ingresos y gastos',d:'Todos los movimientos del banco, numerados, con su partida y su justificante. Lo hace la app.',ok:c.l.length>0&&!st.nSin&&!!sal&&!saltos,t:!c.l.length?'Sin movimientos':st.nSin?N(st.nSin)+' sin clasificar':saltos?'El saldo no cuadra':!sal?'Sin saldos del banco':'Completo: '+N(c.l.length)+' movimientos y cuadra con el banco',b:st.nSin?['Clasificar',"goMovs({cat:'_',y:'"+y+"'})"]:null},
+    {k:'just',n:'Facturas y justificantes, uno por pago',d:'Numerados y unidos a su pago. Se guardan al menos 4 años, y mejor 6.',ok:c.l.length>0&&!falta,t:falta?N(c.t.r)+' sin justificante'+(c.t.a?' · '+N(c.t.a)+' por revisar':''):'Todos',b:falta?['Ver cuáles',"document.getElementById('ctl-lista').scrollIntoView({behavior:'smooth'})"]:null},
+    {k:'extr',n:'Extractos del banco',d:'El PDF original del banco, que respalda el libro. Al importarlo, la app lo guarda.',ok:fin.length>0,t:fin.length?fin.map(x=>esc(x.nom)).join(', '):'Ninguno guardado',b:['Añadir el PDF','apExtrElegir()']},
+    {k:'cuentas',n:'Resumen de cuentas aprobado en asamblea',d:'Una página: saldo inicial + ingresos − gastos = saldo final. Va en el expediente; guarda también el acta que lo aprueba.',ok:hecho('cuentas'),t:hecho('cuentas')?'Aprobado'+(apFiscDe(y,'cuentas').f?' (apuntado el '+FD(apFiscDe(y,'cuentas').f)+')':''):'Sin apuntar',b:hecho('cuentas')?null:['Ya está aprobado',"apCtlMarca('"+y+"','cuentas','hecho')"]},
+    {k:'imp',n:'Impuestos: Modelo 347 e Impuesto de Sociedades',d:'Qué toca presentar y qué no, separando los ingresos exentos (cuotas, donativos) de los no exentos (intereses, ventas).',ok:(hecho('347')||no('347')||d347.apl===false)&&(hecho('200')||no('200')||lf.is.exento),t:[d347.apl?(hecho('347')?'347 presentado':no('347')?'347: no hace falta':'347 pendiente'):'347: no toca',lf.is.exento?'Sociedades: no se presenta':hecho('200')?'Sociedades presentado':no('200')?'Sociedades: no hace falta':'Sociedades: revisar'].join(' · '),b:['Ver Fiscalidad',"FI.y='"+y+"';goTab('fisc')"]},
+    {k:'inv',n:'Lista de bienes (si los hay)',d:'Ordenador, impresora, mobiliario… qué es, cuándo se compró y cuánto costó. Si no hay, se dice y ya está.',ok:!!inv.nota,t:inv.nota?esc(inv.nota.slice(0,140)):'Sin apuntar',b:[inv.nota?'Cambiar':'Apuntar',"apCtlBienes('"+y+"')"]},
+  ];
+}
+/* EXPEDIENTE DE UN AÑO: un ZIP con todo lo que hay que enseñar si Hacienda pregunta:
+   Expediente APLO AAAA/
+     1 Cuentas y libro AAAA.pdf   resumen de cuentas, libro de ingresos y gastos, documentos, Modelo 347 y lo pendiente
+     2 Libro AAAA.xlsx            lo mismo en Excel, para la gestoría
+     3 Extractos del banco/…      los originales que se guardaron al importar
+     4 Justificantes/AAAA-NNN …   los documentos de los pagos del año, por su número
+     Cambios.csv                  el registro de cambios */
+/* Filas del libro: una por movimiento, numeradas por orden de fecha */
+function apLibro(y){
+  const mp=apTerMapa();
+  return apCtl(y).l.map((x,i)=>{const m=x.m,c=apCat(m.cat),p=c&&apPar(c.p),t=apTercero(m,mp),d=x.ds.find(d=>d.emi),e=cents(m.imp);
+    return{n:i+1,f:m.f,des:apDes(m),con:m.con,ter:(t&&t.e&&t.e.n)||(d&&d.emi)||(t&&t.k!=='§BANCO'&&!/^ES\d{22}$/.test(t.k)?t.n:t&&t.k==='§BANCO'?'El banco':''),nif:(t&&t.nif)||(d&&d.nif)||'',
+      par:p?p.n:'Sin clasificar',cat:c?c.n:'',ent:e>0?e:0,sal:e<0?-e:0,saldo:m.sal==null?null:cents(m.sal),
+      jus:x.ds.length?x.ds.map(d=>d.num).join(', '):x.c==='r'?'PENDIENTE':m.nj?'No lleva: '+(m.njm||'sin motivo'):x.c==='n'?'Extracto':'',
+      ren:c&&c.t==='x'?'—':e>0?AP_NOEX.includes(m.cat)?'No exenta':m.cat?'Exenta':'Por ver':'Exenta',c:x.c,por:x.t,m};});
+}
+/* Tablas en PDF: páginas apaisadas con la cabecera repetida. cols: [{t, w (parte del ancho), al:'d'}] */
+class ApPdfTabla{
+  constructor(L,doc,fn,fb,pie){Object.assign(this,{L,doc,fn,fb,pie,W:841.92,H:595.32,mx:34,y:0,pg:null});}
+  pag(){this.pg=this.doc.addPage([this.W,this.H]);this.y=this.H-38;}
+  sitio(h){if(!this.pg||this.y-h<34){this.pag();return true;}return false;}
+  tx(t,x,y,s,f,col){this.pg.drawText(apPdfTxt(t).replace(/\n/g,' '),{x,y,size:s,font:f||this.fn,color:col||this.L.rgb(.1,.1,.13)});}
+  tit(t,s){s=s||13;this.sitio(s+60);this.y-=s+4;this.tx(t,this.mx,this.y,s,this.fb);this.y-=8;}
+  par(t,s){s=s||9;apPdfLineas(t,this.fn,s,this.W-2*this.mx).forEach(l=>{this.sitio(s+4);this.y-=s+3.5;this.tx(l,this.mx,this.y,s);});this.y-=4;}
+  tabla(cols,filas,o){
+    o=o||{};const s=o.s||7.2,an=(o.w||1)*(this.W-2*this.mx),tw=cols.reduce((a,c)=>a+c.w,0),ws=cols.map(c=>c.w/tw*an),lh=s+2.2,g=this.L.rgb(.78,.8,.85);
+    const cab=()=>{this.sitio(lh+20);this.y-=lh+5;this.pg.drawRectangle({x:this.mx,y:this.y-3.5,width:an,height:lh+5,color:this.L.rgb(.9,.92,.96)});let x=this.mx;
+      cols.forEach((c,i)=>{const w=this.fb.widthOfTextAtSize(apPdfTxt(c.t),s);this.tx(c.t,c.al==='d'?x+ws[i]-w-3:x+3,this.y,s,this.fb);x+=ws[i];});this.y-=3.5;};
+    cab();
+    filas.forEach(f=>{
+      const neg=f.neg,fo=neg?this.fb:this.fn,ls=(f.c||f).map((v,i)=>cols[i].al==='d'?[apPdfTxt(v)]:apPdfLineas(v,fo,s,ws[i]-6).slice(0,3)),h=Math.max(...ls.map(l=>l.length))*lh+3;
+      if(this.y-h<34){this.pag();cab();}
+      let x=this.mx;ls.forEach((l,i)=>{l.forEach((t,j)=>{const w=fo.widthOfTextAtSize(t,s);this.tx(t,cols[i].al==='d'?x+ws[i]-w-3:x+3,this.y-lh*(j+1)+1.5,s,fo,f.rojo&&/PENDIENTE|Falta/.test(t)?this.L.rgb(.75,.1,.1):null);});x+=ws[i];});
+      this.y-=h;this.pg.drawLine({start:{x:this.mx,y:this.y},end:{x:this.mx+an,y:this.y},thickness:.4,color:g});
+    });
+    this.y-=10;
+  }
+  fin(){const ps=this.doc.getPages();ps.forEach((p,i)=>{const t=apPdfTxt(this.pie)+' · página '+(i+1)+' de '+ps.length;p.drawText(t,{x:this.mx,y:18,size:7,font:this.fn,color:this.L.rgb(.4,.4,.45)});});}
+}
+async function apExpPdf(y){
+  const L=await apCargarPdfLib(),doc=await L.PDFDocument.create(),fn=await doc.embedFont(L.StandardFonts.Helvetica),fb=await doc.embedFont(L.StandardFonts.HelveticaBold);
+  const org=apOrgDoc(),T=new ApPdfTabla(L,doc,fn,fb,org+(S.nif?' · NIF '+S.nif:'')+' · Ejercicio '+y+' · Preparado el '+FD(apHoy())),e=c=>N(c/100,2)+' €';
+  const li=apLibro(y),d=apCierreDatos(y),st=apStats({y}),x=apCtl(y),ci=S.cierres[y];
+  T.pag();T.tit(org+' · Cuentas del ejercicio '+y,16);
+  T.par([S.hgc.nom||AP_ORG_LARGO,S.nif?'NIF '+S.nif:'',[S.dom,S.loc].filter(Boolean).join(', ')].filter(Boolean).join(' · ')+'.');
+  T.par(ci?'Ejercicio cerrado el '+FD(ci.f)+'.':'Ejercicio sin cerrar: puede haber cambios.');
+  T.tit('1. Resumen de cuentas');
+  const man=S.movs.filter(m=>m.src==='mano'&&m.f.startsWith(y)).reduce((s,m)=>s+cents(m.imp),0),cu=d.ini==null?null:d.ini+d.ent-d.sal-man;
+  T.tabla([{t:'Banco',w:5},{t:'Importe',w:2,al:'d'}],[['Saldo inicial',d.ini==null?'—':e(d.ini)],['+ Entradas',e(d.ent)],['- Salidas',e(d.sal)],...(man?[[man>0?'- Entradas en efectivo (apuntadas a mano)':'+ Salidas en efectivo (apuntadas a mano)',e(Math.abs(man))]]:[]),{c:['= Saldo final calculado',cu==null?'—':e(cu)],neg:true},['Saldo final según el banco',d.fin==null?'—':e(d.fin)],['Diferencia',cu==null?'—':e(cu-d.fin)]],{w:.45,s:8.5});
+  const pa=(tipo,k)=>{const f=S.partidas.filter(p=>p.t===tipo&&st.par[p.id]).map(p=>[p.n,e(st.par[p.id].t)]);if(st.par[k])f.push(['Sin clasificar',e(st.par[k].t)]);return f;};
+  T.tabla([{t:'Ingresos por partida',w:5},{t:'Importe',w:2,al:'d'}],[...pa('i','_i'),{c:['Total ingresos',e(st.i)],neg:true}],{w:.45,s:8.5});
+  T.tabla([{t:'Gastos por partida',w:5},{t:'Importe',w:2,al:'d'}],[...pa('g','_g'),{c:['Total gastos',e(st.g)],neg:true},{c:[st.i-st.g<0?'Resultado (déficit)':'Resultado (superávit)',e(st.i-st.g)],neg:true}],{w:.45,s:8.5});
+  const nx=li.filter(l=>l.ren==='No exenta'),tnx=nx.reduce((s,l)=>s+l.ent,0);
+  T.par('Rentas exentas y no exentas (Impuesto sobre Sociedades): ingresos no exentos, '+e(tnx)+(nx.length?' ('+[...new Set(nx.map(l=>l.cat))].join(', ')+')':'')+'; el resto de los ingresos, exentos. Todos los gastos se consideran de la actividad exenta.');
+  const just=x.tot?x.e.v/x.tot*100:100;T.par('Justificación de los gastos: '+N(just,1)+' % del importe con su justificante revisado; por revisar, '+e(x.e.a)+'; sin justificante, '+e(x.e.r)+'.');
+  const inv=apFiscDe(y,'inv').nota;if(inv)T.par('Bienes de la asociación: '+inv.split('\n').join('; ')+'.');
+  T.y-=34;T.sitio(20);T.tx('Tesorería'+(S.cargos.teso?': '+S.cargos.teso:''),T.mx+40,T.y,9);T.tx('Vº Bº Presidencia'+(S.cargos.pres?': '+S.cargos.pres:''),T.mx+400,T.y,9);
+  T.pag();T.tit('2. Libro de ingresos y gastos de '+y);
+  T.tabla([{t:'Nº',w:2.4},{t:'Fecha',w:4.6},{t:'Descripción',w:17},{t:'Tercero',w:11},{t:'NIF',w:5.4},{t:'Partida › concepto',w:14},{t:'Entra',w:5.6,al:'d'},{t:'Sale',w:5.6,al:'d'},{t:'Saldo',w:6,al:'d'},{t:'Justificante',w:9},{t:'Renta',w:4.8}],
+    [...li.map(l=>({c:[l.n,FD(l.f),l.des,l.ter,l.nif,l.par+(l.cat?' › '+l.cat:''),l.ent?N(l.ent/100,2):'',l.sal?N(l.sal/100,2):'',l.saldo==null?'':N(l.saldo/100,2),l.jus,l.ren].map(String),rojo:l.c==='r'})),{c:['','','Total','','','',N(d.ent/100,2),N(d.sal/100,2),'','',''],neg:true}],{s:6.6});
+  const ds=apExpDocs(y);T.pag();T.tit('3. Facturas y justificantes');
+  T.tabla([{t:'Nº',w:3.4},{t:'Tipo',w:4},{t:'Fecha',w:4},{t:'Proveedor o persona',w:11},{t:'NIF',w:4.6},{t:'Nº de factura',w:6},{t:'Concepto',w:14},{t:'Total',w:4.6,al:'d'},{t:'Apunte del libro',w:6}],
+    ds.length?ds.map(z=>[z.num,apDocTipoTxt(z),FD(z.f),z.emi||z.nom,z.nif||'',z.nfac||'',[z.con,z.nota].filter(Boolean).join(' · '),z.tot?N(z.tot/100,2):'',li.filter(l=>z.movs.includes(l.m.id)).map(l=>l.n).join(', ')||'sin pago']):[['','','','(ninguno)','','','','','']],{s:6.8});
+  const u=cents(AP_UMBRAL_347),f7=ap347(y).filter(f=>f.tot>u&&!f.t.no);T.tit('4. Operaciones con terceros de más de 3.005,06 € (Modelo 347)');
+  T.tabla([{t:'Clave',w:5},{t:'Tercero',w:14},{t:'NIF',w:5},{t:'1T',w:4,al:'d'},{t:'2T',w:4,al:'d'},{t:'3T',w:4,al:'d'},{t:'4T',w:4,al:'d'},{t:'Total',w:4.6,al:'d'}],f7.length?f7.map(f=>[f.cl==='A'?'A (compras)':'B (ventas)',f.t.n,f.t.nif||'FALTA',...f.q.map(q=>q?N(q/100,2):''),N(f.tot/100,2)]):[['','(nadie los supera)','','','','','','']],{s:7});
+  const pe=x.l.map((z,i)=>({z,i})).filter(({z})=>z.c==='r'||z.c==='a');T.tit('5. Pendiente de resolver');
+  if(pe.length)T.tabla([{t:'Apunte',w:3},{t:'Fecha',w:4},{t:'Descripción',w:18},{t:'Importe',w:5,al:'d'},{t:'Qué falta',w:22}],pe.map(({z,i})=>[String(i+1),FD(z.m.f),apDes(z.m),N(z.m.imp,2),z.t]),{s:7});else T.par('Nada: todos los pagos están justificados.');
+  T.fin();doc.setTitle(apPdfTxt('Cuentas y libro '+y+' · '+org));doc.setAuthor(apPdfTxt(S.org||'APLO'));doc.setCreator('Contabilidad APLO');return doc.save();
+}
+function apDocTipoTxt(d){return d.hg?'Hoja de gastos':d.cl==='fac'?'Factura':'Justificante';}
+/* Documentos del expediente: los de los pagos del año y los numerados en él que no tengan pago */
+function apExpDocs(y){const ids=new Set(S.movs.filter(m=>m.f.startsWith(y)).map(m=>m.id));return S.docs.filter(d=>d.movs.some(i=>ids.has(i))||(!d.movs.some(apMov)&&apDocAnio(d)===y)).sort((a,b)=>a.num<b.num?-1:1);}
+async function apExpXlsx(y){
+  const X=await apCargarXlsx(),wb=X.utils.book_new(),fe=f=>{if(!f)return'';const[a,b,c]=f.split('-').map(Number);return{t:'n',v:Math.round((Date.UTC(a,b-1,c)-Date.UTC(1899,11,30))/864e5),z:'dd/mm/yyyy'};},eu=c=>c==null||c===''?'':{t:'n',v:c/100,z:'#,##0.00'};
+  const hoja=(n,fs,ws)=>{const h=X.utils.aoa_to_sheet(fs);h['!cols']=ws.map(w=>({wch:w}));h['!autofilter']={ref:'A1:'+X.utils.encode_col(ws.length-1)+fs.length};X.utils.book_append_sheet(wb,h,n);};
+  const li=apLibro(y),u=cents(AP_UMBRAL_347);
+  hoja('Libro',[['Nº','Fecha','Descripción','Descripción del banco','Tercero','NIF','Partida','Concepto','Entra','Sale','Saldo','Justificante','Renta','Estado'],...li.map(l=>[l.n,fe(l.f),l.des,l.con,l.ter,l.nif,l.par,l.cat,l.ent?eu(l.ent):'',l.sal?eu(l.sal):'',eu(l.saldo),l.jus,l.ren,{v:'Justificado',a:'Revisar: '+l.por,r:l.por,n:l.por}[l.c]])],[5,11,40,40,28,12,26,30,11,11,12,18,10,36]);
+  hoja('Documentos',[['Nº','Tipo','Fecha','Proveedor','NIF','Nº de factura','Concepto','Nota','Total','Apuntes del libro','Huella del archivo (SHA-256)'],...apExpDocs(y).map(d=>[d.num,apDocTipoTxt(d),fe(d.f),d.emi||'',d.nif||'',d.nfac||'',d.con||'',d.nota||'',d.tot?eu(d.tot):'',li.filter(l=>d.movs.includes(l.m.id)).map(l=>l.n).join(', '),d.h||''])],[10,14,11,30,12,16,40,24,11,12,66]);
+  hoja('Modelo 347',[['Clave','Tercero','NIF','1T','2T','3T','4T','Total','¿Se declara?'],...ap347(y).map(f=>[f.cl,f.t.n,f.t.nif||'',...f.q.map(eu),eu(f.tot),f.t.no?'No'+(f.t.mot?': '+f.t.mot:''):f.tot>u?'Sí':'No llega'])],[7,34,13,11,11,11,11,12,22]);
+  return new Uint8Array(X.write(wb,{type:'array',bookType:'xlsx'}));
+}
+function apLogCsv(){
+  /* un texto que empieza por = + - @ Excel lo tomaría por una fórmula */
+  const c=v=>{v=String(v==null?'':v);if(/^[=+\-@]/.test(v)&&!/^[+\-−]?[\d.,]+( €)?$/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"';};
+  return'\ufeff'+[['Cuándo','Quién','Qué','Cambio','Antes','Después'],...S.log.map(x=>[x.t,x.q,x.o,x.c==='alta'?'añadido':x.c==='baja'?'quitado':x.c,x.a,x.b])].map(f=>f.map(c).join(';')).join('\r\n');
+}
+async function apExpediente(y){
+  toast('⏳ Preparando el expediente de '+y+'…',true,120000);
+  const base='Expediente '+(S.org||'APLO')+' '+y+'/',ar=[],mal=[],u8=async b=>new Uint8Array(await b.arrayBuffer()),pon=(n,d)=>ar.push({nombre:base+n,datos:d});
+  try{
+    pon('1 Cuentas y libro '+y+'.pdf',new Uint8Array(await apExpPdf(y)));
+    try{pon('2 Libro '+y+'.xlsx',await apExpXlsx(y));}catch(e){mal.push('el Excel ('+(e.message||e)+')');}
+    const usados=new Set(),libre=n=>{let k=n,i=2;while(usados.has(k))k=n.replace(/(\.[a-z0-9]+)?$/i,' ('+(i++)+')$1');usados.add(k);return k;};
+    for(const x of S.extr.filter(x=>x.y.includes(y))){const b=await apArchLeer(x);if(b)pon(libre('3 Extractos del banco/'+apNomArchivo(x.nom)),await u8(b));else mal.push('el extracto «'+x.nom+'»');}
+    for(const d of apExpDocs(y)){const b=await apDocArchivo(d);if(b)pon(libre('4 Justificantes/'+apDocNombreZip(d).split('/').pop()),await u8(b));else mal.push('el archivo de '+d.num);}
+    if(S.log.length)pon('Cambios.csv',new TextEncoder().encode(apLogCsv()));
+  }catch(e){toast('⚠ No se ha podido preparar: '+(e.message||e),false,8000);return null;}
+  const ok=await apDescargar(base.slice(0,-1)+'.zip',apZip(ar));
+  document.getElementById('toast').hidden=true;
+  const x=apCtl(y),ex=S.extr.some(z=>z.y.includes(y));
+  if(ok)openModal(`<div class="mtitle">📦 Expediente de ${esc(y)}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <div class="note ok">✓ Descargado «<b>${esc(base.slice(0,-1))}.zip</b>» con ${N(ar.length)} archivos.</div>
+    ${mal.length?`<div class="note warn">⚠ Falta ${mal.map(esc).join(', ')}.</div>`:''}${ex?'':'<div class="note warn">⚠ No lleva el extracto del banco: añade su PDF en «Contabilidad mínima» y vuelve a descargarlo.</div>'}
+    ${x.t.r+x.t.a?`<p class="mtext">Quedan <b>${N(x.t.r)}</b> pagos sin justificante y <b>${N(x.t.a)}</b> por revisar: van en la lista «Pendiente de resolver».</p>`:''}
+    <p class="mtext" style="margin-top:8px">Guárdalo con el acta que aprobó las cuentas. Lleva datos personales: no lo envíes por canales abiertos.</p>
+    <div class="factions"><button class="btn bp-btn" onclick="closeModal()">Hecho</button></div>`,'sm');
+  return ar;
+}
 /* CARPETA DE LA TESORERÍA: una carpeta del ordenador o de Google Drive (con «Google Drive para ordenador», que la muestra como una unidad más) que elige el usuario (con Chrome o Edge y la app
    abierta como archivo desde el ordenador; dentro de claude.ai el navegador no lo permite). La app guarda en ella:
      contabilidad_aplo_datos.json                                            los datos, al pulsar 💾 Guardar
@@ -2797,7 +3086,7 @@ async function apSrvSubirYa(){
    actas y la tesorería los movimientos), se juntan solos y se vuelve a subir. Devuelve true si se ha arreglado.
    La tesorería solo junta sola si una de las dos ha cambiado únicamente partes sueltas (actas, censo, fiscalidad):
    lo demás (movimientos, conceptos, filtros, facturas) depende entre sí y lo decide la persona. */
-const AP_SRV_LIBRES=['nid','mig'];
+const AP_SRV_LIBRES=['nid','mig','log'];
 const AP_SRV_SUELTAS=['actas','socios','fisc'];
 async function apSrvJuntar(){
   const sec=SRV.sec;if(!SRV.base)return false;
@@ -2810,6 +3099,8 @@ async function apSrvJuntar(){
   if(SRV.edita&&!yoCambio.every(k=>AP_SRV_SUELTAS.includes(k))&&!elCambio.every(k=>AP_SRV_SUELTAS.includes(k)))return false;
   const junto=Object.assign({},suyo);yoCambio.forEach(k=>{junto[k]=mio[k];});
   junto.nid=Math.max(+mio.nid||0,+suyo.nid||0);junto.mig=Object.assign({},suyo.mig,mio.mig);
+  /* registro de cambios: lo suyo y, detrás, lo mío desde la última vez que se juntó */
+  const suyos=new Set((suyo.log||[]).map(x=>JSON.stringify(x)));junto.log=SRV.edita?[...(suyo.log||[]),...(mio.log||[]).filter(x=>!suyos.has(JSON.stringify(x)))].slice(-AP_LOG_MAX):suyo.log||[];
   S=apNorm(junto);SRV.ver=fila.version;SRV.base=suyo;SRV.por=fila.por||'';SRV.cambiado=fila.cambiado||'';
   const txt=apState();try{localStorage.setItem(apK(AP_LS),txt);localStorage.setItem('ap_ver@'+sec,String(SRV.ver));}catch(_){}
   apSrvPunto(txt);
@@ -2845,7 +3136,7 @@ function apSrvConflictoAlAbrir(cache){
 }
 let AP_SRV_CACHE=null;
 function apSrvDescargarCache(){if(AP_SRV_CACHE)apDownload(JSON.stringify({app:'contabilidad-aplo',ver:AP_VER,fecha:apAhora(),datos:JSON.parse(AP_SRV_CACHE)},null,1),apNombreCopia());}
-function apSrvUsarCache(){if(!AP_SRV_CACHE)return;S=apNorm(JSON.parse(AP_SRV_CACHE));AP_SRV_CACHE=null;stor();goTab(TAB);}
+function apSrvUsarCache(){if(!AP_SRV_CACHE)return;S=apNorm(JSON.parse(AP_SRV_CACHE));AP_SRV_CACHE=null;AP_LOG_SALTA='Cambios recuperados de otro navegador';stor();goTab(TAB);}
 /* Al volver a la app (otra pestaña, otra ventana): si alguien guardó, se cargan sus datos */
 async function apSrvMirar(){
   if(!SRV.on||!SRV.listo||SRV.pend||SRV.subiendo||SRV.otra)return false;
@@ -2873,7 +3164,7 @@ async function apSrvBajarDoc(d){return apSrvPide('/storage/v1/object/authenticat
 let AP_SRV_ARCH=false;
 async function apSrvSubirArchivos(){
   if(AP_SRV_ARCH||!SRV.on||!SRV.edita)return 0;
-  const ds=S.docs.filter(d=>!d.srv&&(d.loc||d.a));if(!ds.length)return 0;
+  const ds=[...S.docs,...S.extr,...S.hojas.flatMap(h=>h.anex)].filter(d=>!d.srv&&(d.loc||d.a));if(!ds.length)return 0;
   AP_SRV_ARCH=true;let n=0;const sec=SRV.sec;
   try{for(const d of ds){if(SRV.sec!==sec)break;const b=await apDocArchivoGuardado(d);if(!b)continue;try{await apSrvSubirDoc(d,await b.arrayBuffer());n++;}catch(e){if(e.red)break;}}}
   finally{AP_SRV_ARCH=false;}
@@ -3027,7 +3318,7 @@ function apSrvSubirLocal(){
   const d=apSrvLocal();if(!d)return;
   const hay=S.movs.length||S.docs.length;
   apConfirm('⬆️ Subir los datos de este navegador',`Se suben a «<b>${esc(apSecNombre(SRV.sec))}</b>» los datos que tenías en este navegador: <b>${N(d.movs.length)}</b> movimientos y <b>${N(d.docs.length)}</b> facturas (con sus PDF).${hay?`<br><br>⚠ En el servidor «${esc(apSecNombre(SRV.sec))}» ya tiene ${N(S.movs.length)} movimientos: <b>se sustituyen</b> (lo de ahora queda en el historial del servidor).`:''}`,'Subirlos',async()=>{
-    S=apNorm(JSON.parse(JSON.stringify(d)));S.docs.forEach(x=>{delete x.srv;});apMigraciones();stor();goTab(TAB);
+    S=apNorm(JSON.parse(JSON.stringify(d)));[...S.docs,...S.extr,...S.hojas.flatMap(h=>h.anex)].forEach(x=>{delete x.srv;});apMigraciones();AP_LOG_SALTA='Datos subidos desde un navegador';stor();goTab(TAB);
     toast('⏳ Subiendo los datos y las facturas…',true,60000);
     await apSrvSubirYa();const n=await apSrvSubirArchivos();await apSrvSubirYa();
     const falta=S.docs.filter(x=>!x.srv).length;if(!SRV.pend){try{localStorage.setItem('ap_srv_subido',SRV.sec);}catch(_){}}
@@ -3075,6 +3366,7 @@ const AP_TABS=[
   {id:'afi',ico:'👥',n:'Afiliados',fn:()=>renderAfiliados()},
   {id:'actas',ico:'📜',n:'Actas',fn:()=>renderActas()},
   {id:'fisc',ico:'🏛️',n:'Fiscalidad',fn:()=>renderFiscal()},
+  {id:'control',ico:'✅',n:'Control',fn:()=>renderControl()},
   {id:'importar',ico:'📥',n:'Importar extracto',fn:()=>renderImportar()},
   {id:'filtros',ico:'🪄',n:'Filtros',fn:()=>renderFiltros()},
   {id:'ajustes',ico:'⚙️',n:'Ajustes',fn:()=>renderAjustes()},
@@ -3799,8 +4091,10 @@ function apEditMov(id){
 }
 function apGuardarMov(id){
   const m=id?apMov(id):null,g=x=>document.getElementById(x);
+  const njm=g('em-njm')?g('em-njm').value.trim().slice(0,140):'';
   let r0=null,vieja='',vdes=null;   // para preguntar si la descripción nueva va también a los demás de su filtro
   const cat=g('em-cat').value,nota=g('em-nota').value.trim(),ext=g('em-ext').checked,nj=g('em-nj')?g('em-nj').checked:null;
+  if(nj&&!njm){toast('Escribe por qué ese pago no lleva justificante',false);g('em-njm').focus();return;}
   if(!m||m.src==='mano'){
     const f=g('em-f').value,imp=apNumero(g('em-imp').value),con=g('em-con').value.trim();
     if(!f){toast('Pon la fecha',false);return;}
@@ -3821,7 +4115,7 @@ function apGuardarMov(id){
     if(otra&&!m.man)apAplicar([m]);   // la descripción nueva también la leen los filtros
     if(ext)m.ext=1;else delete m.ext;
   }
-  const mm=m||S.movs[S.movs.length-1];if(nj!=null&&mm){if(nj)mm.nj=1;else delete mm.nj;}
+  const mm=m||S.movs[S.movs.length-1];if(nj!=null&&mm){if(nj){mm.nj=1;mm.njm=njm;}else{delete mm.nj;delete mm.njm;}}
   closeModal();stor();if(TAB==='movs')apMovsLista();else goTab(TAB);toast('✓ Movimiento guardado');
   if(vdes!=null&&m)apDesOtrosPreguntar(m,r0,vdes,vieja);
 }
@@ -3849,7 +4143,7 @@ function apDocsCampo(m){
   return`<div class="stitle">📎 Factura o justificante</div>
     ${ds.length?`<ul class="doc-movs">${ds.map(d=>`<li><button class="lnk" onclick="apDocVer('${d.id}')">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.num)} · ${esc(d.nom)}</button></li>`).join('')}</ul>`:''}
     <div class="factions" style="justify-content:flex-start;margin:0 0 8px"><button class="btn btn-sm" onclick="apDocAdjuntar('${m.id}')">📎 Adjuntar ${ds.length?'otro':'la factura'}</button></div>
-    ${ds.length?'':`<label class="chk"><input type="checkbox" id="em-nj"${m.nj?' checked':''}> <span><b>Este pago no lleva justificante</b><span class="hint">Por ejemplo, un pago que ya justifica otro documento. No sale entre los «pagos sin justificante».</span></span></label>`}`;
+    ${ds.length?'':`<label class="chk"><input type="checkbox" id="em-nj"${m.nj?' checked':''}> <span><b>Este pago no lleva justificante</b><span class="hint">Por ejemplo, un pago que ya justifica otro documento. No sale entre los «pagos sin justificante».</span></span></label><div class="fr"><label for="em-njm">¿Por qué no lleva?</label><input id="em-njm" list="ctl-njl" value="${esc(m.njm||'')}" placeholder="Obligatorio si lo marcas" oninput="if(this.value)document.getElementById('em-nj').checked=true">${apNjLista()}</div>`}`;
 }
 function apExtCampo(on){
   return`<label class="chk"><input type="checkbox" id="em-ext"${on?' checked':''}> <span><b>⚡ Gasto extraordinario</b><span class="hint">Algo puntual que no se repite (p. ej. un pleito o una compra grande). Suma en los totales y en el resultado, pero no cuenta en las medias al mes, en el gráfico mes a mes ni en la comparación entre años.</span></span></label>`;
@@ -4220,6 +4514,7 @@ function apDocVerVarios(movId,ds){
     <div class="factions"><button class="btn bp-btn" id="doc-otra" onclick="apDocAdjuntar('${movId}')">📎 Adjuntar otra</button><button class="btn" onclick="closeModal()">Cerrar</button></div>`,'sm');
 }
 function apDocAdjuntar(movId){
+  const mv=movId&&apMov(movId);if(mv&&apCerrado(mv.f)){toast('🔒 '+mv.f.slice(0,4)+' está cerrado: reábrelo en ✅ Control para añadir facturas',false,6000);return;}
   let i=document.getElementById('doc-file-mov');
   if(!i){i=document.createElement('input');i.type='file';i.id='doc-file-mov';i.multiple=true;i.hidden=true;i.accept='.pdf,application/pdf,image/png,image/jpeg,image/webp,image/gif';document.body.appendChild(i);}
   i.onchange=()=>{const fs=[...i.files];i.value='';closeModal();if(fs.length)apDocsSubir(fs,movId);};
@@ -4264,14 +4559,14 @@ async function apDocsZipLeer(file){
 /* 🧹 Borra para siempre los archivos guardados que ya no son de ninguna factura de la lista: los de este navegador y,
    de los de claude.ai, solo los de facturas quitadas en este navegador (en otro ordenador puede haber otra lista) */
 async function apDocsLimpiar(){
-  const arch=[...S.actas.flatMap(a=>a.arch),...S.hojas.flatMap(h=>h.anex),...(HG_ED?HG_ED.anex:[])];   // las actas firmadas y los tickets de las hojas de gastos van en el mismo almacén: no se tocan
+  const arch=[...S.actas.flatMap(a=>a.arch),...S.hojas.flatMap(h=>h.anex),...(HG_ED?HG_ED.anex:[]),...S.extr];   // las actas firmadas y los tickets de las hojas de gastos van en el mismo almacén: no se tocan
   const ids=new Set([...S.docs.map(d=>d.id),...arch.map(x=>x.id)]),as=new Set([...S.docs,...arch].map(d=>d.a).filter(Boolean));
   let loc=[],nube=[],quit=[];
   try{loc=(await apIdb('readonly',st=>st.getAllKeys())||[]).filter(k=>!ids.has(k));}catch(_){}
   try{quit=JSON.parse(localStorage.getItem('ap_docs_quitados')||'[]');}catch(_){}
   const A=await apAssets();if(A)nube=quit.filter(id=>!as.has(id)).map(id=>({id}));
   if(!loc.length&&!nube.length){toast('No hay nada que limpiar: todos los archivos guardados son de alguna factura, hoja de gastos o acta');return;}
-  apConfirm('🧹 Liberar espacio','Hay <b>'+N(loc.length+nube.length)+'</b> archivo(s) guardado(s) que ya no son de ninguna factura de la lista ni de ninguna hoja de gastos o acta (los que quitaste). Se borran <b>para siempre</b>: si alguna la quieres recuperar, pulsa antes ↩️ Deshacer o abre la copia 💾 donde estaba.','Borrar para siempre',async()=>{
+  apConfirm('🧹 Liberar espacio','Hay <b>'+N(loc.length+nube.length)+'</b> archivo(s) guardado(s) que ya no son de ninguna factura de la lista ni de ninguna hoja de gastos, acta o extracto (los que quitaste). Se borran <b>para siempre</b>: si alguna la quieres recuperar, pulsa antes ↩️ Deshacer o abre la copia 💾 donde estaba.','Borrar para siempre',async()=>{
     for(const k of loc){try{await apIdb('readwrite',st=>st.delete(k));}catch(_){}}
     for(const x of nube){try{await A.delete(x.id);}catch(_){}}
     try{localStorage.setItem('ap_docs_quitados',JSON.stringify(quit.filter(id=>as.has(id))));}catch(_){}
@@ -5269,6 +5564,107 @@ function apFiscNota(y,k){
     <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" onclick="const v=document.getElementById('fi-nota').value.trim();closeModal();apFiscPon('${y}','${k}','nota',v)">Guardar</button></div>`);
   setTimeout(()=>{const t=document.getElementById('fi-nota');if(t)t.focus();},50);
 }
+/* CONTROL: cómo está cada año de cara a una comprobación de Hacienda. Contabilidad mínima, semáforo de los pagos, avisos,
+   expediente del año (ZIP con el resumen, el libro y los justificantes), cierre y registro de cambios.
+   Las reglas están en src/nucleo/control.js y el expediente en src/nucleo/expediente.js. */
+let CTF={y:'',v:'p',log:40};   // año · qué pagos se ven ('p' pendientes, 'r', 'a', 'v', 't' todos) · líneas del registro
+const AP_CTL_ICO={v:'🟢',a:'🟡',r:'🔴',n:'⚪'};
+function renderControl(){
+  const c=document.getElementById('content'),an=apAnios();
+  if(!an.length){c.innerHTML=`<div class="note">Aquí verás si cada pago está justificado y podrás preparar el expediente de cada año. Primero, <button class="lnk" onclick="goTab('importar')">importa el extracto del banco</button>.</div>`;return;}
+  if(!CTF.y||!an.includes(CTF.y))CTF.y=an[0];
+  const y=CTF.y,x=apCtl(y),av=apCtlAvisos(y),mi=apCtlMinimo(y),ci=S.cierres[y],pc=x.tot?x.e.v/x.tot*100:100,ok=mi.filter(o=>o.ok).length;
+  const ls=x.l.filter(l=>l.m.imp<0||l.c==='a').filter(l=>CTF.v==='t'?true:CTF.v==='p'?l.c==='r'||l.c==='a':l.c===CTF.v).reverse();
+  const ch=(v,t,n)=>`<button class="chp${CTF.v===v?' on':''}" onclick="CTF.v='${v}';renderControl()">${t} (${N(n)})</button>`;
+  const seg=k=>x.e[k]?`<span class="ctl-${k}" style="width:${x.e[k]/x.tot*100}%"></span>`:'';
+  const acc=l=>{const m=l.m;if(ci)return'';
+    return(l.ds.length?`<button class="btn btn-sm" onclick="apDocsDeMov('${m.id}')">📎 Ver</button>`:m.imp<0&&!m.nj?`<button class="btn btn-sm bp-btn" onclick="apDocAdjuntar('${m.id}')">📎 Adjuntar</button>`:'')+
+      (l.c==='r'||(m.nj&&!m.njm)?`<button class="btn btn-sm" onclick="apCtlNoLleva('${m.id}')">No lleva…</button>`:'')+(!m.cat?`<button class="btn btn-sm" onclick="apEditMov('${m.id}')">Clasificar</button>`:'');};
+  c.innerHTML=apBannerEjemplo()+`<div class="frow"><div class="chips" role="group" aria-label="Año">${an.map(a=>`<button class="chp${a===y?' on':''}" onclick="CTF.y='${a}';renderControl()">${S.cierres[a]?'🔒 ':''}${a}</button>`).join('')}</div><span class="sp"></span>
+      <button class="btn bp-btn" id="ctl-exp" onclick="apExpediente('${y}')">📦 Expediente de ${y}</button>
+      ${ci?`<button class="btn" id="ctl-abrir" onclick="apCtlReabrir('${y}')">🔓 Reabrir</button>`:`<button class="btn" id="ctl-cerrar" onclick="apCtlCerrar('${y}')">🔒 Cerrar ${y}</button>`}</div>
+    ${ci?`<div class="note ok">🔒 <b>${y} está cerrado</b> desde el ${FD(ci.f)}${ci.q?' ('+esc(ci.q)+')':''}: sus movimientos y facturas no se pueden cambiar sin reabrirlo.${ci.fin!=null?' Saldo final: <b>'+E(ci.fin/100)+'</b>.':''}</div>`:''}
+    <div class="card"><div class="card-bd"><div class="ctl-cab"><div><div class="kpi-label">Gasto de ${y} justificado</div><div class="kpi-val" id="ctl-pc">${P(pc)}</div></div>
+      <div class="ctl-leg"><span>🟢 Justificado <b>${E(x.e.v/100)}</b></span><span>🟡 Por revisar <b>${E(x.e.a/100)}</b></span><span>🔴 Falta <b>${E(x.e.r/100)}</b></span></div></div>
+      <div class="ctl-barra" role="img" aria-label="${P(pc)} justificado">${seg('v')}${seg('a')}${seg('r')}</div></div></div>
+    <div class="card" id="ctl-min"><div class="tbl-hd"><h3>🧮 Contabilidad mínima de ${y}</h3><span class="sub">${N(ok)} de ${N(mi.length)}</span></div><div class="card-bd">
+      ${mi.map(o=>`<div class="ctl-min" data-k="${o.k}"><span class="ctl-st">${o.ok?'✅':'⬜'}</span><div><b>${o.n}</b> <span class="${o.ok?'pos':'gold'}">· ${o.t}</span><small class="mut">${o.d}</small></div>${o.b?`<button class="btn btn-sm" onclick="${o.b[1]}">${o.b[0]}</button>`:''}</div>`).join('')}
+      <p class="mut" style="font-size:12px;margin-top:10px">Pensado para una sección sin actividad económica ni empleados. Confírmalo una vez con la gestoría.</p>
+      <input type="file" id="ctl-ext" accept=".pdf,.xlsx,.xls,.csv" multiple hidden onchange="const f=[...this.files];this.value='';apExtrAnadir(f,'${y}')"></div></div>
+    ${av.length?`<div class="card" id="ctl-av"><div class="tbl-hd"><h3>⚠ Avisos</h3><span class="sub">${N(av.length)}</span></div><div class="card-bd">${av.map(a=>`<div class="ctl-min"><span class="ctl-st">${AP_CTL_ICO[a.c]}</span><div>${a.t}</div>${a.b?`<button class="btn btn-sm" onclick="${a.b[1]}">${a.b[0]}</button>`:''}</div>`).join('')}</div></div>`:''}
+    <div class="tbl-wrap" id="ctl-lista"><div class="tbl-hd"><h3>🚦 Pagos</h3><div class="chips">${ch('p','Pendientes',x.t.r+x.t.a)}${ch('r','🔴',x.t.r)}${ch('a','🟡',x.t.a)}${ch('v','🟢',x.t.v)}</div></div>
+      ${ls.length?`<table class="ctl-tbl"><thead><tr><th></th><th>Fecha</th><th>Pago</th><th class="tn">Importe</th><th>Por qué</th><th></th></tr></thead><tbody>${ls.map(l=>`<tr id="ctl-${l.m.id}"><td>${AP_CTL_ICO[l.c]}</td><td style="white-space:nowrap">${FD(l.m.f)}</td><td class="con">${esc(apDes(l.m))}<small class="mut">${esc(apCatLbl(l.m.cat))}${l.m.obs?' · 🖍️ '+esc(apObsUtil(l.m)):''}</small></td><td class="tn">${ES(l.m.imp)}</td><td>${esc(l.t)}</td><td class="acts-c">${acc(l)}</td></tr>`).join('')}</tbody></table>`
+      :`<div class="card-bd">${CTF.v==='p'?'✓ No queda ningún pago pendiente en '+y+'.':'No hay pagos así en '+y+'.'}</div>`}</div>
+    ${apLogHTML()}`;
+}
+function apLogHTML(){
+  if(!S.log.length)return'';
+  const l=S.log.slice(-CTF.log).reverse();
+  return`<details class="tbl-wrap" id="ctl-log"${CTF.log>40?' open':''}><summary class="tbl-hd" style="cursor:pointer"><h3>🕓 Registro de cambios <span class="sub">· ${N(S.log.length)}</span></h3></summary><table class="ctl-tbl"><thead><tr><th>Cuándo</th>${SRV.on?'<th>Quién</th>':''}<th>Qué</th><th>Cambio</th></tr></thead><tbody>
+    ${l.map(x=>`<tr><td style="white-space:nowrap">${esc(x.t)}</td>${SRV.on?`<td>${esc(x.q)}</td>`:''}<td>${esc(x.o)}</td><td>${x.c==='alta'?'Añadido':x.c==='baja'?'Quitado':esc(x.c)+(x.a||x.b?': '+(x.a?'«'+esc(x.a)+'» → ':'')+'«'+esc(x.b)+'»':'')}</td></tr>`).join('')}</tbody></table>
+    ${S.log.length>l.length?`<div class="mas"><button class="btn" onclick="CTF.log+=200;renderControl()">Ver más</button></div>`:''}</details>`;
+}
+/* Escribe en el calendario fiscal (S.fisc) sin salir de aquí */
+function apCtlMarca(y,k,e,nota){
+  const o=(S.fisc[y]=S.fisc[y]||{})[k]=Object.assign({e:'',f:'',nota:''},S.fisc[y][k]);
+  if(e!=null){o.e=e;o.f=e==='hecho'?apHoy():'';}if(nota!=null)o.nota=nota;
+  if(!o.e&&!o.nota)delete S.fisc[y][k];
+  stor();renderControl();
+}
+function apCtlBienes(y){
+  const n=apFiscDe(y,'inv').nota||apFiscDe(String(+y-1),'inv').nota||'';
+  openModal(`<div class="mtitle">🗃️ Bienes de la asociación al acabar ${esc(y)}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <div class="fr"><label for="ctl-inv">Uno por línea: qué es, cuándo se compró y cuánto costó</label><textarea id="ctl-inv" rows="5" placeholder="Ordenador portátil · comprado el 12/03/2024 · 640,00 €">${esc(n)}</textarea></div>
+    <div class="factions"><button class="btn izq" onclick="document.getElementById('ctl-inv').value='No hay bienes'">No hay bienes</button><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="ctl-inv-ok" onclick="const v=document.getElementById('ctl-inv').value.trim().slice(0,2000);closeModal();apCtlMarca('${esc(y)}','inv',null,v)">Guardar</button></div>`);
+}
+/* «Este pago no lleva justificante»: siempre con un motivo */
+function apCtlNoLleva(id){
+  const m=apMov(id);if(!m)return;
+  openModal(`<div class="mtitle">Este pago no lleva justificante<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <p class="mtext">${apMovCorto(m)}</p><div class="fr" style="margin-top:10px"><label for="ctl-njm">¿Por qué?</label><input id="ctl-njm" list="ctl-njl" value="${esc(m.njm||'')}" placeholder="p. ej. Ya lo justifica otro documento" autofocus>${apNjLista()}
+      <div class="hint">Queda escrito en el libro del año. Si la factura se ha perdido, mejor pide un duplicado.</div></div>
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="ctl-nj-ok" onclick="apCtlNoLlevaOk('${m.id}')">Guardar</button></div>`,'sm');
+}
+function apNjLista(){return'<datalist id="ctl-njl">'+['Ya lo justifica otro documento','Lo justifica el recibo del banco','Aportación acordada en asamblea (ver acta)','Devolución de un ingreso','Se pidió duplicado y no lo han enviado'].map(t=>'<option value="'+t+'">').join('')+'</datalist>';}
+function apCtlNoLlevaOk(id){
+  const m=apMov(id),v=document.getElementById('ctl-njm').value.trim().slice(0,140);if(!m)return;
+  if(v.length<4){toast('Escribe el motivo',false);return;}
+  m.nj=1;m.njm=v;closeModal();stor();goTab(TAB);toast('✓ Apuntado');
+}
+function apCtlCerrar(y){
+  const x=apCtl(y),av=apCtlAvisos(y),d=apCierreDatos(y),pend=x.t.r+x.t.a,ult=y===apHoy().slice(0,4);
+  apConfirm('🔒 Cerrar '+y,`Al cerrarlo, sus <b>${N(d.n)}</b> movimientos y <b>${N(d.docs)}</b> documentos quedan fijos: nadie puede cambiarlos sin reabrir el año y dar un motivo. Hazlo cuando la asamblea apruebe las cuentas.
+    <div class="tbl-wrap" style="margin-top:12px"><table>${[['Saldo inicial',d.ini],['+ Entra',d.ent],['− Sale',d.sal],['= Saldo final',d.fin]].map(([a,b])=>`<tr><td>${a}</td><td class="tn">${b==null?'—':E(b/100)}</td></tr>`).join('')}</table></div>
+    ${ult?'<p class="gold" style="margin-top:8px">⚠ '+esc(y)+' no ha terminado: si importas más movimientos de este año, tendrás que reabrirlo.</p>':''}${pend||av.length?'<p class="gold" style="margin-top:8px">⚠ Quedan '+N(pend)+' pagos pendientes y '+N(av.length)+' avisos. Puedes cerrarlo así, pero mejor resuélvelos antes.</p>':''}`,
+    'Cerrar '+y,()=>{apCerrarAnio(y);renderControl();toast('🔒 '+y+' cerrado. Pulsa 💾 Guardar para tener tu copia');});
+}
+function apCtlReabrir(y){
+  openModal(`<div class="mtitle">🔓 Reabrir ${esc(y)}<button class="mclose" onclick="closeModal()" aria-label="Cerrar">✕</button></div>
+    <div class="fr"><label for="ctl-mot">Motivo (queda en el registro de cambios)</label><input id="ctl-mot" placeholder="p. ej. Ha llegado una factura que faltaba" autofocus></div>
+    <div class="factions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn bp-btn" id="ctl-mot-ok" onclick="const v=document.getElementById('ctl-mot').value.trim().slice(0,200);if(v.length<4){toast('Escribe el motivo',false);return;}closeModal();apReabrirAnio('${esc(y)}',v);renderControl();toast('🔓 ${esc(y)} reabierto')">Reabrir</button></div>`,'sm');
+}
+/* ── Extractos del banco ── */
+function apExtrElegir(){const i=document.getElementById('ctl-ext');if(i)i.click();}
+async function apExtrGuardar(file,anios){
+  const buf=await file.arrayBuffer(),h=await apHuella(buf),ya=S.extr.find(x=>x.h===h);
+  if(ya){
+    const n=ya.y.length;ya.y=[...new Set([...ya.y,...anios])].sort();
+    if(await apArchLeer(ya))return ya.y.length>n;
+    await apArchGuardar(ya,buf,'extractos',null);return true;   // estaba en la lista, pero su archivo no estaba en este ordenador
+  }
+  const ext=(file.name.match(/\.([a-z0-9]+)$/i)||['','pdf'])[1].toLowerCase();
+  const o={id:apIdUnico('ex'),nom:String(file.name).slice(0,120),tipo:ext==='pdf'?'application/pdf':file.type||'application/octet-stream',tam:buf.byteLength,h,y:anios.slice().sort()};
+  if(ext!=='pdf')o.ext=ext;
+  await apArchGuardar(o,buf,'extractos',null);
+  if(AP_CAR.ok){const r='Extractos/'+o.y.filter((_,i,l)=>i===0||i===l.length-1).join('-')+' '+apNomArchivo(o.nom).replace(/(\.[a-z0-9]+)?$/i,' ('+h.slice(0,6)+')$1');try{await apCarEscribir(r,buf.slice(0));o.car=r;}catch(e){console.warn('Carpeta:',e);}}
+  S.extr.push(o);return true;
+}
+async function apExtrAnadir(files,y){
+  let n=0;for(const f of files){try{
+    const l=S.lotes.find(l=>l.arch===f.name&&l.desde.slice(0,4)<=y&&l.hasta.slice(0,4)>=y),ys=l?apAnios().filter(a=>a>=l.desde.slice(0,4)&&a<=l.hasta.slice(0,4)):[y];   // si es el de una importación, sirve para todos sus años
+    if(await apExtrGuardar(f,ys))n++;}catch(e){toast('⚠ '+f.name+': '+(e.message||e),false,6000);}}
+  if(n){stor();toast('📄 Extracto guardado');}if(TAB==='control')renderControl();
+}
 /* IMPORTAR · LEER EL ARCHIVO: Excel (.xlsx / .xls, con SheetJS), PDF (con pdf.js), CSV o tabla HTML → filas de celdas
    El lector de Excel (SheetJS 0.18.5, el mismo que usa Portfolio Manager) se descarga solo cuando hace falta. */
 const AP_XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
@@ -5702,7 +6098,7 @@ async function apImpArchivo(file){
   IMP_RES=null;IMP={nombre:file.name,leyendo:true};apImpPrev();
   try{
     const r=await apLeerArchivo(file);
-    IMP={nombre:file.name,tipo:r.tipo,hoja:r.hoja,filas:r.filas,cab:apCabecera(r.filas),iban:r.iban||'',titular:r.titular||'',cta:apCuentaPara(r.iban||'')};
+    IMP={nombre:file.name,file,tipo:r.tipo,hoja:r.hoja,filas:r.filas,cab:apCabecera(r.filas),iban:r.iban||'',titular:r.titular||'',cta:apCuentaPara(r.iban||'')};
     if(!IMP.cab)IMP.cab={fila:0,map:{},sc:0,manual:true};
     apImpProcesar();
   }catch(e){IMP={nombre:file.name,error:e.message||String(e)};}
@@ -5793,7 +6189,9 @@ function apImportar(){
   if(nuevosF.length)apAplicar();else apAplicar([...ms,...conNotaNueva]);
   const hgs=apHgBuscarPagos();
   const sin=ms.filter(m=>!m.cat).length,tit=Q.titular&&norm(Q.titular).split(' ').length>=2&&!S.reglas.some(r=>norm(r.txt)===norm(Q.titular))?Q.titular:'';
-  IMP=null;stor();
+  IMP=null;if(!stor()){IMP_RES=null;renderImportar();return;}
+  /* el archivo del banco se guarda tal cual: es la prueba de que el libro dice lo mismo (✅ Control) */
+  if(Q.file)apExtrGuardar(Q.file,[...new Set(Q.movs.map(m=>m.f.slice(0,4)))]).then(si=>{if(si){stor();if(TAB==='control')renderControl();}}).catch(e=>console.warn('Extracto:',e));
   const a=apAnios();RF.y=a[0]||'';RF.m='';
   IMP_RES=`<div class="note ok">✓ <b>Importados ${N(ms.length)} movimientos</b> de «${esc(lote.arch)}» (${FD(lote.desde)} – ${FD(lote.hasta)})${lote.dup?' · '+N(lote.dup)+' repetidos no se han vuelto a meter':''}${conNotaNueva.length?' · 📝 '+N(conNotaNueva.length)+' notas añadidas a movimientos que ya estaban':''}.
     ${N(ms.length-sin)} se han clasificado solos${sin?' y <b>'+N(sin)+'</b> quedan sin clasificar':''}.${quitoEj?' Se han quitado los datos de ejemplo.':''}
@@ -6057,7 +6455,7 @@ function apBorrarMovs(){
 }
 function apEmpezarCero(){
   apConfirm('⚠ Empezar de cero','Se borra <b>todo</b>: movimientos, tus filtros, partidas y conceptos, y vuelve a como estaba la app al principio. Puedes volver atrás con ↩️ Deshacer hasta que guardes.','Borrar todo',()=>{
-    S=apNuevo();apMigraciones();AP_NOVEDAD='';stor();goTab('resumen');toast('Todo borrado: la app está como nueva');},true);
+    AP_LOG_SALTA='Empezar de cero';S=apNuevo();apMigraciones();AP_NOVEDAD='';stor();goTab('resumen');toast('Todo borrado: la app está como nueva');},true);
 }
 /* DATOS DE EJEMPLO: unos meses inventados de la cuenta de una asociación, para probar la app sin datos reales.
    Imitan cómo escribe los movimientos el extracto de Caja Almendralejo. Los IBAN y las cantidades son inventados.

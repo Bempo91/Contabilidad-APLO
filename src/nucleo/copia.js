@@ -8,7 +8,7 @@ function importData(file){
     let j;try{j=JSON.parse(fr.result);}catch(e){toast('Ese archivo no es una copia válida (no es JSON)',false);return;}
     const d=j&&j.app==='contabilidad-aplo'?j.datos:(j&&Array.isArray(j.movs)?j:null);
     if(!d||!Array.isArray(d.movs)){toast('Ese archivo no es una copia de Contabilidad APLO',false);return;}
-    S=apNorm(d);apMigraciones();stor();goTab(TAB);
+    AP_LOG_SALTA='📂 Copia abierta: '+file.name+(j.fecha?' (guardada el '+j.fecha+')':'');S=apNorm(d);apMigraciones();stor();goTab(TAB);
     toast('📂 Copia cargada: '+N(S.movs.length)+' movimientos · si no era la buena, pulsa Deshacer',true);
   };
   fr.readAsText(file);

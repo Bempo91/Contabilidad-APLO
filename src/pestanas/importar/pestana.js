@@ -27,7 +27,7 @@ async function apImpArchivo(file){
   IMP_RES=null;IMP={nombre:file.name,leyendo:true};apImpPrev();
   try{
     const r=await apLeerArchivo(file);
-    IMP={nombre:file.name,tipo:r.tipo,hoja:r.hoja,filas:r.filas,cab:apCabecera(r.filas),iban:r.iban||'',titular:r.titular||'',cta:apCuentaPara(r.iban||'')};
+    IMP={nombre:file.name,file,tipo:r.tipo,hoja:r.hoja,filas:r.filas,cab:apCabecera(r.filas),iban:r.iban||'',titular:r.titular||'',cta:apCuentaPara(r.iban||'')};
     if(!IMP.cab)IMP.cab={fila:0,map:{},sc:0,manual:true};
     apImpProcesar();
   }catch(e){IMP={nombre:file.name,error:e.message||String(e)};}
@@ -118,7 +118,9 @@ function apImportar(){
   if(nuevosF.length)apAplicar();else apAplicar([...ms,...conNotaNueva]);
   const hgs=apHgBuscarPagos();
   const sin=ms.filter(m=>!m.cat).length,tit=Q.titular&&norm(Q.titular).split(' ').length>=2&&!S.reglas.some(r=>norm(r.txt)===norm(Q.titular))?Q.titular:'';
-  IMP=null;stor();
+  IMP=null;if(!stor()){IMP_RES=null;renderImportar();return;}
+  /* el archivo del banco se guarda tal cual: es la prueba de que el libro dice lo mismo (✅ Control) */
+  if(Q.file)apExtrGuardar(Q.file,[...new Set(Q.movs.map(m=>m.f.slice(0,4)))]).then(si=>{if(si){stor();if(TAB==='control')renderControl();}}).catch(e=>console.warn('Extracto:',e));
   const a=apAnios();RF.y=a[0]||'';RF.m='';
   IMP_RES=`<div class="note ok">✓ <b>Importados ${N(ms.length)} movimientos</b> de «${esc(lote.arch)}» (${FD(lote.desde)} – ${FD(lote.hasta)})${lote.dup?' · '+N(lote.dup)+' repetidos no se han vuelto a meter':''}${conNotaNueva.length?' · 📝 '+N(conNotaNueva.length)+' notas añadidas a movimientos que ya estaban':''}.
     ${N(ms.length-sin)} se han clasificado solos${sin?' y <b>'+N(sin)+'</b> quedan sin clasificar':''}.${quitoEj?' Se han quitado los datos de ejemplo.':''}

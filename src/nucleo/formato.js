@@ -35,7 +35,9 @@ function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'
 
 /* Avisos breves (abajo a la derecha) */
 let AP_TT=null;
+let AP_TOAST_NO=false;   // true un momento: el cambio se ha deshecho (año cerrado) y no hay que decir «✓ guardado»
 function toast(msg,ok=true,ms=3800){
+  if(AP_TOAST_NO)return;
   const el=document.getElementById('toast');if(!el)return;
   el.textContent=msg;el.className=ok?'ok':'err';el.hidden=false;
   clearTimeout(AP_TT);AP_TT=setTimeout(()=>{el.hidden=true;},ms);

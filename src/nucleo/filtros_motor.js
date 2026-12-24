@@ -66,7 +66,7 @@ function apClasifica(m,cs,tx){
 function apAplicar(lista){
   const cs=apReglasActivas(),dt=apDocsTexto();let cambios=0;
   (lista||S.movs).forEach(m=>{
-    if(m.man)return;
+    if(m.man||apCerrado(m.f))return;   // un año cerrado no se vuelve a clasificar
     const r=apClasifica(m,cs,apTextos(m,dt)),cat=r?r.cat:'',reg=r?r.id:'';
     if(m.cat!==cat||m.reg!==reg)cambios++;
     m.cat=cat;m.reg=reg;

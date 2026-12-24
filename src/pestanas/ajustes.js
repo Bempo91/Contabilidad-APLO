@@ -114,5 +114,5 @@ function apBorrarMovs(){
 }
 function apEmpezarCero(){
   apConfirm('⚠ Empezar de cero','Se borra <b>todo</b>: movimientos, tus filtros, partidas y conceptos, y vuelve a como estaba la app al principio. Puedes volver atrás con ↩️ Deshacer hasta que guardes.','Borrar todo',()=>{
-    S=apNuevo();apMigraciones();AP_NOVEDAD='';stor();goTab('resumen');toast('Todo borrado: la app está como nueva');},true);
+    AP_LOG_SALTA='Empezar de cero';S=apNuevo();apMigraciones();AP_NOVEDAD='';stor();goTab('resumen');toast('Todo borrado: la app está como nueva');},true);
 }

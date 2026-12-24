@@ -285,8 +285,10 @@ function apEditMov(id){
 }
 function apGuardarMov(id){
   const m=id?apMov(id):null,g=x=>document.getElementById(x);
+  const njm=g('em-njm')?g('em-njm').value.trim().slice(0,140):'';
   let r0=null,vieja='',vdes=null;   // para preguntar si la descripción nueva va también a los demás de su filtro
   const cat=g('em-cat').value,nota=g('em-nota').value.trim(),ext=g('em-ext').checked,nj=g('em-nj')?g('em-nj').checked:null;
+  if(nj&&!njm){toast('Escribe por qué ese pago no lleva justificante',false);g('em-njm').focus();return;}
   if(!m||m.src==='mano'){
     const f=g('em-f').value,imp=apNumero(g('em-imp').value),con=g('em-con').value.trim();
     if(!f){toast('Pon la fecha',false);return;}
@@ -307,7 +309,7 @@ function apGuardarMov(id){
     if(otra&&!m.man)apAplicar([m]);   // la descripción nueva también la leen los filtros
     if(ext)m.ext=1;else delete m.ext;
   }
-  const mm=m||S.movs[S.movs.length-1];if(nj!=null&&mm){if(nj)mm.nj=1;else delete mm.nj;}
+  const mm=m||S.movs[S.movs.length-1];if(nj!=null&&mm){if(nj){mm.nj=1;mm.njm=njm;}else{delete mm.nj;delete mm.njm;}}
   closeModal();stor();if(TAB==='movs')apMovsLista();else goTab(TAB);toast('✓ Movimiento guardado');
   if(vdes!=null&&m)apDesOtrosPreguntar(m,r0,vdes,vieja);
 }
@@ -335,7 +337,7 @@ function apDocsCampo(m){
   return`<div class="stitle">📎 Factura o justificante</div>
     ${ds.length?`<ul class="doc-movs">${ds.map(d=>`<li><button class="lnk" onclick="apDocVer('${d.id}')">${d.tipo==='application/pdf'?'📄':'🖼️'} ${esc(d.num)} · ${esc(d.nom)}</button></li>`).join('')}</ul>`:''}
     <div class="factions" style="justify-content:flex-start;margin:0 0 8px"><button class="btn btn-sm" onclick="apDocAdjuntar('${m.id}')">📎 Adjuntar ${ds.length?'otro':'la factura'}</button></div>
-    ${ds.length?'':`<label class="chk"><input type="checkbox" id="em-nj"${m.nj?' checked':''}> <span><b>Este pago no lleva justificante</b><span class="hint">Por ejemplo, un pago que ya justifica otro documento. No sale entre los «pagos sin justificante».</span></span></label>`}`;
+    ${ds.length?'':`<label class="chk"><input type="checkbox" id="em-nj"${m.nj?' checked':''}> <span><b>Este pago no lleva justificante</b><span class="hint">Por ejemplo, un pago que ya justifica otro documento. No sale entre los «pagos sin justificante».</span></span></label><div class="fr"><label for="em-njm">¿Por qué no lleva?</label><input id="em-njm" list="ctl-njl" value="${esc(m.njm||'')}" placeholder="Obligatorio si lo marcas" oninput="if(this.value)document.getElementById('em-nj').checked=true">${apNjLista()}</div>`}`;
 }
 function apExtCampo(on){
   return`<label class="chk"><input type="checkbox" id="em-ext"${on?' checked':''}> <span><b>⚡ Gasto extraordinario</b><span class="hint">Algo puntual que no se repite (p. ej. un pleito o una compra grande). Suma en los totales y en el resultado, pero no cuenta en las medias al mes, en el gráfico mes a mes ni en la comparación entre años.</span></span></label>`;

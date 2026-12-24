@@ -11,17 +11,18 @@
      actas:[…] (actas de asambleas y reuniones: ver src/pestanas/actas.js),
      fisc:{'2026':{clave:{e:'hecho'|'no'|'',f,nota}}} (calendario fiscal: src/pestanas/fiscal.js),
      hojas:[…] (hojas de gastos hechas en la app), hgc:{nom,cab,km} (su cabecera): ver src/pestanas/hojas.js,
-     verAfi (1 = enseñar Afiliados y Actas en el menú aunque estén vacías), nid, mig:{} }
+     verAfi (1 = enseñar Afiliados y Actas en el menú aunque estén vacías),
+     cierres:{'2025':{…}} (años cerrados), extr:[…] (extractos originales del banco), log:[…] (registro de cambios): ver src/nucleo/control.js, nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      des (descripción puesta por el usuario; si no existe, se ve la del banco: apDes(m)),
      obs (observaciones o nota escrita sobre el PDF: van en la columna «Notas»), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
      div (divisa), cat (concepto; '' = sin clasificar), man (1 = puesto a mano),
-     ext (1 = extraordinario; si no lo es, el campo no existe), nj (1 = no lleva justificante; si no, no existe),
+     ext (1 = extraordinario; si no lo es, el campo no existe), nj (1 = no lleva justificante; si no, no existe), njm (por qué),
      cta (nombre de la cuenta; si no existe = «Cuenta principal»),
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev18';const AP_DATE='24-12-2026';
+const AP_VER='rev19';const AP_DATE='24-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -42,7 +43,7 @@ function apNuevo(){
   const o={v:1,org:'APLO',nif:'',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
     movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',
-    dom:'',loc:'',cargos:{pres:'',secr:'',teso:''},socios:[],cuotas:apCuotasNorm(null),actas:[],fisc:{},hojas:[],hgc:apHgcNorm(null),verAfi:0,nid:100,mig:{}};
+    dom:'',loc:'',cargos:{pres:'',secr:'',teso:''},socios:[],cuotas:apCuotasNorm(null),actas:[],fisc:{},hojas:[],hgc:apHgcNorm(null),verAfi:0,cierres:{},extr:[],log:[],nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -69,6 +70,7 @@ function apNorm(d){
     socios:Array.isArray(d.socios)?d.socios:[],cuotas:apCuotasNorm(d.cuotas),actas:Array.isArray(d.actas)?d.actas:[],
     fisc:d.fisc&&typeof d.fisc==='object'&&!Array.isArray(d.fisc)?d.fisc:{},
     hojas:Array.isArray(d.hojas)?d.hojas.map(apHgNorm):[],hgc:apHgcNorm(d.hgc),verAfi:d.verAfi?1:0,
+    cierres:d.cierres&&typeof d.cierres==='object'&&!Array.isArray(d.cierres)?d.cierres:{},extr:(Array.isArray(d.extr)?d.extr:[]).map(x=>({...x,y:Array.isArray(x.y)?x.y:[]})),log:Array.isArray(d.log)?d.log:[],
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
   if(d.cargos&&typeof d.cargos==='object')['pres','secr','teso'].forEach(k=>{o.cargos[k]=String(d.cargos[k]||'');});
   o.socios=o.socios.map((x,i)=>{const s=apSocioNorm(x);if(!s.id)s.id='so_'+i;return s;});
@@ -179,6 +181,11 @@ function apMigraciones(){
     S.mig.rev18=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🚗 Novedad: pestaña «Hojas de gastos»: rellena la hoja de APLO, añádele los tickets y envíala a firmar en un solo PDF';
   }
+  if(!S.mig.rev19){
+    /* rev19: control de Hacienda (los campos nuevos los pone apNorm) */
+    S.mig.rev19=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'✅ Novedad: pestaña «Control»: qué pagos están justificados, el expediente de cada año para Hacienda y el cierre del año';
+  }
   return hubo;
 }
 /* Añade a un filtro de serie las opciones que aún no tiene (si el usuario lo borró, no hace nada) */
@@ -188,10 +195,13 @@ function apAnadirPalabras(id,lista){
   if(nuevas.length)r.txt=r.txt+', '+nuevas.join(', ');
 }
 function apState(){return JSON.stringify(S);}
+/* Guarda en el navegador. Antes, apCtlGuardia (control.js) apunta los cambios y, si tocan un año cerrado, los deshace:
+   entonces devuelve false */
 function stor(){
+  if(!apCtlGuardia()){updDirty();renderNav();return false;}
   try{localStorage.setItem(apK(AP_LS),apState());}catch(e){toast('No se pudo guardar en el navegador (almacenamiento lleno)',false);}
   try{localStorage.setItem(apK('ap_ts'),apAhora());}catch(e){}
-  updTs();updDirty();renderNav();apCarpetaOrdenarPronto();apSrvTrasCambio();
+  updTs();updDirty();renderNav();apCarpetaOrdenarPronto();apSrvTrasCambio();return true;
 }
 function updTs(){const e=document.getElementById('ts');if(!e)return;let t='';try{t=localStorage.getItem(apK('ap_ts'))||'';}catch(_){}e.textContent=t?'Último cambio: '+t:'';}
 

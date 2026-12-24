@@ -27,14 +27,14 @@ const fs=require('fs'),path=require('path'),{execFileSync,spawn}=require('child_
 const RAIZ=path.resolve(__dirname,'..'),PR=__dirname,TMP=path.join(PR,'tmp',process.env.AP_PARTE||''),PRIV=path.join(PR,'privado');
 const ACTUALIZAR=process.argv.includes('--actualizar');
 const FECHA_FIJA='2026-12-02T12:00:00+01:00';
-const TABS=['resumen','movs','docs','hojas','presu','m347','afi','actas','fisc','importar','filtros','ajustes'];
+const TABS=['resumen','movs','docs','hojas','presu','m347','afi','actas','fisc','control','importar','filtros','ajustes'];
 const LIBS=path.join(PR,'librerias'),XLSX_JS=path.join(LIBS,'node_modules/xlsx/dist/xlsx.full.min.js');
 const PDF_JS=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.min.js'),PDF_WK=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.worker.min.js');
 /* lector de imágenes (OCR) de los escaneos: copia local de lo que la app descarga de cdn.jsdelivr.net */
 const OCR_DIR=path.join(LIBS,'node_modules'),OCR_ARCH=[[/\/npm\/tesseract\.js@[\d.]+\/dist\/(.+)$/,'tesseract.js/dist/'],[/\/npm\/tesseract\.js-core@[\d.]+\/(.+)$/,'tesseract.js-core/'],[/\/npm\/@tesseract\.js-data\/spa@[\d.]+\/(.+)$/,'@tesseract.js-data/spa/']];
 const PDFLIB_JS=path.join(LIBS,'node_modules/pdf-lib/dist/pdf-lib.min.js');
 const SOLO=(process.argv.find(a=>a.startsWith('--solo='))||'').slice(7).split(',').filter(Boolean).join(',')||null;
-const PARTES=['3,4,5','6c,7,7b','6e,6,6b,7c,7d','9'],TRAS5=['8','10'];   // qué va junto en cada proceso; 8 y 10 usan archivos que crea el 5: van detrás
+const PARTES=['3,4,5','6c,7,7b','6e,6,6b,7c,7d,7e','9'],TRAS5=['8','10'];   // qué va junto en cada proceso; 8 y 10 usan archivos que crea el 5: van detrás
 const toca=(n,t)=>{if(!SOLO.split(',').includes(n))return false;console.log(n+') '+t);return true;};
 let FALLOS=0;
 const ok=(cond,msg)=>{if(cond)console.log('    ✓ '+msg);else{FALLOS++;console.log('    ✗ '+msg);}};
@@ -411,15 +411,16 @@ async function main(){
     const copia=path.join(TMP,'copia.json');await dl.saveAs(copia);
     const cj=JSON.parse(fs.readFileSync(copia,'utf8'));
     ok(cj.app==='contabilidad-aplo'&&cj.datos.movs.length===total+1&&dl.suggestedFilename()==='contabilidad_aplo_datos.json','Guardar descarga la copia completa ('+(total+1)+' movimientos) en «contabilidad_aplo_datos.json»');
-    const antes=await pag.evaluate(()=>JSON.stringify(S));
+    const antes=await pag.evaluate(()=>JSON.stringify({...S,log:0})),nlog=await pag.evaluate(()=>S.log.length);
     await pag.evaluate(()=>{S.movs=[];stor();});
     await pag.setInputFiles('#imp-file',copia);await pag.waitForTimeout(400);
-    ok(await pag.evaluate(a=>JSON.stringify(S)===a,antes),'abrir la copia deja los datos exactamente igual');
+    ok(await pag.evaluate(a=>JSON.stringify({...S,log:0})===a,antes),'abrir la copia deja los datos exactamente igual');
+    ok(await pag.evaluate(n=>S.log.length===n+1&&S.log[n].o.startsWith('📂 Copia abierta: copia.json'),nlog),'y el registro de cambios apunta que se abrió una copia');
     // Deshacer
     await pag.evaluate(()=>{S.movs[0].cat='ogas_o';S.movs[0].man=1;S.partidas[0].n='Cambiada';stor();apUndoAsk();});
     ok((await pag.evaluate(()=>document.getElementById('modal-body').innerText)).includes('Las partidas y los conceptos vuelven a como estaban'),'Deshacer avisa de que las partidas vuelven a como estaban');
     await pag.click('#ap-undo-ok');
-    ok(await pag.evaluate(a=>JSON.stringify(S)===a,antes),'Deshacer vuelve al último guardado');
+    ok(await pag.evaluate(a=>JSON.stringify({...S,log:0})===a,antes),'Deshacer vuelve al último guardado');
     // Ajustes: mover un concepto a otra partida, cambiar el tipo de una partida, crear y borrar
     await pag.evaluate(()=>goTab('ajustes'));
     const g0=await pag.evaluate(()=>{const s=apStats({y:'',m:''});return{viaj:s.par.viaj.t,prof:s.par.prof.t,gest:s.cat.gest.t};});
@@ -438,7 +439,7 @@ async function main(){
     const bor=await pag.evaluate(()=>({cat:apCat('com_tr'),movs:S.movs.filter(m=>/^COMISION TRANSFERENCIAS/.test(m.con)).map(m=>m.cat)}));
     ok(!bor.cat&&bor.movs.every(c=>c==='com_otr'),'al borrar «Comisiones por transferencia», sus movimientos los recoge el filtro general de comisiones');
     await pag.evaluate(()=>{apUndoDo();});
-    ok(await pag.evaluate(a=>JSON.stringify(S)===a,antes),'y Deshacer lo devuelve todo a como estaba');
+    ok(await pag.evaluate(a=>JSON.stringify({...S,log:0})===a,antes),'y Deshacer lo devuelve todo a como estaba');
     // Presupuesto por partida
     const pz=await pag.evaluate(()=>{PF.y='2025';goTab('presu');apPresuSet('2025','cuotas','20.000');apPresuSet('2025','asam','500,50');apPresuSet('2025','viaj','abc');
       return{pz:S.presu['2025'],ti:apPresuTot('2025','i'),tg:apPresuTot('2025','g')};});
@@ -503,7 +504,7 @@ async function main(){
     const tk=await pag.evaluate(id=>{const d=S.docs[2];return[d.num,d.tipo,d.movs.join(),document.querySelector('#mv-'+id+' .doc-on')?1:0];},idPk);
     ok(JSON.stringify(tk)===JSON.stringify(['2026-002','image/png',idPk,1]),'📎 en un pago: la foto del tique se guarda como 2026-002, asociada a ese pago, y el pago enseña su 📎'+(JSON.stringify(tk)===JSON.stringify(['2026-002','image/png',idPk,1])?'':' '+JSON.stringify(tk)));
     const idBz=await pag.evaluate(()=>S.movs.find(m=>/BIZUM/.test(m.con)).id);
-    await pag.evaluate(id=>apEditMov(id),idBz);await pag.check('#em-nj');await pag.click('#em-ok');
+    await pag.evaluate(id=>apEditMov(id),idBz);await pag.check('#em-nj');await pag.fill('#em-njm','Ya lo justifica otro documento');await pag.click('#em-ok');
     const sj1=await pag.evaluate(()=>{MF={...MF_DEF,t:'sj'};return apMovsFiltrados().length;});
     ok(sj1===sj0-4,'«📎 Pagos sin justificante»: '+sj0+' → '+sj1+' (3 con documento y 1 marcado «no lleva justificante»)');
     const[dlz]=await Promise.all([pag.waitForEvent('download'),pag.evaluate(()=>apDocsZipDescargar())]);
@@ -901,6 +902,63 @@ async function main(){
    ok(v,'una copia con afiliados, actas y fiscalidad se abre idéntica');
    errTodos.push(...errores);await nav.close();}
 
+  if(toca('7e','Control de Hacienda: semáforo, avisos, registro, cierre y expediente (datos INVENTADOS)')){const fPdf=path.join(TMP,'control_extracto.pdf'),zip=path.join(TMP,'expediente.zip');
+    await escribirPdf(chromium,htmlFactura('EXTRACTO INVENTADO','B22222228','31/12/2025','Movimientos','1,00 €'),fPdf);
+    const{nav,pag,errores}=await abrir(chromium);
+    await pag.evaluate(async()=>{
+      let sal=1000;const mv=(id,f,con,imp,cat,mas)=>{sal=r2(sal+imp);return{id,f,fv:f,con,mov:'',obs:'',imp,sal,div:'EUR',cat,man:1,reg:'',nota:'',src:'banco',k:id,lote:'',sq:0,...mas};};
+      S=apNuevo();S.nif='G00000000';S.loc='Pueblo Inventado';S.cargos.teso='Tesorera Inventada';
+      S.movs=[mv('a0','2024-12-30','CUOTAS DE PRUEBA',100,'cuo_nom'),mv('b1','2025-01-28','ABONO TRANSFERENCIAS CUOTAS PRUEBA',500,'cuo_nom'),mv('b2','2025-02-03','LIQUIDACION INTERESES',2,'int'),
+        mv('b3','2025-03-01','ADEUDO DIRECTO SEPA GESTORIA INVENTADA SL',-100,'gest'),mv('b4','2025-04-01','TARJETA DBTO SERVIRED 0000 COMPRA PAPELERIA PRUEBA',-50,'mat'),mv('b5','2025-05-01','TARJETA DBTO SERVIRED 0000 COMPRA HOTEL PRUEBA',-30,'aloj'),
+        mv('b6','2025-05-02','COMISION TRANSFERENCIAS',-1.5,'com_tr'),mv('b7','2025-06-01','PAGO BIZUM A PERSONA PRUEBA',-20,'ogas_o',{nj:1}),mv('b8','2025-07-01','ADEUDO DIRECTO SEPA GESTORIA INVENTADA SL',-100,'gest'),mv('c1','2026-01-10','ABONO TRANSFERENCIAS CUOTAS PRUEBA',500,'cuo_nom')];
+      S.movs.find(m=>m.id==='b7').cat=S.cats.find(c=>c.p==='ogas').id;apMigraciones();AP_LOG_SALTA='Inicio de la prueba';
+      const d=async(id,num,f,tot,emi,nif,nfac,movs)=>{const o={id,nom:num+'.pdf',tipo:'application/pdf',tam:9,num,f,movs,nota:'',h:'huella'+id,imps:[tot],fechas:[f],nifs:[nif],lei:AP_LEI,esc:0,ocr:0,cl:'fac',hg:0,emi,nif,tot,nfac,iban:'',con:'Concepto de prueba',alta:''};S.docs.push(o);await apDocGuardarArchivo(o,new TextEncoder().encode('%PDF-'+id).buffer);};
+      await d('d1','2025-001','2025-02-27',10000,'GESTORIA INVENTADA SL','B22222228','F-9',['b3']);await d('d2','2025-002','2025-04-01',6000,'PAPELERIA PRUEBA','B33333337','77',['b4']);await d('d3','2025-003','2025-06-29',10000,'GESTORIA INVENTADA SL','B22222228','F9',['b8']);
+      stor();goTab('control');CTF.y='2025';renderControl();});
+    const c=await pag.evaluate(()=>{const x=apCtl('2025');return{c:Object.fromEntries(x.l.map(l=>[l.m.id,l.c])),e:x.e,t:x.l.find(l=>l.m.id==='b4').t,av:apCtlAvisos('2025').map(a=>a.c+' '+a.t.replace(/<[^>]+>/g,'')),pc:document.getElementById('ctl-pc').innerText,log:S.log.length};});
+    ok(JSON.stringify(c.c)==='{"b1":"n","b2":"n","b3":"v","b4":"a","b5":"r","b6":"n","b7":"a","b8":"v"}','semáforo: verde con su factura, amarillo si no cuadra o «no lleva» sin motivo, rojo si falta '+JSON.stringify(c.c));
+    ok(c.t==='pagado 50,00 € y la factura es de 60,00 €'&&JSON.stringify(c.e)==='{"v":20000,"a":7000,"r":3000}'&&c.pc==='67 %','dice cuánto no cuadra y el gasto justificado: 200 de 300 € ('+c.pc+')');
+    ok(c.av.length===1&&c.av[0].startsWith('r 2025-001 y 2025-003 (GESTORIA INVENTADA SL) tienen el mismo nº de factura')&&c.av[0].includes('pagos distintos'),'avisa de dos facturas con el mismo nº («F-9» y «F9») en pagos distintos');
+    /* «no lleva justificante» pide un motivo */
+    await pag.evaluate(()=>apCtlNoLleva('b7'));await pag.click('#ctl-nj-ok');const sinMot=await pag.evaluate(()=>!apMov('b7').njm);
+    await pag.fill('#ctl-njm','Ya lo justifica otro documento');await pag.click('#ctl-nj-ok');
+    ok(sinMot&&await pag.evaluate(()=>apCtl('2025').l.find(l=>l.m.id==='b7').c==='v'),'«no lleva justificante» pide un motivo y entonces queda en verde');
+    await pag.evaluate(()=>apEditMov('b5'));await pag.check('#em-nj');await pag.click('#em-ok');
+    ok(await pag.evaluate(()=>!apMov('b5').nj&&!document.getElementById('overlay').hidden),'también en ✏️ Movimientos');await pag.evaluate(()=>closeModal());
+    /* registro de cambios */
+    const lg=await pag.evaluate(()=>{const n0=S.log.length;apMov('b5').nota='una';stor();apMov('b5').nota='dos';stor();const a=S.log.slice(n0).map(l=>[l.c,l.a,l.b]);apMov('b5').nota='';stor();const vuelta=S.log.length-n0;
+      const n1=S.log.length;S.movs.forEach(m=>{m.nota='x';});stor();const g=S.log.slice(n1).map(l=>l.o+' '+l.c);S.movs.forEach(m=>{m.nota='';});stor();return{ult:S.log[n0-1],a,vuelta,g};});
+    ok(lg.ult.c==='por qué no lleva justificante'&&lg.ult.b==='Ya lo justifica otro documento','el registro apunta cada cambio con lo de antes y lo de después');
+    ok(JSON.stringify(lg.a)==='[["nota","","dos"]]'&&lg.vuelta===0&&JSON.stringify(lg.g)==='["10 movimientos cambia: nota"]','lo escrito seguido es una sola línea, si se deja igual desaparece, y muchos a la vez se resumen '+JSON.stringify(lg.g));
+    /* contabilidad mínima */
+    await pag.setInputFiles('#ctl-ext',fPdf);await pag.waitForFunction('S.extr.length===1&&/control_extracto/.test(document.getElementById("ctl-min").innerText)');
+    await pag.evaluate(()=>{apCtlMarca('2025','cuentas','hecho');apCtlBienes('2025');});await pag.fill('#ctl-inv','Ordenador · 12/03/2024 · 640,00 €');await pag.click('#ctl-inv-ok');
+    const mi=await pag.evaluate(()=>apCtlMinimo('2025').map(o=>o.k+':'+o.ok).join(' '));
+    ok(mi==='libro:true just:false extr:true cuentas:true imp:true inv:true','contabilidad mínima: libro, extracto, cuentas aprobadas, impuestos y bienes ✓; faltan justificantes · '+mi);
+    /* libro y expediente */
+    const li=await pag.evaluate(()=>apLibro('2025').map(l=>[l.n,l.ent,l.sal,l.jus,l.ren]));
+    ok(JSON.stringify(li)===JSON.stringify([[1,50000,0,'Extracto','Exenta'],[2,200,0,'Extracto','No exenta'],[3,0,10000,'2025-001','Exenta'],[4,0,5000,'2025-002','Exenta'],[5,0,3000,'PENDIENTE','Exenta'],[6,0,150,'Extracto','Exenta'],[7,0,2000,'No lleva: Ya lo justifica otro documento','Exenta'],[8,0,10000,'2025-003','Exenta']]),'libro: cada movimiento con su número, su justificante y si la renta es exenta (los intereses, no)');
+    const[dl]=await Promise.all([pag.waitForEvent('download'),pag.click('#ctl-exp')]);await dl.saveAs(zip);
+    const z=await pag.evaluate(async b=>{const es=await apUnzip(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer),lib=await apCargarPdf(),d=await lib.getDocument({data:es[0].datos.slice()}).promise;let t='';for(let i=1;i<=d.numPages;i++)t+=(await(await d.getPage(i)).getTextContent()).items.map(x=>x.str).join(' ')+' ';
+      const wb=XLSX.read(es[1].datos,{type:'array'}),h=XLSX.utils.sheet_to_json(wb.Sheets.Libro,{header:1});return{n:es.map(e=>e.nombre),t,hojas:wb.SheetNames.join(),fila:h[3],cs:new TextDecoder().decode(es[es.length-1].datos).split('\r\n')[0]};},fs.readFileSync(zip).toString('base64'));
+    ok(dl.suggestedFilename()==='Expediente APLO 2025.zip'&&JSON.stringify(z.n.map(n=>n.replace('Expediente APLO 2025/','')))===JSON.stringify(['1 Cuentas y libro 2025.pdf','2 Libro 2025.xlsx','3 Extractos del banco/control_extracto.pdf','4 Justificantes/2025-001 GESTORIA INVENTADA SL 100,00 €.pdf','4 Justificantes/2025-002 PAPELERIA PRUEBA 50,00 €.pdf','4 Justificantes/2025-003 GESTORIA INVENTADA SL 100,00 €.pdf','Cambios.csv']),'expediente en un ZIP: cuentas y libro, Excel, extracto, justificantes por su número y cambios · '+z.n.length+' archivos');
+    /* 1.100 + 502 − 301,50 = 1.300,50 */
+    ok(['Saldo inicial','1.100,00 €','502,00 €','301,50 €','1.300,50 €','Diferencia 0,00 €','ingresos no exentos, 2,00 € (Intereses bancarios)','PENDIENTE','Falta la factura o el justificante','Bienes de la asociación: Ordenador'].every(x=>z.t.replace(/\s+/g,' ').includes(x)),'el resumen cuadra con el banco: 1.100,00 + 502,00 − 301,50 = 1.300,50 €');
+    ok(z.hojas==='Libro,Documentos,Modelo 347'&&z.fila[4]==='GESTORIA INVENTADA SL'&&z.fila[5]==='B22222228'&&z.fila[9]===100&&z.fila[11]==='2025-001','el Excel lleva el libro con números de verdad (no texto), los documentos y el 347');
+    /* cierre */
+    await pag.evaluate(()=>{closeModal();apCtlCerrar('2025');});await pag.click('#ap-confirm-ok');
+    const ce=await pag.evaluate(async()=>{const r={fin:S.cierres['2025'].fin,seg:[]};
+      const prueba=async(n,fn)=>{closeModal();const a=apState();await fn();await new Promise(r=>setTimeout(r,150));r.seg.push(n+':'+(apState()===a&&!document.getElementById('overlay').hidden&&/está cerrado/.test(document.getElementById('modal-body').innerText)));};
+      await prueba('concepto',()=>{apSetCat('b5','manu');});await prueba('borrar',()=>{S.movs=S.movs.filter(m=>m.id!=='b5');stor();});await prueba('factura',()=>{apDoc('d2').tot=5000;stor();});await prueba('añadir',()=>{S.movs.push({...apMov('b5'),id:'z9'});stor();});
+      closeModal();apMov('c1').nota='de 2026';r.otro=stor()&&apMov('c1').nota;
+      S.reglas.unshift({id:'zz',txt:'HOTEL PRUEBA',campo:'todo',signo:'',imp:null,cat:'manu',on:true});apMov('b5').man=1;apAplicar();r.filtro=stor()!==false&&apMov('b5').cat;return r;});
+    ok(ce.fin===130050&&ce.seg.every(x=>x.endsWith('true')),'con el año cerrado no se puede cambiar un concepto, borrar, tocar una factura ni añadir: se deshace y lo dice '+ce.seg.join(' '));
+    ok(ce.otro==='de 2026'&&ce.filtro==='aloj','lo de otros años sí se puede cambiar, y un filtro nuevo no toca el año cerrado');
+    await pag.evaluate(()=>{goTab('control');apCtlReabrir('2025');});await pag.fill('#ctl-mot','Ha llegado una factura');await pag.click('#ctl-mot-ok');
+    ok(await pag.evaluate(()=>!S.cierres['2025']&&S.log.some(l=>l.o==='🔓 Año 2025 reabierto'&&l.b==='Ha llegado una factura')&&(()=>{apSetCat('b5','manu');return apMov('b5').cat==='manu';})()),'se reabre con un motivo, que queda en el registro, y ya se puede cambiar');
+    ok(await pag.evaluate(()=>JSON.stringify(apNorm(JSON.parse(apState())))===apState()),'la copia guardada y la abierta son idénticas');
+    errTodos.push(...errores);await nav.close();}
+
   if(toca('8','Carpeta de la tesorería (simulada con el almacén privado del navegador, sirviendo la app por http)')){const port=8700+Math.floor(Math.random()*250),srv=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1','--directory',path.join(RAIZ,'dist')],{stdio:'ignore'});
     for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:'+port+'/contabilidad_aplo.html')).ok)break;}catch(_){}await new Promise(r=>setTimeout(r,100));}
     const{nav,pag,errores}=await abrir(chromium,'http://127.0.0.1:'+port+'/contabilidad_aplo.html');
@@ -915,6 +973,10 @@ async function main(){
     await pag.click('#save-btn');await pag.waitForTimeout(600);
     const g=await pag.evaluate(async()=>{const f=await apCarLeer(AP_CAR_DATOS);return{n:JSON.parse(await f.text()).datos.docs.length,t:document.getElementById('toast').innerText};});
     ok(g.n===3&&g.t.includes('Guardado en tu carpeta'),'💾 Guardar deja los datos en la carpeta (contabilidad_aplo_datos.json)');
+    await pag.evaluate(async()=>{await apExtrGuardar(new File(['extracto'],'mayo 2026.pdf',{type:'application/pdf'}),['2025','2026']);stor();});
+    ok((await listar()).some(x=>/Extractos\/2025-2026 mayo 2026 \([0-9a-f]{6}\)\.pdf$/.test(x))&&await pag.evaluate(async()=>{await apIdb('readwrite',st=>st.delete(S.extr[S.extr.length-1].id));return(await(await apArchLeer(S.extr[S.extr.length-1])).text())==='extracto';}),'el extracto del banco también se guarda en la carpeta (Extractos) y se lee de ahí');
+    await pag.evaluate(()=>{S.extr.pop();stor();});
+    ok(await pag.evaluate(async()=>{S.extr.push({id:'exq',nom:'q.pdf',tipo:'application/pdf',tam:3,h:await apHuella(new TextEncoder().encode('abc').buffer),y:['2026']});const x=S.extr[S.extr.length-1],antes=await apArchLeer(x),r=await apExtrGuardar(new File(['abc'],'q.pdf'),['2026']),d=await apArchLeer(x),n=S.extr.filter(e=>e.id==='exq').length;S.extr.pop();return!antes&&r&&!!d&&n===1;}),'si el archivo de un extracto falta en este ordenador, al añadirlo otra vez se recupera (sin repetirse)');
     await pag.evaluate(async()=>{const d=S.docs.find(d=>d.num==='2026-002');d.movs=[S.movs.find(m=>/MACONSA/.test(m.con)&&m.f.startsWith('2026')).id];stor();await apCarpetaOrdenar();});
     const l2=await listar();
     ok(l2.includes(F+'2026/Servicios profesionales/2026-002 GESTORÍA PRUEBA SL 36,30 €.png')&&!l2.some(x=>x.includes('PARKING')),'al cambiar el pago de una factura, su archivo se mueve y se renombra solo');
@@ -1052,6 +1114,8 @@ async function main(){
     await importar(pt,path.join(TMP,'extracto_prueba.pdf'));await pt.click('#imp-ok');await listo(pt);
     const nT=await pt.evaluate(()=>S.movs.length);f=await fila('trillo');
     ok(nT>20&&f&&f.n===nT&&f.version>=1&&(await pt.innerText('#dirty-chip')).includes('Guardado'),'Trillo importa su extracto y se guarda solo en el servidor ('+nT+' movimientos, versión '+(f&&f.version)+')');
+    await pt.waitForFunction('S.extr.length===1&&!SRV.pend',null,{timeout:15000}).catch(()=>{});
+    ok(await pt.evaluate(async()=>{const x=S.extr[0];return!!x&&/^trillo\/extractos\//.test(x.srv)&&x.y.includes('2026')&&(await apArchLeer(x)).size===x.tam&&S.log.some(l=>/movimientos/.test(l.o)&&l.c==='añadidos'&&l.q);}),'al importar, el archivo del banco queda guardado (en el servidor, en Trillo) y el registro dice quién importó');
     await pt.evaluate(()=>goTab('docs'));await pt.setInputFiles('#doc-file',path.join(TMP,'factura_hotel.pdf'));
     await pt.waitForFunction(()=>S.docs.length===1&&S.docs[0].srv&&!SRV.pend&&!SRV.subiendo,null,{timeout:20000});
     for(let i=0;i<50&&!((await fila('trillo'))||{}).nd;i++)await pt.waitForTimeout(200);   // se guarda al poco (y quizá en dos veces)
