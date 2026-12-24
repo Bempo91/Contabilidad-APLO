@@ -25,6 +25,9 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   desde el ordenador; dentro de claude.ai se escriben los datos a mano). Mientras escribes el total o la fecha de una
   factura, te propone su pago. Un pago puede llevar **varias facturas** (dice si entre todas suman lo pagado), y
   cada factura se puede **eliminar** (🗑).
+- **Hojas de gastos**: rellena la hoja de justificación de gastos de la asociación, le anexa los tickets y facturas y lo saca todo en
+  **un solo PDF** con casillas para firmar digitalmente. Prepara el correo para enviarla y, cuando vuelve firmada, la guarda
+  con su número y la une a su pago.
 - **Modelo 347**: quién pasa de 3.005,06 € al año (pagos y cobros, por trimestres), con nombre y NIF de cada tercero
   y la lista preparada para copiarla y enviarla a la gestoría.
 - **Afiliados**: la lista de afiliados de la sección (alta, baja y contacto), escrita a mano o importada de un Excel o

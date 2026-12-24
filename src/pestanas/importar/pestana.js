@@ -116,6 +116,7 @@ function apImportar(){
   S.movs.push(...ms);S.lotes.push(lote);
   const nuevosF=apFiltrosCuentasPropias();
   if(nuevosF.length)apAplicar();else apAplicar([...ms,...conNotaNueva]);
+  const hgs=apHgBuscarPagos();
   const sin=ms.filter(m=>!m.cat).length,tit=Q.titular&&norm(Q.titular).split(' ').length>=2&&!S.reglas.some(r=>norm(r.txt)===norm(Q.titular))?Q.titular:'';
   IMP=null;stor();
   const a=apAnios();RF.y=a[0]||'';RF.m='';
@@ -123,6 +124,7 @@ function apImportar(){
     ${N(ms.length-sin)} se han clasificado solos${sin?' y <b>'+N(sin)+'</b> quedan sin clasificar':''}.${quitoEj?' Se han quitado los datos de ejemplo.':''}
     ${nuevosF.length?'<br>🔁 Como ya tienes otra cuenta importada, he creado '+(nuevosF.length===1?'el filtro':'los filtros')+' '+nuevosF.map(f=>'«'+esc(f)+'»').join(' y ')+' → Traspasos entre cuentas propias: así el dinero que pasa de una cuenta de la asociación a otra no cuenta como gasto ni como ingreso.':''}
     ${tit?`<br>👤 Titular de la cuenta: <b>${esc(tit)}</b>. Si las transferencias a su nombre son entre cuentas de la propia asociación (no gastos ni ingresos de verdad), crea un filtro que las mande a «Traspasos»: <button class="btn btn-sm" id="imp-titular" onclick="apReglaModal({txt:'${esc(tit.replace(/['\\]/g,''))}',cat:'trasp'},null)">🔁 Crear filtro del titular</button>`:''}
+    ${hgs?'<br>🚗 '+(hgs===1?'Una hoja de gastos firmada ha encontrado':N(hgs)+' hojas de gastos firmadas han encontrado')+' su pago.':''}
     <div class="acts">${sin?`<button class="btn btn-sm bp-btn" onclick="IMP_RES=null;goMovs({cat:'_'})">Revisar los ${N(sin)} sin clasificar</button>`:''}<button class="btn btn-sm" onclick="IMP_RES=null;goTab('resumen')">Ver el resumen</button></div></div>`;
   renderImportar();
   toast('✓ '+N(ms.length)+' movimientos importados'+apRecuerda());

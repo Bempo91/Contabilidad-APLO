@@ -24,22 +24,26 @@ Qué hace:
   OJO: el repositorio es público. Aquí solo van datos inventados; las cifras reales van en pruebas/privado/.
 */
 const fs=require('fs'),path=require('path'),{execFileSync,spawn}=require('child_process');
-const RAIZ=path.resolve(__dirname,'..'),PR=__dirname,TMP=path.join(PR,'tmp'),PRIV=path.join(PR,'privado');
+const RAIZ=path.resolve(__dirname,'..'),PR=__dirname,TMP=path.join(PR,'tmp',process.env.AP_PARTE||''),PRIV=path.join(PR,'privado');
 const ACTUALIZAR=process.argv.includes('--actualizar');
 const FECHA_FIJA='2026-12-02T12:00:00+01:00';
-const TABS=['resumen','movs','docs','presu','m347','afi','actas','fisc','importar','filtros','ajustes'];
+const TABS=['resumen','movs','docs','hojas','presu','m347','afi','actas','fisc','importar','filtros','ajustes'];
 const LIBS=path.join(PR,'librerias'),XLSX_JS=path.join(LIBS,'node_modules/xlsx/dist/xlsx.full.min.js');
 const PDF_JS=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.min.js'),PDF_WK=path.join(LIBS,'node_modules/pdfjs-dist/build/pdf.worker.min.js');
 /* lector de imágenes (OCR) de los escaneos: copia local de lo que la app descarga de cdn.jsdelivr.net */
 const OCR_DIR=path.join(LIBS,'node_modules'),OCR_ARCH=[[/\/npm\/tesseract\.js@[\d.]+\/dist\/(.+)$/,'tesseract.js/dist/'],[/\/npm\/tesseract\.js-core@[\d.]+\/(.+)$/,'tesseract.js-core/'],[/\/npm\/@tesseract\.js-data\/spa@[\d.]+\/(.+)$/,'@tesseract.js-data/spa/']];
+const PDFLIB_JS=path.join(LIBS,'node_modules/pdf-lib/dist/pdf-lib.min.js');
+const SOLO=(process.argv.find(a=>a.startsWith('--solo='))||'').slice(7).split(',').filter(Boolean).join(',')||null;
+const PARTES=['3,4,5','6c,7,7b','6e,6,6b,7c,7d','9'],TRAS5=['8','10'];   // qué va junto en cada proceso; 8 y 10 usan archivos que crea el 5: van detrás
+const toca=(n,t)=>{if(!SOLO.split(',').includes(n))return false;console.log(n+') '+t);return true;};
 let FALLOS=0;
 const ok=(cond,msg)=>{if(cond)console.log('    ✓ '+msg);else{FALLOS++;console.log('    ✗ '+msg);}};
 
 function preparar(){
-  if(fs.existsSync(XLSX_JS)&&fs.existsSync(PDF_JS)&&fs.existsSync(path.join(OCR_DIR,'@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz'))&&fs.existsSync(path.join(OCR_DIR,'pg')))return;
+  if(fs.existsSync(XLSX_JS)&&fs.existsSync(PDF_JS)&&fs.existsSync(PDFLIB_JS)&&fs.existsSync(path.join(OCR_DIR,'@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz'))&&fs.existsSync(path.join(OCR_DIR,'pg')))return;
   console.log('Instalando las copias locales del lector de Excel, del de PDF y del de imágenes (solo la primera vez)…');
   if(!fs.existsSync(path.join(LIBS,'package.json')))fs.writeFileSync(path.join(LIBS,'package.json'),'{"name":"librerias-pruebas","private":true}\n');
-  execFileSync('npm',['install','--silent','xlsx@0.18.5','pdfjs-dist@3.11.174','tesseract.js@5.1.1','tesseract.js-core@5.1.1','@tesseract.js-data/spa@1.0.0','pg@8'],{cwd:LIBS,stdio:'inherit'});
+  execFileSync('npm',['install','--silent','xlsx@0.18.5','pdfjs-dist@3.11.174','pdf-lib@1.17.1','tesseract.js@5.1.1','tesseract.js-core@5.1.1','@tesseract.js-data/spa@1.0.0','pg@8'],{cwd:LIBS,stdio:'inherit'});
 }
 /* ── Extracto INVENTADO con el formato del «Extracto de movimientos» en PDF de Caja Almendralejo ──
    Todo es de mentira: la cuenta, los IBAN y las cantidades. [fecha, valoración, línea 1, línea 2, importe, concepto esperado] */
@@ -157,6 +161,7 @@ async function abrir(chromium,archivo='contabilidad_aplo.html'){
   await ctx.route('**/*',r=>{const u=r.request().url();if(u.startsWith('file:')||u.startsWith('http://127.0.0.1:'))return r.continue();
     if(u.includes('xlsx.full.min.js'))return r.fulfill({path:XLSX_JS,contentType:'application/javascript'});
     if(u.endsWith('/pdf.min.js'))return r.fulfill({path:PDF_JS,contentType:'application/javascript'});
+    if(u.endsWith('/pdf-lib.min.js'))return r.fulfill({path:PDFLIB_JS,contentType:'application/javascript'});
     if(u.endsWith('/pdf.worker.min.js'))return r.fulfill({path:PDF_WK,contentType:'application/javascript'});
     if(u.startsWith('https://cdn.jsdelivr.net/'))for(const[re,dir]of OCR_ARCH){const m=u.match(re);if(m)return r.fulfill({path:path.join(OCR_DIR,dir+m[1])});}
     return r.abort();});
@@ -202,28 +207,35 @@ async function importar(pag,archivo){
 }
 const suma=(lista,fn)=>lista.filter(fn).reduce((s,r)=>s+c$(r[4]),0);
 async function main(){
-  console.log('1) Montaje');
-  console.log('    '+execFileSync('python3',['build.py'],{cwd:RAIZ,encoding:'utf8'}).trim());
-  const html=fs.readFileSync(path.join(RAIZ,'dist','contabilidad_aplo.html'),'utf8');
-  const js=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0];
-  fs.mkdirSync(TMP,{recursive:true});fs.writeFileSync(path.join(TMP,'app.js'),js);
-  try{execFileSync('node',['--check',path.join(TMP,'app.js')],{stdio:'pipe'});console.log('2) Sintaxis JavaScript: ✓ correcta');}
-  catch(e){console.log('2) Sintaxis JavaScript: ✗ ERROR\n'+e.stderr);process.exit(1);}
-  ok(!/ES\d{2}\s?3001\s?0079/.test(html)&&!/NAVALMORAL/i.test(html),'la app no lleva datos de la cuenta real (IBAN ni dirección): el repositorio es público');
+  /* Sin decir partes, cada una va en su propio proceso, a la vez (así tarda mucho menos): --solo=5,6b pasa solo esas */
+  if(!SOLO){
+    console.log('1) Montaje');
+    console.log('    '+execFileSync('python3',['build.py'],{cwd:RAIZ,encoding:'utf8'}).trim());
+    const html=fs.readFileSync(path.join(RAIZ,'dist','contabilidad_aplo.html'),'utf8');
+    const js=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).sort((a,b)=>b.length-a.length)[0];
+    fs.mkdirSync(TMP,{recursive:true});fs.writeFileSync(path.join(TMP,'app.js'),js);
+    try{execFileSync('node',['--check',path.join(TMP,'app.js')],{stdio:'pipe'});console.log('2) Sintaxis JavaScript: ✓ correcta');}
+    catch(e){console.log('2) Sintaxis JavaScript: ✗ ERROR\n'+e.stderr);process.exit(1);}
+    ok(!/ES\d{2}\s?3001\s?0079/.test(html)&&!/NAVALMORAL/i.test(html),'la app no lleva datos de la cuenta real (IBAN ni dirección): el repositorio es público');
+    preparar();
+    const args=process.argv.slice(2),corre=(p,dir)=>new Promise(r=>{const h=spawn('node',[__filename,'--solo='+p,...args],{env:{...process.env,AP_PARTE:'parte_'+(dir||p.split(',')[0])}});let t='';h.stdout.on('data',d=>t+=d);h.stderr.on('data',d=>t+=d);h.on('close',c=>r({c,t}));});
+    let mal=FALLOS;const ps=PARTES.map(p=>corre(p));TRAS5.forEach(p=>ps.push(ps[0].then(()=>corre(p,'3'))));
+    for(const p of ps){const r=await p;process.stdout.write(r.t.replace(/\nRESULTADO:.*\n/,''));if(r.c){const n=(r.t.match(/^ +✗/gm)||[]).length;mal+=n||1;}}
+    console.log('\nRESULTADO: '+(mal?'✗ HAY DIFERENCIAS O FALLOS ('+mal+') (revisar arriba)':'✓ TODO CORRECTO'));process.exit(mal?1:0);
+  }
+  fs.mkdirSync(TMP,{recursive:true});
   preparar();
   const{chromium}=require('playwright');
   const errTodos=[];
 
-  console.log('3) Escenario «vacio» (perfil nuevo)');
-  {const{nav,pag,errores}=await abrir(chromium);
+  if(toca('3','Escenario «vacio» (perfil nuevo)')){const{nav,pag,errores}=await abrir(chromium);
     const v=await pag.evaluate(()=>({tit:document.title,np:S.partidas.length,nc:S.cats.length,huerf:S.cats.filter(c=>!apPar(c.p)).length,tipos:S.cats.every(c=>c.t===apPar(c.p).t),serie:S.reglas.filter(r=>!apCat(r.cat)).length}));
     ok(v.tit==='Contabilidad APLO · Rev. '+(await pag.evaluate(()=>AP_VER.slice(3))),'la revisión aparece en el título de la pestaña: «'+v.tit+'»');
     ok(v.np>=10&&v.nc>=25&&!v.huerf&&v.tipos,'partidas y conceptos de serie: '+v.np+' partidas y '+v.nc+' conceptos, cada concepto con su partida y su tipo');
     ok(v.serie===0,'todos los filtros de serie apuntan a un concepto que existe');
     comparar('vacio',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
 
-  console.log('4) Escenario «ejemplo» (datos de ejemplo)');
-  {const{nav,pag,errores}=await abrir(chromium);
+  if(toca('4','Escenario «ejemplo» (datos de ejemplo)')){const{nav,pag,errores}=await abrir(chromium);
     await pag.evaluate(()=>apCargarEjemplo());
     const r=await pag.evaluate(()=>({n:S.movs.length,sin:S.movs.filter(m=>!m.cat).length,cu:apCuadre({y:'',m:''}),anios:apAnios()}));
     ok(r.n>30&&r.anios.length===2,'se cargan '+r.n+' movimientos de ejemplo de '+r.anios.join(' y '));
@@ -233,8 +245,7 @@ async function main(){
     await pag.evaluate(()=>{RF={y:null,m:'',ma:'t',det:true};});
     comparar('ejemplo',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
 
-  console.log('5) Escenario «prueba» (extracto inventado con el formato del PDF de Caja Almendralejo)');
-  {const fPdf=path.join(TMP,'extracto_prueba.pdf'),fPdf2=path.join(TMP,'extracto_prueba_2.pdf'),fXls=path.join(TMP,'extracto_prueba.xlsx');
+  if(toca('5','Escenario «prueba» (extracto inventado con el formato del PDF de Caja Almendralejo)')){const fPdf=path.join(TMP,'extracto_prueba.pdf'),fPdf2=path.join(TMP,'extracto_prueba_2.pdf'),fXls=path.join(TMP,'extracto_prueba.xlsx');
     const desdeOct=MOVS_PRUEBA.findIndex(r=>r[0].endsWith('.10.2026')),yaOct=MOVS_PRUEBA.length-desdeOct;
     await escribirPdf(chromium,htmlCaja(MOVS_PRUEBA),fPdf);
     const extra=[['30.11.2026','30.11.2026','TRANS BANCA VIRTUAL','A '+IBAN_KM,-99.9,''],['30.11.2026','30.11.2026','COMISION TRANSFERENCIAS','',-1.5,'com_tr']];
@@ -528,8 +539,7 @@ async function main(){
     await pag.evaluate(()=>{RF={y:'2026',m:'',ma:'t',det:true};MF={...MF_DEF};});
     comparar('prueba',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
 
-  console.log('6) Lector de facturas (facturas, justificante y extracto INVENTADOS: proveedor, NIF, fecha, total y cuenta → pago y Modelo 347)');
-  {const C1=cuentaInventada('30010079000000001234'),C2=cuentaInventada('30010079000000005678'),C3=cuentaInventada('21000418000200051332');
+  if(toca('6','Lector de facturas (facturas, justificante y extracto INVENTADOS: proveedor, NIF, fecha, total y cuenta → pago y Modelo 347)')){const C1=cuentaInventada('30010079000000001234'),C2=cuentaInventada('30010079000000005678'),C3=cuentaInventada('21000418000200051332');
     const lista=[['15.10.2026','15.10.2026','ABONO TRANSFERENCIAS','CENTRALES NUCLEARES ALMARAZ TR',9000,''],['09.11.2026','09.11.2026','TRANSFERENCIA INT','A '+C1.ccc,-3630,''],
       ['10.11.2026','10.11.2026','TRANSFERENCIA INT','A '+C2.ccc,-3630,''],['20.11.2026','20.11.2026','TARJETA DBTO SERVIRED','0000 COMPRA RTE. LA DEHESA',-1234.2,''],
       ['25.11.2026','25.11.2026','TRANS BANCA VIRTUAL','A '+C3.iban,-55,'']];
@@ -577,8 +587,7 @@ async function main(){
     ok(await pag.evaluate(()=>S.docs[0].emi==='Embutidos Inventados'&&S.docs[0].tot===363000&&S.docs[0].nif==='01234567L'),'🔎 «Leerlas ahora» vuelve a sacar proveedor, NIF y total');
     comparar('facturas',await fotos(pag),path.join(PR,'referencias'));errTodos.push(...errores);await nav.close();}
 
-  console.log('6b) Hojas de gastos (INVENTADAS): quién la firma, para qué y el total → el único pago con ese importe');
-  {const fH1=path.join(TMP,'hoja_1.pdf'),fH2=path.join(TMP,'hoja_2.pdf'),IB_P='ES7700000000000000000011',IB_Q='ES7700000000000000000012',IB_R='ES7700000000000000000013';
+  if(toca('6b','Hojas de gastos (INVENTADAS): quién la firma, para qué y el total → el único pago con ese importe')){const fH1=path.join(TMP,'hoja_1.pdf'),fH2=path.join(TMP,'hoja_2.pdf'),IB_P='ES7700000000000000000011',IB_Q='ES7700000000000000000012',IB_R='ES7700000000000000000013';
     await escribirPdf(chromium,htmlHojaGastos({quien:'PERSONA INVENTADA UNO',destino:'Madrid',fecha:'04/05/2026',objeto:'REUNIÓN DE PRUEBA EN MADRID',km:'190',tot:'98,60',firma:'12 de mayo de 2026'}),fH1);
     await escribirPdf(chromium,htmlHojaGastos({quien:'PERSONA INVENTADA DOS',destino:'Cáceres',fecha:'01/06/2026',objeto:'JORNADA DE PRUEBA',km:'147',tot:'75,00',firma:'02 de junio de 2026'}),fH2);
     const{nav,pag,errores}=await abrir(chromium);
@@ -596,8 +605,7 @@ async function main(){
     ok(await pag.evaluate(()=>!S.docs[1].movs.length&&apMov('h2').cat===''&&apMov('h3').cat===''),'con dos pagos del mismo importe no elige ninguno: hay que decirle cuál');
     errTodos.push(...errores);await nav.close();}
 
-  console.log('6c) Rev. 11 (INVENTADO): escaneos (OCR), propuestas mientras escribes, varias facturas en un pago y 🗑 Eliminar');
-  {const fE1=path.join(TMP,'escaneo_1.pdf'),fE2=path.join(TMP,'escaneo_2.pdf'),fJ1=path.join(TMP,'imprenta_1.pdf'),fJ2=path.join(TMP,'imprenta_2.pdf');
+  if(toca('6c','Rev. 11 (INVENTADO): escaneos (OCR), propuestas mientras escribes, varias facturas en un pago y 🗑 Eliminar')){const fE1=path.join(TMP,'escaneo_1.pdf'),fE2=path.join(TMP,'escaneo_2.pdf'),fJ1=path.join(TMP,'imprenta_1.pdf'),fJ2=path.join(TMP,'imprenta_2.pdf');
     const IB=n=>'ES77000000000000000000'+n;
     await escribirEscaneo(chromium,htmlHojaGastos({titulo:'JUSTIFICANTE DE GASTOS',quien:'PERSONA INVENTADA TRES',destino:'Almaraz',fecha:'10/09/2026',objeto:'ASAMBLEA DE PRUEBA',km:'242',tot:'123,40',firma:'14 de septiembre de 2026'}),fE1);
     await escribirEscaneo(chromium,htmlHojaGastos({titulo:'JUSTIFICANTE DE GASTOS',quien:'PERSONA INVENTADA CUATRO',destino:'Cáceres',fecha:'01/10/2026',objeto:'REUNIÓN DE PRUEBA',km:'147',tot:'75,00',firma:'02 de octubre de 2026'}),fE2);
@@ -674,8 +682,72 @@ async function main(){
     ok(await pag.evaluate(id=>S.docs.length===3&&!apDoc(id)&&!apDocsPorMov().has('e1')&&apDirty(),id1),'🗑 la quita de la lista (↩️ Deshacer la recupera hasta guardar)');
     errTodos.push(...errores);await nav.close();}
 
-  console.log('7) Actualización desde la rev. 1 (migraciones rev2 y rev3: presupuesto, Modelo 347 y facturas)');
-  {const{nav,pag,errores}=await abrir(chromium);
+  if(toca('6e','Hojas de gastos: rellenarla, anexar tickets, PDF, enviarla y adjuntar la firmada (datos INVENTADOS)')){const fT1=path.join(TMP,'ticket_hotel.pdf'),fT2=path.join(TMP,'ticket_foto.png'),fF1=path.join(TMP,'hoja_firmada_1.pdf'),fF2=path.join(TMP,'hoja_firmada_2.pdf');
+    const IBH='ES7700000000000000000055';
+    await escribirPdf(chromium,htmlFactura('HOTEL INVENTADO SL','B22222228','11/11/2026','Habitación individual','90,50 €'),fT1);
+    const{nav,pag,errores}=await abrir(chromium);
+    await pag.evaluate(ib=>{
+      const mv=(id,f,con,imp)=>({id,f,fv:f,con,mov:'',obs:'',imp,sal:null,div:'EUR',cat:'',man:0,reg:'',nota:'',src:'banco',k:id,lote:'',sq:0});
+      S=apNuevo();apMigraciones();S.loc='Pueblo Inventado';S.cargos.teso='Tesorera Inventada';S.hgc.cab='Apartado de Correos 000   10000 Pueblo Inventado';
+      S.docs=[{id:'d0',nom:'x.pdf',tipo:'application/pdf',tam:1,num:'2026-004',f:'2026-02-01',movs:[],nota:'',h:'zz',imps:[],fechas:[],nifs:[],lei:AP_LEI,cl:'fac',emi:'X',nif:'',tot:100,nfac:'',iban:'',con:'',alta:''}];
+      S.movs=[mv('h1','2026-11-24','TRANS BANCA VIRTUAL A '+ib,-207.5),mv('h2','2026-11-24','TRANS BANCA VIRTUAL A ES7700000000000000000066',-207.5)];stor();goTab('hojas');},IBH);
+    await pag.setViewportSize({width:700,height:300});await pag.evaluate(()=>{document.body.dataset.x=1;});
+    fs.writeFileSync(fT2,Buffer.from((await pag.evaluate(()=>{const c=document.createElement('canvas');c.width=900;c.height=300;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,900,300);x.fillStyle='#000';x.font='60px sans-serif';x.fillText('TAXI INVENTADO',60,120);x.fillText('TOTAL 13,00 €',60,220);return c.toDataURL('image/png');})).split(',')[1],'base64'));
+    await pag.setViewportSize({width:1440,height:1000});
+    await pag.click('#hg-nueva');
+    for(const[k,v]of Object.entries({nom:'Persona Inventada Cinco',email:'cinco@example.com',de:'Pueblo Inventado',a:'Madrid',sal:'2026-11-10',lle:'2026-11-11',obj:'Reunión de prueba',iban:'ES77 0000 0000 0000 0000 0055',km:'400',eurkm:'0,26',obs:'Con emoji 🚗 y ñ'}))await pag.fill('#hg-'+k,v);
+    await pag.setInputFiles('#hg-file',[fT1,fT2]);await pag.waitForFunction('HG_ED.anex.length===2&&document.querySelectorAll(".hg-an").length===2',null,{timeout:120000});
+    const l=await pag.evaluate(()=>HG_ED.anex.map(a=>[a.lin,a.imp]));
+    ok(JSON.stringify(l)==='[["hos",9050],["tax",1300]]','lee los tickets: el hotel (90,50 €) va a Hospedaje y el taxi (13,00 €, una foto) a Transportes '+JSON.stringify(l));
+    ok((await pag.innerText('#hg-t-tot'))==='207,50 €'&&(await pag.innerText('#hg-av')).includes('Todo está justificado'),'total: 400 km × 0,26 + 90,50 + 13,00 = '+await pag.innerText('#hg-t-tot'));
+    await pag.fill('#hg-i-man','20');await pag.fill('#hg-eurkm','0,51');
+    const av=await pag.innerText('#hg-av');
+    ok(av.includes('Faltan tickets por 20,00 €')&&av.includes('100,00 € pasan del límite'),'avisa de lo que se pide sin ticket y del kilometraje por encima de 0,26 €/km');
+    await pag.fill('#hg-i-man','');await pag.fill('#hg-eurkm','0,26');await pag.click('#hg-ok');
+    const g=await pag.evaluate(()=>({num:S.hojas[0].num,sig:apDocNum('2026'),chip:document.getElementById('nav').innerText,t:apHgTot(S.hojas[0]).tot,movs:S.movs.length}));
+    ok(g.num==='2026-005'&&g.sig==='2026-006'&&g.t===20750,'se guarda con el siguiente nº de justificante (2026-005) y lo reserva: la próxima factura será la '+g.sig);
+    /* el PDF: hoja + 2 anexos, con los datos, y dos casillas de firma vacías */
+    const id=await pag.evaluate(()=>S.hojas[0].id);
+    const p=await pag.evaluate(async id=>{const r=await apHgPdf(apHg(id)),lib=await apCargarPdf(),d=await lib.getDocument({data:r.bytes.slice(0)}).promise,pg=await d.getPage(1);
+      const an=await pg.getAnnotations();
+      return{nom:r.nom,n:d.numPages,t:(await pg.getTextContent()).items.map(i=>i.str).join(' '),t2:(await(await d.getPage(2)).getTextContent()).items.map(i=>i.str).join(' '),fir:an.filter(a=>a.fieldType==='Sig').map(a=>a.fieldName).join('|'),b64:btoa(Array.from(r.bytes,c=>String.fromCharCode(c)).join(''))};},id);
+    ok(p.n===3&&p.nom==='Hoja de gastos 2026-005 Persona Inventada Cinco.pdf','un solo PDF de 3 páginas (la hoja y los 2 tickets): «'+p.nom+'»');
+    ok(['HOJA DE JUSTIFICACIÓN DE GASTOS','2026-005','Persona Inventada Cinco','Pueblo Inventado','Madrid','10/11/2026','11/11/2026','Reunión de prueba','104,00 €','13,00 €','90,50 €','207,50 €','Con emoji y ñ','DICIEMBRE','Apartado de Correos 000'].every(x=>p.t.includes(x)),'la hoja lleva todos los datos de la plantilla y los importes'+(p.t.includes('90,50')?'':' · '+p.t));
+    ok(p.t2.includes('Hoja de gastos 2026-005 · Anexo 1 de 2'),'cada ticket va numerado como anexo de su hoja');
+    ok(p.fir==='Solicitante|VB Tesoreria','dos casillas de firma digital vacías: '+p.fir);
+    /* enviar */
+    await pag.evaluate(id=>apHgEnviar(id),id);await pag.waitForSelector('#hg-m-gmail');
+    const en=await pag.evaluate(()=>({g:apHgEnlace('gmail'),m:apHgEnlace('mailto')}));
+    ok(en.g.startsWith('https://mail.google.com/mail/?view=cm&fs=1&to=cinco%40example.com&su=Hoja%20de%20gastos%202026-005')&&decodeURIComponent(en.m).includes('por un total de 207,50 €, con 2 justificantes anexados'),'el correo sale ya escrito para Gmail y para el programa de correo');
+    await pag.evaluate(()=>document.getElementById('hg-m-gmail').addEventListener('click',e=>e.preventDefault()));
+    const[dl]=await Promise.all([pag.waitForEvent('download'),pag.click('#hg-m-gmail')]);
+    ok(dl.suggestedFilename()===p.nom&&await pag.evaluate(()=>S.hojas[0].env===apHoy()),'al abrir el correo se descarga el PDF y la hoja queda como «enviada»');
+    await pag.evaluate(id=>{closeModal();apHgEditar(id);},id);await pag.fill('#hg-obs','Otra cosa');await pag.click('#hg-ok');
+    ok(await pag.evaluate(()=>S.hojas[0].env===''),'si se cambia después de enviarla, pide volver a enviarla');
+    await pag.evaluate(()=>goTab('resumen'));
+    /* la firmada: sin firma digital pregunta; con las dos, a Facturas y a su pago (hay otro igual, lo decide la cuenta) */
+    const sinF=Buffer.from(p.b64,'base64'),conF=Buffer.concat([sinF,Buffer.from('\n%/ByteRange [0 10 20 30]\n%/ByteRange [0 40 50 60]\n')]);
+    fs.writeFileSync(fF1,sinF);fs.writeFileSync(fF2,conF);
+    await pag.evaluate(id=>{goTab('hojas');apHgSubirFirmada(id);},id);
+    await pag.setInputFiles('#hg-file-f',fF1);await pag.waitForSelector('#ap-confirm-ok');
+    ok((await pag.innerText('#modal-body')).includes('No lleva ninguna firma digital')&&await pag.evaluate(()=>S.docs.length===1),'si el PDF no lleva firma digital, pregunta antes de darlo por bueno');
+    await pag.evaluate(()=>closeModal());
+    await pag.setInputFiles('#hg-file-f',fF2);await pag.waitForSelector('#hg-f-ok');
+    const fi=await pag.evaluate(()=>{const d=S.docs[1];return{x:[d.num,d.cl,d.hg,d.tot,d.fir,d.movs.join(),apHgDoc(S.hojas[0])===d],cat:apMov('h1').cat,ter:S.terceros.map(t=>t.n).join(),txt:document.getElementById('modal-body').innerText};});
+    ok(JSON.stringify(fi.x)===JSON.stringify(['2026-005','jus',1,20750,2,'h1',true])&&fi.txt.includes('2 firmas digitales'),'la firmada pasa a Facturas con el mismo nº y se une sola a la transferencia a su cuenta (había otra del mismo importe) '+JSON.stringify(fi.x));
+    ok(fi.cat==='km'&&fi.ter==='Persona Inventada Cinco','el pago se clasifica en «Hojas de gastos de viaje» y su cuenta toma el nombre: '+fi.cat+' · '+fi.ter);
+    await pag.evaluate(()=>{closeModal();goTab('hojas');});
+    ok((await pag.innerText('#content')).includes('Firmada y con su pago')&&!(await pag.innerText('#nav')).includes('✍️'),'en la lista sale como firmada y con su pago');
+    /* la misma hoja, añadida directamente en 📎 Facturas: se reconoce por su número */
+    const df=await pag.evaluate(async b=>{const id0=S.docs[1].id;S.docs=S.docs.filter(d=>d.id!==id0);const r=await apDocsAnadir([new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'hoja.pdf',{type:'application/pdf'})]);const d=r.nuevos[0];return[d.num,d.tot,d.fir,d.hoja===S.hojas[0].id,S.hojas[0].doc===d.id,d.movs.join()];},conF.toString('base64'));
+    ok(JSON.stringify(df)==='["2026-005",20750,2,true,true,"h1"]','si la hoja firmada se añade en 📎 Facturas, también se reconoce por su número '+JSON.stringify(df));
+    /* limpiar no borra los tickets, y la copia los conserva */
+    ok(await pag.evaluate(async()=>{const k=await apIdb('readonly',st=>st.getAllKeys());return S.hojas[0].anex.every(a=>k.includes(a.id))&&JSON.stringify(apNorm(JSON.parse(apState())))===apState();}),'los tickets siguen guardados y la copia abierta es idéntica');
+    const te=await pag.evaluate(()=>apHgAvisos(apHgNorm({nom:'TESORERA INVENTADA',obj:'x',sal:'2026-11-10',km:10,eurkm:.26})).join());
+    ok(te.includes('Vº Bº lo firme otra persona'),'si la presenta la propia tesorería, recomienda que el Vº Bº lo firme otra persona');
+    errTodos.push(...errores);await nav.close();}
+
+  if(toca('7','Actualización desde la rev. 1 (migraciones rev2 y rev3: presupuesto, Modelo 347 y facturas)')){const{nav,pag,errores}=await abrir(chromium);
     await pag.evaluate(()=>{
       const v=apNuevo();v.partidas.forEach(p=>{delete p.n347;});delete v.presu;delete v.terceros;v.mig={};
       v.movs=[{id:'m1',f:'2026-10-28',fv:'2026-10-28',con:'ABONO TRANSFERENCIAS CENTRALES NUCLEARES ALMARAZ TR',mov:'',obs:'',imp:1600,sal:5000,div:'EUR',cat:'cuo_nom',man:0,reg:'s1',nota:'',src:'banco',k:'x',lote:'i1',sq:0}];
@@ -692,8 +764,7 @@ async function main(){
     ok(await pag.evaluate(()=>S.mig.rev9===1&&apCat('mpt').p==='viaj'&&S.reglas.findIndex(r=>r.id==='s27')===S.reglas.findIndex(r=>r.id==='s26')+1&&S.reglas.find(r=>r.id==='s25').txt===apNuevo().reglas.find(r=>r.id==='s25').txt&&apMov('m1').cat==='cuo_nom'),'rev9: llegan el concepto «Reuniones con la empresa (MPT)», su filtro (detrás del de hojas de gastos) y las palabras nuevas de FELO');
     errTodos.push(...errores);await nav.close();}
 
-  console.log('7c) Actualización desde la rev. 8: notas «MPT…» y «comida FELO» (datos INVENTADOS)');
-  {const{nav,pag,errores}=await abrir(chromium);
+  if(toca('7c','Actualización desde la rev. 8: notas «MPT…» y «comida FELO» (datos INVENTADOS)')){const{nav,pag,errores}=await abrir(chromium);
     await pag.evaluate(()=>{
       const mv=(id,f,obs,imp,cat,man)=>({id,f,fv:f,con:'TRANS BANCA VIRTUAL A ES7700000000000000000009',mov:'',obs,imp,sal:null,div:'EUR',cat:cat||'',man:man||0,reg:'',nota:'',src:'banco',k:id,lote:'',sq:0});
       const v=apNuevo();v.cats=v.cats.filter(c=>c.id!=='mpt');v.reglas=v.reglas.filter(r=>r.id!=='s27');
@@ -709,8 +780,7 @@ async function main(){
     ok(r.toast.includes('Reuniones con la empresa (MPT)')&&r.toast.includes('4 movimientos clasificados')&&!r.sucio,'avisa de la novedad y de cuántos movimientos ha clasificado (sin «Sin guardar») · '+r.toast);
     errTodos.push(...errores);await nav.close();}
 
-  console.log('7b) Propuestas aprendidas de lo ya clasificado (datos INVENTADOS: notas del PDF en unos años, sin notas en otros)');
-  {const{nav,pag,errores}=await abrir(chromium);
+  if(toca('7b','Propuestas aprendidas de lo ya clasificado (datos INVENTADOS: notas del PDF en unos años, sin notas en otros)')){const{nav,pag,errores}=await abrir(chromium);
     const IB_CAL='ES7700000000000000000001',IB_PER='ES7700000000000000000002';
     await pag.evaluate(([a,b])=>{
       const mv=(id,f,con,imp,cat,obs,man)=>({id,f,fv:f,con,mov:'',obs:obs||'',imp,sal:null,div:'EUR',cat:cat||'',man:man||0,reg:'',nota:'',src:'banco',k:id,lote:'',sq:0});
@@ -740,8 +810,7 @@ async function main(){
     ok(await pag.evaluate(()=>!document.querySelector('ul.prop-l')&&apPropuestas().length===0),'ya no queda ninguna propuesta');
     errTodos.push(...errores);await nav.close();}
 
-  console.log('7d) Afiliados (lista y FELO), actas y fiscalidad (rev. 16-17; lista, movimientos y reuniones INVENTADOS)');
-  {const{nav,pag,errores}=await abrir(chromium);
+  if(toca('7d','Afiliados (lista y FELO), actas y fiscalidad (rev. 16-17; lista, movimientos y reuniones INVENTADOS)')){const{nav,pag,errores}=await abrir(chromium);
    const IB_LUIS=cuentaInventada('00000000000000000001').iban,IB_ABOG='ES7700000000000000000099';
    const fCsv=path.join(TMP,'afiliados_prueba.csv');
    fs.writeFileSync(fCsv,'﻿Nº;Apellidos, Nombre;DNI;Fecha de alta;Fecha de baja;Forma de pago;IBAN\n'+
@@ -832,8 +901,7 @@ async function main(){
    ok(v,'una copia con afiliados, actas y fiscalidad se abre idéntica');
    errTodos.push(...errores);await nav.close();}
 
-  console.log('8) Carpeta de la tesorería (simulada con el almacén privado del navegador, sirviendo la app por http)');
-  {const port=8700+Math.floor(Math.random()*250),srv=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1','--directory',path.join(RAIZ,'dist')],{stdio:'ignore'});
+  if(toca('8','Carpeta de la tesorería (simulada con el almacén privado del navegador, sirviendo la app por http)')){const port=8700+Math.floor(Math.random()*250),srv=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1','--directory',path.join(RAIZ,'dist')],{stdio:'ignore'});
     for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:'+port+'/contabilidad_aplo.html')).ok)break;}catch(_){}await new Promise(r=>setTimeout(r,100));}
     const{nav,pag,errores}=await abrir(chromium,'http://127.0.0.1:'+port+'/contabilidad_aplo.html');
     const listar=()=>pag.evaluate(async()=>{const out=[];async function rec(d,r){for await(const[n,h]of d.entries()){const x=r?r+'/'+n:n;if(h.kind==='directory')await rec(h,x);else out.push(x);}}await rec(await navigator.storage.getDirectory(),'');return out.sort();});
@@ -880,7 +948,8 @@ async function main(){
     errTodos.push(...errores);await nav.close();srv.kill();}
 
   const real=path.join(PRIV,'extracto_aplo.pdf');
-  if(fs.existsSync(real)){
+  if(!SOLO.split(',').includes('9')){}
+  else if(fs.existsSync(real)){
     console.log('9) Escenario «datos» (el extracto real, pruebas/privado/extracto_aplo.pdf)');
     const{nav,pag,errores}=await abrir(chromium);
     await importar(pag,real);await pag.click('#imp-ok');
@@ -930,8 +999,7 @@ async function main(){
     errTodos.push(...errores);await nav.close();
   }else console.log('9) Escenario «datos»: omitido (no hay pruebas/privado/extracto_aplo.pdf)');
 
-  console.log('10) Varias personas (servidor simulado: PostgreSQL + PostgREST como en Supabase; personas y datos INVENTADOS)');
-  {const html=fs.readFileSync(path.join(RAIZ,'dist','contabilidad_aplo.html'),'utf8'),sqlApp=(html.match(/const AP_SRV_SQL=`([\s\S]*?)`;/)||[])[1];
+  if(toca('10','Varias personas (servidor simulado: PostgreSQL + PostgREST como en Supabase; personas y datos INVENTADOS)')){const html=fs.readFileSync(path.join(RAIZ,'dist','contabilidad_aplo.html'),'utf8'),sqlApp=(html.match(/const AP_SRV_SQL=`([\s\S]*?)`;/)||[])[1];
    let srv=null;try{srv=sqlApp&&await require('./servidor_prueba.js').arrancarServidor(sqlApp);}catch(e){console.log('    ✗ el servidor de prueba no arranca: '+e.message);FALLOS++;}
    if(!srv)console.log('    (omitido: en este ordenador no hay PostgreSQL)');
    else{

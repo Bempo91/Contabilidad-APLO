@@ -13,6 +13,7 @@ nucleo/terceros.js
 nucleo/afiliados.js
 nucleo/lector_facturas.js
 nucleo/documentos.js
+nucleo/pdf_crear.js
 nucleo/carpeta.js
 nucleo/servidor_sql.js
 nucleo/servidor.js
@@ -21,6 +22,7 @@ nucleo/graficos.js
 pestanas/resumen.js
 pestanas/movimientos.js
 pestanas/facturas.js
+pestanas/hojas.js
 pestanas/presupuesto.js
 pestanas/modelo347.js
 pestanas/afiliados.js

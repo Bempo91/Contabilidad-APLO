@@ -246,6 +246,20 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    Cuotas sindicales en la Renta (art. 19.2.d LIRPF): «No toca»; como la empresa las descuenta en nómina, el dato lo da ella
    (la rev16 hacía certificados por afiliado; se quitaron en la rev17). Es una ayuda: lo confirma la gestoría (se dice en la
    pestaña).
+12. **🚗 Hojas de gastos** (rev18, `src/pestanas/hojas.js` + `src/nucleo/pdf_crear.js`): se rellena en la app la «Hoja de
+   justificación de gastos» de APLO, con las mismas casillas y en el mismo sitio que la plantilla. `S.hojas` (forma en el comentario del
+   archivo; `apHgNorm`), `HG_ED` = la que se rellena. `num` es un nº de justificante: `apDocNum` mira también las hojas, así que queda
+   reservado. Los tickets (`anex`, archivo guardado con `apArchGuardar`; «🧹 Liberar espacio» no los toca) se leen con `apDocLeer` para
+   proponer importe y línea (`apHgLinea`); cada línea suma sus tickets salvo que se escriba un importe (`apHgTot`, céntimos).
+   `apHgAvisos`: tickets que faltan, kilometraje a más de 0,26 €/km (`AP_KM_EXENTO`), quien la presenta = tesorería.
+   - **PDF** (`apHojaPdf`, pdf-lib 1.17.1 de cdnjs o jsdelivr, `apCargarPdfLib`): la hoja + los tickets (`apPdfAnexar`: PDF página a página,
+     fotos derechas y a 2.000 px; un PDF protegido, como imagen) + dos casillas de firma vacías (`apPdfFirmaCampos`). Las letras de serie no
+     admiten emojis (`apPdfTxt`). Las **direcciones de la cabecera no van en el código**: `S.hgc.cab`, las escribe el usuario.
+   - **Enviar**: una página no puede adjuntar un archivo a un correo: descarga el PDF y abre Gmail o el programa de correo ya escrito; con
+     `navigator.canShare`, «📤 Compartir» lo lleva adjunto. `env` = fecha; si se cambia después, se borra.
+   - **La firmada** (`apHgFirmada`, o añadida en Facturas: se reconoce por su nº): cuenta las firmas digitales (`apPdfFirmas`, `d.fir`), pasa a `S.docs` con el mismo
+     nº (`hg` 1, `hoja` = id de la hoja) y se une a su pago; si aún no está, `apHgBuscarPagos` lo busca al importar el extracto.
+   - Afiliados y Actas no salen en el menú si están vacías (`apTabVisible`, `S.verAfi` en Ajustes): las lleva otra web de la asociación.
 
 Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para los meses; `fv` es la
 «Valoración» (en compras con tarjeta suele ser el día de la compra).
@@ -256,11 +270,11 @@ Fechas: `f` es la «Fecha» (la del apunte, la que sigue el saldo) y cuenta para
 src/orden.txt      orden de montaje de las piezas (¡importa!)
 src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
-src/nucleo/        formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
+src/nucleo/        crear PDF (hoja de gastos), formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
                    filtros, terceros (Modelo 347), afiliados (la lista y la cuota de FELO), lector de facturas, documentos (facturas: almacén, casar con el
                    pago, ZIP), carpeta de la tesorería, servidor (varias personas) y su código SQL, navegación,
                    gráfico de columnas, datos de ejemplo, arranque
-src/pestanas/      resumen, movimientos, facturas, presupuesto, modelo347, afiliados, actas, fiscal, importar/ (leer
+src/pestanas/      resumen, movimientos, facturas, hojas (de gastos), presupuesto, modelo347, afiliados, actas, fiscal, importar/ (leer
                    archivo, entender el extracto, PDF, pestaña), filtros, ajustes
 dist/contabilidad_aplo.html  la app montada (no editar a mano)
 build.py           monta la app
@@ -323,7 +337,8 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
   servidor (ver «Varias personas» arriba). **rev16** (`S.mig.rev16`): solo el aviso de las pestañas nuevas; `apNorm` añade
   `dom`, `loc`, `cargos`, `socios`, `cuotas`, `actas` y `fisc` (ver 9-11 arriba). El código del servidor cambia
   (`guardar_parte`): hay que volver a pegarlo en Supabase. **rev17**: sin migración; Afiliados queda en la lista y la
-  cuota de FELO (ver 9 arriba): `apSocioNorm` quita `pago` e `iban`, y `apCuotasNorm` quita `aplo` y `desf`.
+  cuota de FELO (ver 9 arriba): `apSocioNorm` quita `pago` e `iban`, y `apCuotasNorm` quita `aplo` y `desf`. **rev18**
+  (`S.mig.rev18`): solo el aviso; `apNorm` añade `hojas`, `hgc` y `verAfi` (ver 12 arriba).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
@@ -340,7 +355,7 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
 1. Localiza el archivo en `MAPA.md` y haz el cambio en `src/`.
 2. Sube `AP_VER`/`AP_DATE` en `src/nucleo/estado_y_guardado.js`.
 3. `python3 build.py`
-4. `node pruebas/probar.js` (unos 40 s; si no encuentra `playwright`, `NODE_PATH=$(npm root -g) node …`). Monta la
+4. `node pruebas/probar.js` (menos de 1 min; cada parte en su proceso, a la vez; `--solo=5,6e` pasa solo esas: 8 y 10 necesitan el 5; si no encuentra `playwright`, `NODE_PATH=$(npm root -g) node …`). Monta la
    app, comprueba la sintaxis y la recorre en Chromium con la fecha fijada y sin internet: perfil vacío, datos de
    ejemplo y un extracto INVENTADO con el formato del PDF de Caja Almendralejo (lo imprime Chromium), con
    comprobaciones concretas de cifras por partida y concepto, cuadre, repetidos, filtros por IBAN, notas del PDF,

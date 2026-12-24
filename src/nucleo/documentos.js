@@ -68,7 +68,8 @@ async function apHuella(buf){
    files: lista de File · movId: si se adjunta desde un pago, se asocia a él.
    Un archivo que ya estaba (misma huella) no se repite; si su PDF faltaba en este navegador, se recupera. */
 function apDocNum(y){
-  const nn=S.docs.filter(d=>String(d.num).startsWith(y+'-')).map(d=>+String(d.num).slice(5)||0);
+  /* las hojas de gastos hechas en la app reservan su número desde que se crean */
+  const nn=[...S.docs,...S.hojas].filter(d=>String(d.num).startsWith(y+'-')).map(d=>+String(d.num).slice(5)||0);
   return y+'-'+String((nn.length?Math.max(...nn):0)+1).padStart(3,'0');
 }
 async function apDocsAnadir(files,movId){
@@ -89,11 +90,14 @@ async function apDocsAnadir(files,movId){
       const fd=info.ff||(m?m.f:apHoy());
       const d={id:apId('d'),nom:String(f.name||'documento').slice(0,120),tipo,tam:buf.byteLength,num:apDocNum(fd.slice(0,4)),f:fd,movs:m?[m.id]:[],nota:'',h,
         imps:info.imps,fechas:info.fechas,nifs:info.nifs,lei:info.ocrNo?0:info.lei,esc:info.esc,ocr:info.ocr,cl:info.cl,hg:info.hg,emi:info.emi,nif:info.nif,tot:info.tot,nfac:info.nfac,iban:info.iban,con:info.con,alta:apAhora()};
+      /* una hoja de gastos hecha en la app que vuelve firmada: conserva su número y sus datos (src/pestanas/hojas.js) */
+      const hj=info.hg&&S.hojas.find(x=>!apHgDoc(x)&&(' '+info.txt+' ').includes(' '+norm(x.num)+' '));
+      if(hj&&!S.docs.some(x=>x.num===hj.num)){Object.assign(d,{num:hj.num,f:apHgFecha(hj),emi:hj.nom,tot:apHgTot(hj).tot,iban:hj.iban,con:'Hoja de gastos · '+hj.obj,cl:'jus',man:1,hoja:hj.id,fir:tipo==='application/pdf'?apPdfFirmas(buf):0});hj.doc=d.id;}
       /* sin pago elegido: si uno encaja seguro (mismo total y misma cuenta, NIF o nombre, y no hay otro igual), se asocia solo */
       if(!m){const s=apDocSeguro(d);if(s){d.movs.push(s.m.id);r.auto.push(d.id);r.porque[d.id]=apDocRazones(s,d);}}
       S.docs.push(d);   // ya en la lista: al clasificar el pago se lee lo que dice la factura
       try{if(d.movs.length)r.res[d.id]=apDocTrasAsociar(d);r[await apDocGuardarArchivo(d,buf)]++;}
-      catch(e){S.docs=S.docs.filter(x=>x!==d);throw e;}
+      catch(e){S.docs=S.docs.filter(x=>x!==d);if(hj)hj.doc='';throw e;}
       r.nuevos.push(d);
     }catch(e){r.errores.push(f.name+': '+(e&&e.message||'no se pudo guardar'));}
   }

@@ -222,6 +222,7 @@ function apDocAnalizar(entrada){
   const filas=Array.isArray(entrada)?entrada:String(entrada||'').split('\n').filter(s=>s.trim()).map((s,i)=>({pg:0,y:i*12,fs:10,segs:[{s:s.trim(),x0:0,x1:500,fs:10}],s:s.trim()}));
   const todo=filas.map(f=>f.s).join('\n'),N0=norm(todo);
   const info={lei:AP_LEI,esc:0,ocr:0,cl:'',hg:0,emi:'',nif:'',prop:'',tot:0,ff:'',nfac:'',iban:'',con:'',imps:[],fechas:[],nifs:[]};
+  Object.defineProperty(info,'txt',{value:N0});   // el texto entero, solo para mirarlo al leer (no se guarda)
   if(!filas.length)return info;
   /* importes y fechas */
   const imps=new Set();filas.forEach(f=>apDocImportes(f.s).forEach(x=>imps.add(x.v)));

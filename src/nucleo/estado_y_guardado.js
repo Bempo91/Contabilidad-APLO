@@ -9,7 +9,9 @@
      quien preside, la secretaría y la tesorería: firman las actas),
      socios:[…], cuotas:{…} (lista de afiliados y cuota de FELO: ver src/nucleo/afiliados.js),
      actas:[…] (actas de asambleas y reuniones: ver src/pestanas/actas.js),
-     fisc:{'2026':{clave:{e:'hecho'|'no'|'',f,nota}}} (calendario fiscal: src/pestanas/fiscal.js), nid, mig:{} }
+     fisc:{'2026':{clave:{e:'hecho'|'no'|'',f,nota}}} (calendario fiscal: src/pestanas/fiscal.js),
+     hojas:[…] (hojas de gastos hechas en la app), hgc:{nom,cab,km} (su cabecera): ver src/pestanas/hojas.js,
+     verAfi (1 = enseñar Afiliados y Actas en el menú aunque estén vacías), nid, mig:{} }
    Movimiento: { id, f (fecha aaaa-mm-dd), fv (fecha valor), con (descripción del banco), mov (tipo de movimiento),
      des (descripción puesta por el usuario; si no existe, se ve la del banco: apDes(m)),
      obs (observaciones o nota escrita sobre el PDF: van en la columna «Notas»), imp (importe: − gasto / + ingreso), sal (saldo tras el movimiento o null),
@@ -19,7 +21,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev17';const AP_DATE='13-12-2026';
+const AP_VER='rev18';const AP_DATE='24-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -40,7 +42,7 @@ function apNuevo(){
   const o={v:1,org:'APLO',nif:'',partidas:AP_PARTIDAS.map(p=>({...p,n347:AP_NO347.includes(p.id)?1:0})),cats:AP_CONCEPTOS.map(c=>({...c})),
     reglas:AP_REGLAS_SERIE.map(([id,cat,txt,signo,campo])=>({id,txt,campo:campo||'todo',signo:signo||'',imp:null,cat,on:true,serie:true})),
     movs:[],lotes:[],presu:{},terceros:[],docs:[],carOrden:'ap',
-    dom:'',loc:'',cargos:{pres:'',secr:'',teso:''},socios:[],cuotas:apCuotasNorm(null),actas:[],fisc:{},nid:100,mig:{}};
+    dom:'',loc:'',cargos:{pres:'',secr:'',teso:''},socios:[],cuotas:apCuotasNorm(null),actas:[],fisc:{},hojas:[],hgc:apHgcNorm(null),verAfi:0,nid:100,mig:{}};
   apSyncTipos(o);return o;
 }
 /* Cada concepto lleva copiado el tipo de su partida (ingreso / gasto / no cuenta). Un concepto cuya partida
@@ -66,6 +68,7 @@ function apNorm(d){
     dom:String(d.dom||''),loc:String(d.loc||''),cargos:{pres:'',secr:'',teso:''},
     socios:Array.isArray(d.socios)?d.socios:[],cuotas:apCuotasNorm(d.cuotas),actas:Array.isArray(d.actas)?d.actas:[],
     fisc:d.fisc&&typeof d.fisc==='object'&&!Array.isArray(d.fisc)?d.fisc:{},
+    hojas:Array.isArray(d.hojas)?d.hojas.map(apHgNorm):[],hgc:apHgcNorm(d.hgc),verAfi:d.verAfi?1:0,
     nid:+d.nid||100,mig:d.mig&&typeof d.mig==='object'?d.mig:{}};
   if(d.cargos&&typeof d.cargos==='object')['pres','secr','teso'].forEach(k=>{o.cargos[k]=String(d.cargos[k]||'');});
   o.socios=o.socios.map((x,i)=>{const s=apSocioNorm(x);if(!s.id)s.id='so_'+i;return s;});
@@ -170,6 +173,11 @@ function apMigraciones(){
     /* rev16: censo de afiliados y cuotas, actas y calendario fiscal (los campos nuevos los pone apNorm) */
     S.mig.rev16=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'👥 Novedades: pestañas «Afiliados» (la lista de afiliados y la cuota de FELO), «Actas» (convocatorias, actas y acuerdos) y «Fiscalidad» (calendario de impuestos)';
+  }
+  if(!S.mig.rev18){
+    /* rev18: hojas de gastos hechas en la app (los campos nuevos los pone apNorm) */
+    S.mig.rev18=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🚗 Novedad: pestaña «Hojas de gastos»: rellena la hoja de APLO, añádele los tickets y envíala a firmar en un solo PDF';
   }
   return hubo;
 }

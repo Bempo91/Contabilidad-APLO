@@ -3,6 +3,7 @@ const AP_TABS=[
   {id:'resumen',ico:'📊',n:'Resumen',fn:()=>renderResumen()},
   {id:'movs',ico:'📋',n:'Movimientos',fn:()=>renderMovs()},
   {id:'docs',ico:'📎',n:'Facturas',fn:()=>renderFacturas()},
+  {id:'hojas',ico:'🚗',n:'Hojas de gastos',fn:()=>renderHojas()},
   {id:'presu',ico:'🎯',n:'Presupuesto',fn:()=>renderPresupuesto()},
   {id:'m347',ico:'🧾',n:'Modelo 347',fn:()=>render347()},
   {id:'afi',ico:'👥',n:'Afiliados',fn:()=>renderAfiliados()},
@@ -20,8 +21,14 @@ function renderNav(){
     filtros:'<span class="chip" title="Tus filtros (además de los de serie)">'+N(nf)+'</span>',
     afi:S.socios.length?'<span class="chip" title="Afiliados de alta hoy">'+N(apSociosEn(apHoy()).length)+'</span>':'',
     actas:apAcuerdosPend()?'<span class="chip warn" title="Acuerdos pendientes">'+N(apAcuerdosPend())+' ⏳</span>':'',
+    hojas:apHgPend()?'<span class="chip warn" title="Hojas sin la firmada adjunta">'+N(apHgPend())+' ✍️</span>':S.hojas.length?'<span class="chip">'+N(S.hojas.length)+'</span>':'',
     docs:S.docs.length?(S.docs.some(d=>!d.movs.length)?'<span class="chip warn" title="Facturas sin asociar a un pago">'+N(S.docs.filter(d=>!d.movs.length).length)+' ❓</span>':'<span class="chip">'+N(S.docs.length)+'</span>'):''};
-  nav.innerHTML=AP_TABS.map(t=>`<div class="ni${TAB===t.id?' active':''}" onclick="goTab('${t.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')goTab('${t.id}')"><span class="ico">${t.ico}</span><span>${t.n}</span>${chip[t.id]||''}</div>`).join('');
+  nav.innerHTML=AP_TABS.filter(t=>apTabVisible(t.id)).map(t=>`<div class="ni${TAB===t.id?' active':''}" onclick="goTab('${t.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')goTab('${t.id}')"><span class="ico">${t.ico}</span><span>${t.n}</span>${chip[t.id]||''}</div>`).join('');
+}
+/* Afiliados y Actas solo salen en el menú si se usan (tienen datos, se han pedido en Ajustes o es su trabajo: secretaría) */
+function apTabVisible(id){
+  if(id!=='afi'&&id!=='actas')return true;
+  return!!S.verAfi||TAB===id||(id==='afi'?S.socios.length>0:S.actas.length>0)||(SRV.on&&!SRV.edita);
 }
 function goTab(id){
   if(SRV.on&&!SRV.listo)return;
