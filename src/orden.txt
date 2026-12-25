@@ -19,6 +19,7 @@ nucleo/expediente.js
 nucleo/carpeta.js
 nucleo/servidor_sql.js
 nucleo/servidor.js
+nucleo/rutas.js
 nucleo/navegacion.js
 nucleo/graficos.js
 pestanas/resumen.js

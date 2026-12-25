@@ -6,7 +6,8 @@
      de, a, sal, lle (viaje y fechas), obj (objeto del gasto), km, eurkm, imp:{tax,man,hos,var} (euros escritos a mano; ''
      = lo que suman sus tickets), obs, loc (dónde se firma),
      anex:[{id, nom, tipo, tam, h, lin (tax|man|hos|var|loc), imp (céntimos), txt, loc / a / srv (dónde está el archivo)}],
-     env (fecha en que se envió a firmar), doc (id de su documento en S.docs cuando ya está firmada), alta}]
+     ruta (los km calculados con el mapa: {de, a (sitios: {n, pob, la, lo}), iv (1 = ida y vuelta), m (metros, solo ida), s (segundos)}
+     o null; src/nucleo/rutas.js), env (fecha en que se envió a firmar), doc (id de su documento en S.docs cuando ya está firmada), alta}]
    S.hgc = {nom (nombre largo de la asociación), cab (direcciones de la cabecera, una por línea), km (€/km de la última)}
    Las direcciones no van en el código (el repositorio es público): las escribe el usuario una vez. */
 const AP_HG_LIN=[['tax','Transportes varios (Taxis)'],['man','Manutenciones básicas'],['hos','Hospedaje'],['var','Varios']];
@@ -18,8 +19,17 @@ function apHgNorm(h){
   const eu=x=>x===''||x==null||!isFinite(+x)?'':r2(Math.abs(+x));
   return{id:t(h.id),num:t(h.num),f:t(h.f),nom:t(h.nom),email:t(h.email),iban:t(h.iban),de:t(h.de),a:t(h.a),sal:t(h.sal),lle:t(h.lle),obj:t(h.obj),
     km:Math.abs(+h.km)||0,eurkm:Math.abs(+h.eurkm)||0,imp:{tax:eu(i.tax),man:eu(i.man),hos:eu(i.hos),var:eu(i.var)},obs:t(h.obs),loc:t(h.loc),
-    anex:(Array.isArray(h.anex)?h.anex:[]).map(a=>({...a,lin:AP_HG_TXT[a.lin]?a.lin:'var',imp:Math.round(+a.imp)||0,txt:t(a.txt)})),env:t(h.env),doc:t(h.doc),alta:t(h.alta)};
+    anex:(Array.isArray(h.anex)?h.anex:[]).map(a=>({...a,lin:AP_HG_TXT[a.lin]?a.lin:'var',imp:Math.round(+a.imp)||0,txt:t(a.txt)})),ruta:apHgRutaNorm(h.ruta),env:t(h.env),doc:t(h.doc),alta:t(h.alta)};
 }
+function apHgRutaNorm(r){
+  if(!r||typeof r!=='object')return null;
+  const p=x=>{const c=x&&x.n&&apKmCoord(x.la,x.lo);return c?{n:String(x.n).slice(0,140),pob:String(x.pob||''),...c}:null;},de=p(r.de),a=p(r.a);
+  return de||a?{de,a,iv:r.iv===0?0:1,m:de&&a?Math.max(0,Math.round(+r.m)||0):0,s:de&&a?Math.max(0,Math.round(+r.s)||0):0}:null;
+}
+/* Los km que salen del mapa, redondeados al km (0 = aún no hay ruta) */
+function apHgRutaKm(r){return r&&r.m?Math.round(r.m*(r.iv?2:1)/1000):0;}
+/* Lo que se escribe en la hoja debajo de los km, solo si los km son los del mapa */
+function apHgRutaTxt(h){const r=h.ruta,k=apHgRutaKm(r);return k&&k===h.km?(r.iv?'Ida y vuelta: ':'Solo ida: ')+r.de.n+' - '+r.a.n+' (OpenStreetMap)':'';}
 function apHgcNorm(c){c=c&&typeof c==='object'?c:{};return{nom:String(c.nom||''),cab:String(c.cab||''),km:Math.abs(+c.km)||AP_KM_EXENTO};}
 function apHg(id){return S.hojas.find(h=>h.id===id)||null;}
 /* Importes en céntimos: {loc, tax, man, hos, var, tot} y, en tk, lo que suman los tickets de cada línea */
@@ -77,7 +87,7 @@ function renderHojas(){
     ${ls.length?`<div class="tbl-wrap"><table class="hg-tbl"><thead><tr><th>Nº</th><th>Quién y para qué</th><th>Viaje</th><th class="tn">Total</th><th>Estado</th><th></th></tr></thead><tbody>${ls.map(fila).join('')}</tbody></table></div>`:'<div class="note">Todavía no hay ninguna hoja hecha en la app. Las que ya tienes en PDF se añaden en 📎 Facturas.</div>'}
     <details class="card" id="hg-cab"${S.hgc.cab?'':' open'}><summary class="tbl-hd" style="cursor:pointer"><h3>🏛️ Cabecera de la hoja</h3></summary><div class="card-bd">
       ${S.hgc.cab?'':'<p class="mtext gold" style="margin-bottom:8px">Escribe una vez las direcciones que salen arriba en vuestra plantilla (los apartados de correos).</p>'}
-      <div class="fr"><label for="hg-c-nom">Nombre de la asociación</label><input id="hg-c-nom" value="${esc(S.hgc.nom)}" placeholder="${esc(AP_ORG_LARGO)}" onchange="S.hgc.nom=this.value.trim().slice(0,160);stor();toast('✓ Guardado')"></div>
+      <div class="fr"><label for="hg-c-nom">Nombre de la asociación</label><input id="hg-c-nom" value="${esc(S.hgc.nom)}" placeholder="${esc(AP_ORG_MEMB)}" onchange="S.hgc.nom=this.value.trim().slice(0,160);stor();toast('✓ Guardado')"></div>
       <div class="fr"><label for="hg-c-cab">Direcciones (una por línea, hasta 3)</label><textarea id="hg-c-cab" rows="3" placeholder="Apartado de Correos …   código postal y localidad" onchange="S.hgc.cab=this.value.trim().slice(0,300);stor();toast('✓ Guardado')">${esc(S.hgc.cab)}</textarea></div>
       <p class="mut" style="font-size:12px">El logotipo ya está puesto. La localidad de la firma y el nombre de la tesorería salen de ⚙️ Ajustes.</p></div></details>`;
 }
@@ -112,7 +122,7 @@ function apHgPintar(){
         <input type="file" id="hg-file" accept=".pdf,application/pdf,image/png,image/jpeg,image/webp,image/gif" multiple hidden onchange="const f=[...this.files];this.value='';apHgAnexar(f)">
         <div id="hg-anex"></div></div></div>
       <div class="card"><div class="tbl-hd"><h3>3. Desglose de gastos</h3></div><div class="card-bd">
-        <div class="hg-km"><div class="fr"><label for="hg-km">Kilómetros con coche propio</label><input id="hg-km" inputmode="decimal" value="${h.km?String(h.km).replace('.',','):''}" oninput="apHgCambia()"></div><span>×</span>
+        ${apKmHTML()}<div class="hg-km"><div class="fr"><label for="hg-km">Kilómetros con coche propio</label><input id="hg-km" inputmode="decimal" value="${h.km?String(h.km).replace('.',','):''}" oninput="apHgCambia()"></div><span>×</span>
           <div class="fr"><label for="hg-eurkm">€ por km</label><input id="hg-eurkm" inputmode="decimal" value="${h.eurkm?N(h.eurkm,2):''}" oninput="apHgCambia()"></div><span>=</span><b id="hg-t-loc"></b></div>
         ${AP_HG_LIN.map(([k,n])=>`<div class="hg-lin"><label for="hg-i-${k}">${n}</label><input id="hg-i-${k}" inputmode="decimal" value="${nu(h.imp[k])}" oninput="apHgCambia()"></div>`).join('')}
         <div class="hg-lin hg-tot"><span>Total gastos</span><b id="hg-t-tot"></b></div>
@@ -123,7 +133,7 @@ function apHgPintar(){
     </div>
     <aside class="hg-lado"><div class="card"><div class="card-bd"><div class="kpi-label">Total de la hoja</div><div class="kpi-val" id="hg-t-gr"></div><div id="hg-av"></div>
       <div class="hg-bts"><button class="btn bp-btn" id="hg-ok" onclick="apHgGuardarBtn()">💾 Guardar la hoja</button><button class="btn" id="hg-ver" onclick="apHgGuardarY(apHgVer)">👁 Ver el PDF</button><button class="btn" id="hg-env" onclick="apHgGuardarY(apHgEnviar)">✉️ Enviar a firmar</button></div></div></div></aside></div>`;
-  apHgAnexHTML();apHgCambia();
+  apHgAnexHTML();apHgCambia();apKmPintar();
   const d=document.getElementById('hg-drop');
   ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('on');}));
   ['dragleave','drop'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove('on');}));
@@ -137,10 +147,82 @@ function apHgCambia(){
     iban:g('iban').replace(/[\s.\-]+/g,'').toUpperCase().slice(0,34),km:nu(g('km')),eurkm:nu(g('eurkm')),obs:g('obs').slice(0,900),loc:g('loc').slice(0,60),f:g('f')});
   AP_HG_LIN.forEach(([k])=>{h.imp[k]=im(g('i-'+k));});
   h.anex.forEach(a=>{const l=document.getElementById('hg-al-'+a.id),i=document.getElementById('hg-ai-'+a.id),t=document.getElementById('hg-at-'+a.id);if(!l)return;a.lin=l.value;a.imp=cents(nu(i.value.trim()));a.txt=t.value.trim().slice(0,60);});
+  apKmNota();
   const t=apHgTot(h),pon=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
   pon('hg-t-loc',E(t.loc/100));pon('hg-t-tot',E(t.tot/100));pon('hg-t-gr',E(t.tot/100));
   AP_HG_LIN.forEach(([k])=>{const e=document.getElementById('hg-i-'+k);if(e)e.placeholder=t.tk[k]?N(t.tk[k]/100,2)+' (tickets)':'0,00';});
   const av=apHgAvisos(h),el=document.getElementById('hg-av');if(el)el.innerHTML=av.length?'<ul class="hg-avs">'+av.map(x=>'<li>⚠ '+esc(x)+'</li>').join('')+'</ul>':'<p class="mtext ok" style="margin:8px 0">✓ Todo está justificado.</p>';
+}
+/* ── Los km con el mapa (src/nucleo/rutas.js): dos direcciones → los km van solos a su casilla ── */
+let KM_T={},KM_L={de:[],a:[]},KM_N=0,KM_MSG='';
+function apKmHTML(){
+  const r=HG_ED.ruta||{iv:1};KM_L={de:[],a:[]};KM_MSG='';
+  const C=(k,l)=>`<div class="fr km-c"><label for="km-${k}">${l}</label><input id="km-${k}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="km-l-${k}" placeholder="Calle y nº, pueblo, hotel…" value="${esc(r[k]?r[k].n:'')}" oninput="apKmEscribe('${k}')" onfocus="apKmFoco('${k}')" onblur="setTimeout(()=>apKmLista('${k}',null),200)" onkeydown="apKmTecla(event,'${k}')"><div class="km-l" id="km-l-${k}" role="listbox" hidden></div></div>`;
+  return`<div class="km-caja"><b>🗺️ Calcular los kilómetros</b>${apKmPosible()?`<div class="fgrid">${C('de','Dirección de salida')}${C('a','Dirección de llegada')}</div>
+    <label class="km-iv"><input type="checkbox" id="km-iv" ${r.iv===0?'':'checked'} onchange="apKmIv()"> Ida y vuelta</label><div id="km-r" class="km-r" aria-live="polite"></div>`
+    :`<p class="hint">Dentro de claude.ai no se puede consultar el mapa. Abre la app desde el archivo de tu ordenador, o escribe los kilómetros a mano.</p>`}</div>`;
+}
+/* Sitios ya usados en otras hojas, los últimos primero */
+function apKmUsados(){const m=new Map();S.hojas.slice().reverse().forEach(h=>{if(h.ruta)[h.ruta.de,h.ruta.a].forEach(x=>{if(x&&!m.has(norm(x.n)))m.set(norm(x.n),x);});});return[...m.values()];}
+function apKmLista(k,l,msg){
+  const el=document.getElementById('km-l-'+k),i=document.getElementById('km-'+k);if(!el)return;KM_L[k]=l||[];
+  el.hidden=!(l&&l.length)&&!msg;i.setAttribute('aria-expanded',String(!el.hidden));
+  el.innerHTML=(l||[]).map((s,j)=>`<button type="button" role="option" tabindex="-1" onmousedown="event.preventDefault()" onclick="apKmElige('${k}',${j})">${esc(s.n)}</button>`).join('')+(msg?'<p>'+esc(msg)+'</p>':'');
+}
+function apKmFoco(k){const i=document.getElementById('km-'+k);if(!i.value.trim()){const l=apKmUsados().slice(0,6);if(l.length)apKmLista(k,l);else if(HG_ED[k]){i.value=HG_ED[k];apKmEscribe(k);}}}
+/* Lo escrito ya no es el sitio elegido: se quita y se busca al dejar de escribir */
+function apKmEscribe(k){
+  const h=HG_ED,v=document.getElementById('km-'+k).value.trim();
+  if(h.ruta&&h.ruta[k]){h.ruta={...h.ruta,[k]:null,m:0,s:0};if(!h.ruta.de&&!h.ruta.a)h.ruta=null;}
+  KM_N++;KM_MSG='';apKmPintar();clearTimeout(KM_T[k]);
+  if(norm(v).length<3){apKmLista(k,null);return;}
+  const q=norm(v),us=apKmUsados().filter(s=>q.split(' ').every(w=>norm(s.n).includes(w))).slice(0,3);if(us.length)apKmLista(k,us);
+  KM_T[k]=setTimeout(()=>apKmBusca(k,us),AP_KM_ESPERA);
+}
+async function apKmBusca(k,us){
+  const i=document.getElementById('km-'+k),v=i&&i.value.trim(),h=HG_ED;if(!v||norm(v).length<3)return;
+  const sigue=()=>HG_ED===h&&document.getElementById('km-'+k)===i&&i.value.trim()===v&&!(h.ruta&&h.ruta[k]);
+  if(!(us&&us.length))apKmLista(k,null,'🔎 Buscando…');
+  try{const l=await apKmBuscar(v);if(!sigue())return;const n=new Set((us||[]).map(s=>norm(s.n))),t=[...(us||[]),...l.filter(s=>!n.has(norm(s.n)))];apKmLista(k,t,t.length?'':'No la encuentro. Prueba otra vez, o escribe la calle, el número y el pueblo.');}
+  catch(_){if(sigue())apKmLista(k,us,'El mapa no contesta. Comprueba internet o escribe los km a mano.');}
+}
+function apKmTecla(e,k){
+  if(e.key==='Escape'){if(KM_L[k].length){e.stopPropagation();apKmLista(k,null);}return;}
+  if(e.key!=='Enter')return;e.preventDefault();clearTimeout(KM_T[k]);
+  if(KM_L[k].length)apKmElige(k,0);else if(!(HG_ED.ruta&&HG_ED.ruta[k]))apKmBusca(k);
+}
+async function apKmElige(k,j){
+  const s=KM_L[k][j],h=HG_ED,i=document.getElementById('km-'+k);if(!s||!i)return;
+  clearTimeout(KM_T[k]);i.value=s.n;apKmLista(k,null);const n=++KM_N;
+  try{
+    KM_MSG='⏳ Buscando la dirección…';apKmPintar();
+    const p=await apKmSitio(s);if(n!==KM_N||HG_ED!==h)return;
+    h.ruta={de:null,a:null,...(h.ruta||{}),iv:document.getElementById('km-iv').checked?1:0,m:0,s:0,[k]:p};
+    const c=document.getElementById('hg-'+k);if(c&&!c.value.trim()&&p.pob)c.value=p.pob.slice(0,80);
+    KM_MSG='';if(!h.ruta.de||!h.ruta.a){apKmPintar();return;}
+  }catch(_){if(n===KM_N&&HG_ED===h){KM_MSG='No he podido situar esa dirección en el mapa. Elige otra de la lista.';apKmPintar();}return;}
+  apKmCalcula();
+}
+async function apKmCalcula(){
+  const h=HG_ED,r=h.ruta,n=++KM_N;if(!r||!r.de||!r.a)return;
+  KM_MSG='⏳ Calculando la ruta…';apKmPintar();
+  try{const o=await apKmRuta(r.de,r.a);if(n!==KM_N||HG_ED!==h)return;h.ruta={...r,...o,iv:document.getElementById('km-iv').checked?1:0};KM_MSG='';apKmPonKm();}
+  catch(_){if(n!==KM_N||HG_ED!==h)return;KM_MSG='El mapa no ha podido calcular la ruta.';}
+  apKmPintar();
+}
+function apKmPonKm(){const e=document.getElementById('hg-km'),k=apHgRutaKm(HG_ED.ruta);if(e&&k){e.value=String(k);apHgCambia();}}
+function apKmIv(){const h=HG_ED;if(h.ruta){h.ruta={...h.ruta,iv:document.getElementById('km-iv').checked?1:0};if(h.ruta.m)apKmPonKm();}apKmPintar();}
+function apKmPintar(){
+  const el=document.getElementById('km-r'),h=HG_ED;if(!el||!h)return;const r=h.ruta,g=t=>`<a href="${esc(apKmGoogle(r.de,r.a))}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+  if(KM_MSG){el.innerHTML=esc(KM_MSG)+(r&&r.de&&r.a&&!KM_MSG.startsWith('⏳')?` <button class="btn btn-sm" onclick="apKmCalcula()">Reintentar</button> ${g('Verla en Google Maps')}`:'');return;}
+  if(!r||!r.m){el.innerHTML=`<span class="hint">Escribe las dos direcciones y elígelas en la lista: los kilómetros se ponen solos. ${r?'Falta la de '+(r.de?'llegada':'salida')+'.':'Lo que escribas aquí se busca en CartoCiudad y OpenStreetMap.'}</span>`;return;}
+  const min=Math.round(r.s/60),d=min>=60?Math.floor(min/60)+' h '+min%60+' min':min+' min';
+  el.innerHTML=`<b>${N(apHgRutaKm(r))} km</b>${r.iv?' ida y vuelta':' solo ida'} <span class="mut">(${N(r.m/1000,1)} km de ida, ${d})</span> · ${g('Comprobarla en Google Maps')}<div id="km-dif"></div><div class="hint">Ruta en coche más rápida. © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>, OSRM · CartoCiudad (IGN)</div>`;apKmNota();
+}
+/* Si los km escritos no son los del mapa, se dice (y la ruta no sale en el PDF) */
+function apKmNota(){
+  const el=document.getElementById('km-dif'),h=HG_ED;if(!el)return;const k=apHgRutaKm(h.ruta);
+  el.innerHTML=k&&k!==h.km?`⚠ Abajo hay ${N(h.km,Number.isInteger(h.km)?0:1)} km y el mapa da ${N(k)}. <button class="btn btn-sm" onclick="apKmPonKm()">Poner ${N(k)} km</button>`:'';
 }
 function apHgPersona(){
   const p=apHgPersonas().get(norm(document.getElementById('hg-nom').value));if(!p)return;

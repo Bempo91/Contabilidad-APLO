@@ -22,7 +22,7 @@
      reg (id del filtro que lo clasificó), nota, src ('banco' | 'mano' | 'ejemplo'), k (clave antirepetidos),
      lote (id de la importación), sq (orden dentro del día) }
    Importación (lote): { id, ts, arch, n, dup, desde, hasta, cta?, iban? } */
-const AP_VER='rev19';const AP_DATE='24-12-2026';
+const AP_VER='rev20';const AP_DATE='25-12-2026';
 const AP_LS='ap_d1';
 let S=null,TAB='resumen';
 let SAVED_STR=null,SAVED_TS='';
@@ -185,6 +185,11 @@ function apMigraciones(){
     /* rev19: control de Hacienda (los campos nuevos los pone apNorm) */
     S.mig.rev19=1;hubo=true;
     if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'✅ Novedad: pestaña «Control»: qué pagos están justificados, el expediente de cada año para Hacienda y el cierre del año';
+  }
+  if(!S.mig.rev20){
+    /* rev20: km con el mapa en las hojas de gastos (el campo «ruta» lo pone apHgNorm) */
+    S.mig.rev20=1;hubo=true;
+    if(S.movs.some(m=>m.src!=='ejemplo'))AP_NOVEDAD=(AP_NOVEDAD?AP_NOVEDAD+' · ':'')+'🗺️ Novedad: en las hojas de gastos, pon las dos direcciones y los kilómetros se calculan solos';
   }
   return hubo;
 }

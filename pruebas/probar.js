@@ -744,6 +744,53 @@ async function main(){
     ok(JSON.stringify(df)==='["2026-005",20750,2,true,true,"h1"]','si la hoja firmada se añade en 📎 Facturas, también se reconoce por su número '+JSON.stringify(df));
     /* limpiar no borra los tickets, y la copia los conserva */
     ok(await pag.evaluate(async()=>{const k=await apIdb('readonly',st=>st.getAllKeys());return S.hojas[0].anex.every(a=>k.includes(a.id))&&JSON.stringify(apNorm(JSON.parse(apState())))===apState();}),'los tickets siguen guardados y la copia abierta es idéntica');
+    /* ── los km con el mapa: dos direcciones (respuestas INVENTADAS de los servicios) ── */
+    {const pet=[];let caido=false,rutaCaida=false;
+    await pag.route(/cartociudad\.es|photon\.komoot\.io|routing\.openstreetmap\.de|router\.project-osrm\.org/,r=>{
+      const u=new URL(r.request().url());pet.push(u.href);const j=o=>r.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(o)});
+      if(caido)return r.abort();
+      if(u.host==='www.cartociudad.es'){
+        if(u.pathname.endsWith('/find'))return j({id:'9',address:'CALLE INVENTADA',lat:39.9,lng:-5.5});
+        return j(/inventada/i.test(u.searchParams.get('q'))?[{id:'9',type:'portal',address:'CALLE INVENTADA 3, Pueblo Inventado',portalNumber:3,muni:'Pueblo Inventado',province:'Cáceres',lat:0,lng:0}]:[]);}
+      if(u.host==='photon.komoot.io')return j({features:/hotel/i.test(u.searchParams.get('q'))?[{geometry:{coordinates:[-3.7,40.4]},properties:{name:'Hotel <b>Inventado',street:'Calle Falsa',housenumber:'1',city:'Madrid',state:'Comunidad de Madrid'}}]:[]});
+      if(rutaCaida||u.host==='routing.openstreetmap.de')return r.abort();
+      return j({code:'Ok',routes:[{distance:200400,duration:7500}]});});
+    await pag.evaluate(()=>{goTab('hojas');apHgNueva();});await pag.fill('#hg-nom','Persona Inventada Seis');await pag.fill('#hg-eurkm','0,26');
+    await pag.fill('#km-de','calle inventada 3');await pag.waitForSelector('#km-l-de button');
+    const c1=await pag.innerText('#km-l-de');await pag.click('#km-l-de button');await pag.waitForFunction('HG_ED.ruta&&HG_ED.ruta.de');
+    ok(c1.trim()==='Calle Inventada 3, Pueblo Inventado, Cáceres'&&await pag.inputValue('#hg-de')==='Pueblo Inventado','la dirección sale en la lista («'+c1.trim()+'»), y al elegirla se rellena «Viaje de» si estaba vacío');
+    await pag.fill('#km-a','hotel inventado');await pag.waitForSelector('#km-l-a button');await pag.press('#km-a','Enter');await pag.waitForFunction('document.getElementById("hg-km").value');
+    const k1=await pag.evaluate(()=>[document.getElementById('hg-km').value,document.getElementById('hg-t-loc').textContent,document.getElementById('hg-a').value,document.querySelectorAll('#km-r b')[0].textContent,document.getElementById('km-r').textContent.includes('200,4 km de ida, 2 h 5 min')]);
+    ok(JSON.stringify(k1)==='["401","104,26 €","Madrid","401 km",true]','con las dos direcciones, los km van solos a su casilla: 200,4 km × 2 = 401 km (el primer servidor de rutas no contesta y responde el segundo) '+JSON.stringify(k1));
+    ok(!pet.some(u=>/Persona|Seis/i.test(decodeURIComponent(u)))&&pet.length<=8,'a los mapas solo se les manda la dirección que se busca ('+pet.length+' consultas)');
+    await pag.click('#km-iv');ok(await pag.inputValue('#hg-km')==='200','solo ida: 200 km');await pag.click('#km-iv');
+    const rt=()=>pag.evaluate(async()=>{const h=apHgNorm(HG_ED);h.num='2026-099';const b=await apHojaPdf(h,[]),d=await(await apCargarPdf()).getDocument({data:b}).promise;return(await(await d.getPage(1)).getTextContent()).items.map(i=>i.str).join(' ');});
+    ok((await rt()).includes('Ida y vuelta: Calle Inventada 3, Pueblo Inventado, Cáceres - Hotel'),'la ruta sale en el PDF, debajo de los kilómetros');
+    await pag.fill('#hg-km','410');
+    ok((await pag.innerText('#km-dif')).includes('410 km y el mapa da 401')&&!(await rt()).includes('Ida y vuelta'),'si se escriben otros km a mano, avisa y la ruta no sale en el PDF');
+    await pag.click('#km-dif button');ok(await pag.inputValue('#hg-km')==='401','un botón vuelve a poner los del mapa');
+    rutaCaida=true;await pag.evaluate(()=>AP_KM_CACHE.clear());await pag.fill('#km-a','hotel invent');await pag.waitForSelector('#km-l-a button');
+    ok(await pag.evaluate(()=>!HG_ED.ruta.a&&HG_ED.ruta.m===0),'al cambiar una dirección, la ruta anterior deja de valer');
+    await pag.click('#km-l-a button');await pag.waitForSelector('#km-r button');
+    ok((await pag.innerText('#km-r')).includes('no ha podido calcular')&&(await pag.getAttribute('#km-r a','href')).includes('origin=39.9%2C-5.5&destination=40.4%2C-3.7'),'si los mapas no calculan la ruta, lo dice, y deja reintentar o verla en Google Maps');
+    caido=true;await pag.fill('#km-a','otra cosa');await pag.waitForFunction('document.getElementById("km-l-a").textContent.includes("no contesta")');
+    caido=rutaCaida=false;await pag.fill('#km-a','hotel inventado');await pag.waitForSelector('#km-l-a button');await pag.click('#km-l-a button');await pag.waitForFunction('HG_ED.ruta.m===200400');
+    /* un anexo firmado digitalmente por dos personas: sus firmas no cuentan como firmas de la hoja */
+    const nota=await pag.evaluate(async()=>{
+      const L=await apCargarPdfLib(),d=await L.PDFDocument.create(),pg=d.addPage([595,842]),x=d.context,f=await d.embedFont(L.StandardFonts.Helvetica);pg.drawText('DOCUMENTO INVENTADO FIRMADO',{x:60,y:760,size:14,font:f});
+      const ws=['a','b'].map((n,i)=>{const ap=x.register(x.stream('0 0 1 rg 0 0 100 40 re f',{Type:'XObject',Subtype:'Form',BBox:[0,0,100,40]})),v=x.register(x.obj({Type:'Sig',ByteRange:[0,10,20,30]}));
+        return x.register(x.obj({Type:'Annot',Subtype:'Widget',FT:'Sig',T:L.PDFString.of(n),V:v,F:4,Rect:[60+i*150,300,160+i*150,340],AP:{N:ap}}));});
+      pg.node.set(L.PDFName.of('Annots'),x.obj(ws));d.catalog.set(L.PDFName.of('AcroForm'),x.obj({Fields:ws,SigFlags:3}));
+      return Array.from(await d.save({useObjectStreams:false}));});
+    const fN=path.join(TMP,'anexo_firmado.pdf');fs.writeFileSync(fN,Buffer.from(nota));
+    await pag.setInputFiles('#hg-file',[fN]);await pag.waitForFunction('HG_ED.anex.length===1&&document.querySelectorAll(".hg-an").length===1');
+    const no=await pag.evaluate(async()=>{const a=HG_ED.anex[0],h=apHgNorm(HG_ED);h.num='2026-099';const o=(await apDocArchivo(a)),bl=o&&o.blob?o.blob:o,buf=await bl.arrayBuffer(),b=await apHojaPdf(h,[{blob:bl,tipo:a.tipo,txt:a.txt}]),
+      n0=apPdfFirmas(buf),n1=apPdfFirmas(b),d=await(await apCargarPdf()).getDocument({data:b}).promise,an=await(await d.getPage(2)).getAnnotations();return[n0,n1,an.map(z=>z.subtype).join()];});
+    ok(JSON.stringify(no)==='[2,0,"Stamp,Stamp"]','las firmas digitales de un anexo se ven, pero no cuentan como firmas de la hoja '+JSON.stringify(no));
+    await pag.click('#hg-ok');
+    ok(await pag.evaluate(()=>{const h=S.hojas[S.hojas.length-1];return h.ruta.m===200400&&h.km===401&&JSON.stringify(apNorm(JSON.parse(apState())))===apState();}),'la ruta se guarda con la hoja y va en la copia');
+    await pag.evaluate(()=>{apHgNueva();document.getElementById('km-de').focus();});ok((await pag.innerText('#km-l-de')).includes('Calle Inventada 3'),'en la siguiente hoja, propone las direcciones ya usadas');
+    await pag.evaluate(()=>{HG_ED=null;renderHojas();});}
     const te=await pag.evaluate(()=>apHgAvisos(apHgNorm({nom:'TESORERA INVENTADA',obj:'x',sal:'2026-11-10',km:10,eurkm:.26})).join());
     ok(te.includes('Vº Bº lo firme otra persona'),'si la presenta la propia tesorería, recomienda que el Vº Bº lo firme otra persona');
     errTodos.push(...errores);await nav.close();}

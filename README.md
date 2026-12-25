@@ -27,7 +27,8 @@ App para llevar la tesorería de la asociación a partir de los movimientos de s
   cada factura se puede **eliminar** (🗑).
 - **Hojas de gastos**: rellena la hoja de justificación de gastos de la asociación, le anexa los tickets y facturas y lo saca todo en
   **un solo PDF** con casillas para firmar digitalmente. Prepara el correo para enviarla y, cuando vuelve firmada, la guarda
-  con su número y la une a su pago.
+  con su número y la une a su pago. Los **kilómetros** se calculan solos con las direcciones de salida y llegada (CartoCiudad y
+  OpenStreetMap; necesita internet y solo se les envía la dirección).
 - **Control** de cara a Hacienda: qué pagos están justificados, avisos (facturas repetidas, importes que no cuadran), el **expediente del
   año** en un ZIP (cuentas, libro de ingresos y gastos, extractos y justificantes), el cierre del año y el registro de cambios.
 - **Modelo 347**: quién pasa de 3.005,06 € al año (pagos y cobros, por trimestres), con nombre y NIF de cada tercero

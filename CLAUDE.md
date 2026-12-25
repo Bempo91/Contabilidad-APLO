@@ -252,9 +252,17 @@ recomendar hacer el repositorio privado (GitHub → Settings → Danger Zone →
    reservado. Los tickets (`anex`, archivo guardado con `apArchGuardar`; «🧹 Liberar espacio» no los toca) se leen con `apDocLeer` para
    proponer importe y línea (`apHgLinea`); cada línea suma sus tickets salvo que se escriba un importe (`apHgTot`, céntimos).
    `apHgAvisos`: tickets que faltan, kilometraje a más de 0,26 €/km (`AP_KM_EXENTO`), quien la presenta = tesorería.
+   - **Km con el mapa** (rev20, `src/nucleo/rutas.js` + `apKm…` en `hojas.js`): dos direcciones → `h.ruta {de,a,iv,m,s}` y los km van solos a
+     su casilla (`apHgRutaKm`: ida y vuelta, redondeado al km; se pueden cambiar a mano y avisa si no coinciden). Direcciones: CartoCiudad (IGN; calles
+     y pueblos, que sin coordenadas se piden con `find`) y Photon (OpenStreetMap; hoteles y sitios; a ratos corta la conexión: segundo intento).
+     Km: OSRM en dos servidores. Gratis, sin clave y con CORS (comprobado en vivo el 25-12-2026). Solo se les envía el texto de la dirección. Son de uso
+     ocasional: no quitar la espera (`AP_KM_ESPERA`) ni la memoria. En claude.ai no funcionan (`apKmPosible`). La ruta sale en el PDF bajo los km si
+     coinciden (`apHgRutaTxt`). Las pruebas simulan los servicios. El €/km **no se toca** hasta que se decida cómo tributa (lo pidió el usuario).
+   - Al anexar un PDF firmado digitalmente, sus firmas pasan a ser un dibujo (`apPdfFirmaFija`) para que no cuenten como firmas de la hoja.
    - **PDF** (`apHojaPdf`, pdf-lib 1.17.1 de cdnjs o jsdelivr, `apCargarPdfLib`): la hoja + los tickets (`apPdfAnexar`: PDF página a página,
      fotos derechas y a 2.000 px; un PDF protegido, como imagen) + dos casillas de firma vacías (`apPdfFirmaCampos`). Las letras de serie no
-     admiten emojis (`apPdfTxt`). Las **direcciones de la cabecera no van en el código**: `S.hgc.cab`, las escribe el usuario.
+     admiten emojis (`apPdfTxt`). Las **direcciones de la cabecera no van en el código**: `S.hgc.cab`, las escribe el usuario. Desde la rev20 la cabecera es el membrete de la
+     plantilla general de documentos de APLO (`AP_LOGO` + `AP_ORG_MEMB`): logotipo a la izquierda; título, nombre y direcciones a la derecha.
    - **Enviar**: una página no puede adjuntar un archivo a un correo: descarga el PDF y abre Gmail o el programa de correo ya escrito; con
      `navigator.canShare`, «📤 Compartir» lo lleva adjunto. `env` = fecha; si se cambia después, se borra.
    - **La firmada** (`apHgFirmada`, o añadida en Facturas: se reconoce por su nº): cuenta las firmas digitales (`apPdfFirmas`, `d.fir`), pasa a `S.docs` con el mismo
@@ -288,7 +296,7 @@ src/plantilla/     cabecera, cuerpo y final del HTML
 src/estilos/       CSS (general y pestañas, con el de imprimir)
 src/nucleo/        crear PDF (hoja de gastos), control (semáforo, registro, cierre), expediente del año, formato, partidas/conceptos y filtros de serie, estado y Guardar/Deshacer, copia, motor de
                    filtros, terceros (Modelo 347), afiliados (la lista y la cuota de FELO), lector de facturas, documentos (facturas: almacén, casar con el
-                   pago, ZIP), carpeta de la tesorería, servidor (varias personas) y su código SQL, navegación,
+                   pago, ZIP), carpeta de la tesorería, servidor (varias personas) y su código SQL, rutas (direcciones y km con el mapa), navegación,
                    gráfico de columnas, datos de ejemplo, arranque
 src/pestanas/      resumen, movimientos, facturas, hojas (de gastos), presupuesto, modelo347, afiliados, actas, fiscal, control, importar/ (leer
                    archivo, entender el extracto, PDF, pestaña), filtros, ajustes
@@ -355,7 +363,8 @@ pruebas/servidor_prueba.js + supabase_simulado.sql  Supabase simulado para proba
   (`guardar_parte`): hay que volver a pegarlo en Supabase. **rev17**: sin migración; Afiliados queda en la lista y la
   cuota de FELO (ver 9 arriba): `apSocioNorm` quita `pago` e `iban`, y `apCuotasNorm` quita `aplo` y `desf`. **rev18**
   (`S.mig.rev18`): solo el aviso; `apNorm` añade `hojas`, `hgc` y `verAfi` (ver 12 arriba). **rev19** (`S.mig.rev19`): solo el
-  aviso; `apNorm` añade `cierres`, `extr` y `log`, y los movimientos ganan `njm` (ver 13 arriba).
+  aviso; `apNorm` añade `cierres`, `extr` y `log`, y los movimientos ganan `njm` (ver 13 arriba). **rev20** (`S.mig.rev20`): solo el aviso; las hojas ganan `ruta`
+  (ver 12 arriba).
 - Partidas, conceptos y filtros de serie: `src/nucleo/datos_iniciales.js`. Solo se cargan en un perfil nuevo;
   «Recuperar los filtros de serie» (Ajustes) añade los que falten. Cada filtro de serie tiene un **id fijo**
   (`s1`…`s27`, el último es s27): no se renumeran nunca; uno nuevo lleva el siguiente número libre y, para que llegue
